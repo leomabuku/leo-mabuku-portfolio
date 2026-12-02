@@ -16,6 +16,7 @@
   --line-strong: #627694;
   --accent-soft: #65e5e012;
   --accent-line: #65e5e070;
+  --danger: #ffb4a8;
   --paper: #0c1628;
   --ink: #e8edf5;
   --serif: "Cormorant Garamond", Georgia, serif;
@@ -1416,6 +1417,7 @@ li {
   margin-right: 0.5rem;
 }
 .contact-form {
+  position: relative;
   margin-top: 2.5rem;
   padding: 1.5rem;
   background: var(--surface);
@@ -1449,6 +1451,29 @@ li {
 }
 .form-status {
   margin: 0;
+}
+.form-status[data-state="sent"] {
+  color: var(--accent);
+}
+.form-status[data-state="error"] {
+  color: var(--danger);
+}
+.form-status a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+/* Hidden from people, still visible to automated senders: a filled trap is never delivered. */
+.form-trap {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.form-turnstile {
+  min-height: 65px;
 }
 .notes-list {
   padding-block: 3rem;

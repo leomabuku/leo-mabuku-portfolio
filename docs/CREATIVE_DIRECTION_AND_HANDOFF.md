@@ -155,3 +155,18 @@ What shipped:
 Verification: `astro check` 0/0/0; 45 tests pass; 23-route production build; `npm run audit` clean across 24 pages and 902 internal references; axe-core through jsdom on the new note, the notes index and the TongaLang case study reports no violations (contrast and region disabled, as in earlier runs); zero em dashes in `src` and in the built HTML.
 
 Not verified: this environment has no browser, so there is no screenshot, no real keyboard walkthrough, no 390px visual check and no full-motion appearance check for the waypoint rail and the new figures. Contrast for the new colours was reasoned from existing tokens, not measured in a browser. Inspect the deployed build before treating the article as visually signed off.
+
+## Contact form delivery (branch `arena/287e71a6-leo-mabuku-portfolio`)
+
+Leo asked whether `leomabuku.me` could carry email and whether the contact form could reach him. He chose a real backend, free forwarding to Gmail, and Resend as the sender.
+
+What shipped:
+
+- **Domain email.** The domain's MX records already pointed at Namecheap's email forwarding, so mail to `@leomabuku.me` was already being forwarded. The public address is now `hello@leomabuku.me` (`src/data/profile.json`), which the footer, contact page, structured data and résumé PDF all read. The `hello@` forwarder must exist in Namecheap before this is published.
+- **Backend.** New `portfolio-site/functions/api/contact.ts`, a Cloudflare Pages Function. It validates the message, refuses posts from other origins, answers a filled hidden field exactly like a delivered message, optionally verifies Cloudflare Turnstile, optionally rate-limits through a `CONTACT_KV` binding, and sends through Resend with the visitor as reply-to. It answers JSON for the page and a small HTML page for a no-JavaScript form post.
+- **Form.** `src/scripts/contact-form.ts` sends the form in the background and reports the result in place. `src/scripts/experience.ts` starts and tears it down with the rest of the page. `src/pages/contact.astro` posts to `/api/contact`, carries the hidden field and the Turnstile slot, and no longer opens a mail client.
+- **Tests.** `scripts/contact-endpoint.test.ts` (25) and `scripts/contact-form.test.ts` (8).
+
+Verification: `astro check` 0/0/0; 78 tests pass across 9 files; 24-route production build; `npm run audit` clean across 25 pages and 1014 internal references. The endpoint was exercised in the real Pages runtime (`wrangler pages dev dist --compatibility-date=2026-08-11`): configuration read, validation, cross-origin refusal, hidden-field answer, method guard, the no-JavaScript page, and the delivery branch failing cleanly to 502 when Resend is unreachable. **Not verified:** an actually delivered email, because no Resend key exists yet, and the browser appearance of the form states and the Turnstile widget, because this environment has no browser.
+
+Before merging: create the `hello@leomabuku.me` forwarder in Namecheap, verify the domain in Resend, and set `RESEND_API_KEY` in Cloudflare Pages. The steps are in `portfolio-site/README.md`.

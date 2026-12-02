@@ -1,3 +1,7 @@
+## Contact delivery — 2 December 2026
+
+Leo asked whether `leomabuku.me` could carry email and whether the contact form could reach him. He chose a real backend, free forwarding to Gmail, and Resend as the sender. The form posts to `/api/contact` (a Cloudflare Pages Function) and is delivered to his Gmail with the visitor as reply-to. The public address is `hello@leomabuku.me`, which forwards to that Gmail through Namecheap. Keep the hidden spam field, the same-origin check and the optional Turnstile and KV protections when the form changes, and never put delivery secrets in the repository. Setup steps are in `README.md`.
+
 ## Current direction — 8 November 2026
 
 ## Business evidence update — 12 November 2026
