@@ -263,9 +263,14 @@ export function createAssistant(): AssistantHandle {
             <h2 style="margin:0;">Assistant</h2>
             <p class="studio-muted" style="margin:0.25rem 0 0;font-size:0.86rem;" data-assistant-status>Checking model connection…</p>
           </div>
-          <button type="button" class="studio-btn secondary" data-assistant-reset title="Start a new conversation">
-            <i class="ph ph-arrow-counter-clockwise" aria-hidden="true"></i><span>New chat</span>
-          </button>
+          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+            <button type="button" class="studio-btn secondary" data-assistant-check title="Send a one-line test prompt to the configured model">
+              <i class="ph ph-plugs-connected" aria-hidden="true"></i><span>Test connection</span>
+            </button>
+            <button type="button" class="studio-btn secondary" data-assistant-reset title="Start a new conversation">
+              <i class="ph ph-arrow-counter-clockwise" aria-hidden="true"></i><span>New chat</span>
+            </button>
+          </div>
         </header>
         <div class="studio-assistant-transcript" data-assistant-transcript aria-live="polite"></div>
         <form class="studio-assistant-composer" data-assistant-form>
@@ -304,6 +309,34 @@ export function createAssistant(): AssistantHandle {
       }
     });
 
+    const checkBtn = container.querySelector<HTMLButtonElement>('[data-assistant-check]');
+    checkBtn?.addEventListener('click', async () => {
+      if (!statusEl) return;
+      checkBtn.disabled = true;
+      statusEl.textContent = 'Testing the model connection…';
+      try {
+        const res = await fetch('/api/studio/ai/check');
+        const data = (await res.json()) as {
+          ok: boolean;
+          configured?: boolean;
+          provider?: string | null;
+          model?: string | null;
+          message?: string;
+        };
+        if (data.ok) {
+          statusEl.textContent = `Connected · ${data.provider} · ${data.model}`;
+        } else {
+          statusEl.textContent = data.configured
+            ? `Connection failed: ${data.message}`
+            : data.message || 'No AI key configured.';
+        }
+      } catch {
+        statusEl.textContent = 'Could not reach the check endpoint.';
+      } finally {
+        checkBtn.disabled = false;
+      }
+    });
+
     reset?.addEventListener('click', () => {
       entries.length = 0;
       render(container);
@@ -321,8 +354,8 @@ export function createAssistant(): AssistantHandle {
       status = data;
       if (statusEl) {
         statusEl.textContent = data.configured
-          ? `${data.provider} · ${data.model}${data.canPublish ? '' : ' · add GITHUB_TOKEN to publish'}`
-          : 'No AI key configured. Add AI_PROVIDER + AI_API_KEY in Cloudflare Pages.';
+          ? `${data.provider} · ${data.model}${data.canPublish ? '' : ' · add GITHUB_TOKEN to publish'} · press Test connection`
+          : 'No AI key configured. Add ANTHROPIC_API_KEY (or another provider key) in Cloudflare Pages.';
       }
     } catch {
       if (statusEl) statusEl.textContent = 'Could not reach the assistant API.';

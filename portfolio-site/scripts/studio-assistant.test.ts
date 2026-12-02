@@ -159,3 +159,31 @@ describe('resolveAi with an OpenAI-compatible endpoint', () => {
     expect(resolveAi({ AI_PROVIDER: 'gemini', AI_API_KEY: 'k' })?.provider).toBe('gemini');
   });
 });
+
+describe('Anthropic model handling', () => {
+  it('defaults to a current model, not a retired one', () => {
+    expect(resolveAi({ ANTHROPIC_API_KEY: 'k' })?.model).toBe('claude-sonnet-5-5');
+  });
+
+  it('upgrades model IDs that are retired or retiring', () => {
+    const cases: Record<string, string> = {
+      'claude-sonnet-4-5': 'claude-sonnet-5-5',
+      'claude-sonnet-4-5-20250929': 'claude-sonnet-5-5',
+      'claude-opus-4-5': 'claude-opus-5-5',
+      'claude-opus-4-1': 'claude-opus-5-5',
+      'claude-3-5-haiku': 'claude-haiku-5-5',
+    };
+    for (const [from, to] of Object.entries(cases)) {
+      expect(resolveAi({ ANTHROPIC_API_KEY: 'k', AI_MODEL: from })?.model, from).toBe(to);
+    }
+  });
+
+  it('leaves a current model ID alone', () => {
+    expect(resolveAi({ ANTHROPIC_API_KEY: 'k', AI_MODEL: 'claude-opus-5-5' })?.model).toBe('claude-opus-5-5');
+    expect(resolveAi({ ANTHROPIC_API_KEY: 'k', AI_MODEL: 'claude-haiku-4-5' })?.model).toBe('claude-haiku-4-5');
+  });
+
+  it('carries the token ceiling through', () => {
+    expect(resolveAi({ ANTHROPIC_API_KEY: 'k', AI_MAX_TOKENS: '8000' })?.maxTokens).toBe('8000');
+  });
+});

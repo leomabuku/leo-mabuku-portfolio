@@ -5,6 +5,7 @@ export interface AiEnv extends StudioEnv {
   AI_MODEL?: string;
   AI_API_KEY?: string;
   AI_BASE_URL?: string;
+  AI_MAX_TOKENS?: string;
   OPENAI_API_KEY?: string;
   ANTHROPIC_API_KEY?: string;
   GEMINI_API_KEY?: string;
@@ -19,6 +20,8 @@ export interface AiConfig {
   model: string;
   /** Only set for the OpenAI-compatible provider (Groq, OpenRouter, DeepSeek, Ollama, ...). */
   baseUrl?: string;
+  /** Optional output-token ceiling; used by the Anthropic path. */
+  maxTokens?: string;
 }
 
 export interface ChatMessage {
@@ -28,10 +31,37 @@ export interface ChatMessage {
 
 const DEFAULT_MODELS: Record<AiProvider, string> = {
   openai: 'gpt-4.1-mini',
-  anthropic: 'claude-sonnet-4-5',
+  anthropic: 'claude-sonnet-5-5',
   gemini: 'gemini-2.5-flash',
   compatible: '',
 };
+
+/**
+ * Claude model IDs retire on a fixed schedule and retired IDs return 404.
+ * Only IDs that are retired or already deprecated are remapped; a current
+ * model that Leo set explicitly is left alone.
+ */
+const ANTHROPIC_MODEL_ALIASES: Record<string, string> = {
+  // Retires 30 November 2026
+  'claude-sonnet-4-5': 'claude-sonnet-5-5',
+  'claude-sonnet-4-5-20250929': 'claude-sonnet-5-5',
+  // Deprecated, retires 22 January 2027
+  'claude-opus-4-5': 'claude-opus-5-5',
+  'claude-opus-4-5-20251101': 'claude-opus-5-5',
+  // Retired
+  'claude-opus-4-1': 'claude-opus-5-5',
+  'claude-opus-4-1-20250805': 'claude-opus-5-5',
+  'claude-sonnet-4-20250514': 'claude-sonnet-5-5',
+  'claude-opus-4-20250514': 'claude-opus-5-5',
+  'claude-3-5-haiku': 'claude-haiku-5-5',
+  'claude-3-haiku': 'claude-haiku-5-5',
+};
+
+const DEFAULT_ANTHROPIC_MAX_TOKENS = 16000;
+
+function normaliseAnthropicModel(model: string): string {
+  return ANTHROPIC_MODEL_ALIASES[model.trim().toLowerCase()] ?? model.trim();
+}
 
 const PROVIDERS: AiProvider[] = ['openai', 'anthropic', 'gemini', 'compatible'];
 
@@ -60,12 +90,24 @@ export function resolveAi(env: AiEnv): AiConfig | null {
 
   if (env.AI_API_KEY?.trim() && wantsCompatible) {
     if (!baseUrl) return null;
-    return { provider: 'compatible', key: env.AI_API_KEY.trim(), model: model || 'llama-3.3-70b-versatile', baseUrl };
+    return {
+      provider: 'compatible',
+      key: env.AI_API_KEY.trim(),
+      model: model || 'llama-3.3-70b-versatile',
+      baseUrl,
+      maxTokens: env.AI_MAX_TOKENS,
+    };
   }
 
   if (env.AI_API_KEY?.trim()) {
     const provider: AiProvider = isProvider(explicit) && explicit !== 'compatible' ? explicit : 'openai';
-    return { provider, key: env.AI_API_KEY.trim(), model: model || DEFAULT_MODELS[provider] };
+    const chosenModel = model || DEFAULT_MODELS[provider];
+    return {
+      provider,
+      key: env.AI_API_KEY.trim(),
+      model: provider === 'anthropic' ? normaliseAnthropicModel(chosenModel) : chosenModel,
+      maxTokens: env.AI_MAX_TOKENS,
+    };
   }
 
   const candidates: Array<{ provider: AiProvider; key?: string }> = [
@@ -79,7 +121,13 @@ export function resolveAi(env: AiEnv): AiConfig | null {
     : candidates.find((c) => c.key?.trim());
 
   if (!chosen?.key?.trim()) return null;
-  return { provider: chosen.provider, key: chosen.key.trim(), model: model || DEFAULT_MODELS[chosen.provider] };
+  const chosenModel = model || DEFAULT_MODELS[chosen.provider];
+  return {
+    provider: chosen.provider,
+    key: chosen.key.trim(),
+    model: chosen.provider === 'anthropic' ? normaliseAnthropicModel(chosenModel) : chosenModel,
+    maxTokens: env.AI_MAX_TOKENS,
+  };
 }
 
 async function readError(res: Response): Promise<string> {
@@ -98,6 +146,7 @@ export async function completeChat(
   messages: ChatMessage[]
 ): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
   const jsonHint = '\n\nRespond with a single JSON object only. No prose, no code fences.';
+  const configuredMax = Number.parseInt(ai.maxTokens ?? '', 10);
 
   try {
     if (ai.provider === 'openai' || ai.provider === 'compatible') {
@@ -142,7 +191,10 @@ export async function completeChat(
         },
         body: JSON.stringify({
           model: ai.model,
-          max_tokens: 4096,
+          max_tokens:
+            Number.isFinite(configuredMax) && configuredMax > 0
+              ? Math.min(Math.max(configuredMax, 1024), 32000)
+              : DEFAULT_ANTHROPIC_MAX_TOKENS,
           temperature: 0.4,
           system: system + jsonHint,
           messages,

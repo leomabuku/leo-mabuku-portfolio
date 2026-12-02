@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { onRequestPost as applyPost } from '../functions/api/studio/ai/apply';
 import { onRequestPost as chatPost } from '../functions/api/studio/ai/chat';
+import { onRequestGet as checkGet } from '../functions/api/studio/ai/check';
 
 const SECRET = 'test-secret';
 
@@ -145,6 +146,47 @@ describe('POST /api/studio/ai/chat', () => {
     expect(sentPrompt).toContain('leomabuku.me');
   });
 
+  it('asks Anthropic for enough output tokens to rewrite projects.json', async () => {
+    let sent: { model?: string; max_tokens?: number } = {};
+    stubFetch((url, init) => {
+      if (url.includes('api.anthropic.com')) {
+        sent = JSON.parse(String(init?.body ?? '{}')) as typeof sent;
+        return jsonRes({ content: [{ type: 'text', text: modelReply }] });
+      }
+      return jsonRes({}, 500);
+    });
+
+    const res = await callChat(
+      { messages: [{ role: 'user', content: 'Update my status line' }] },
+      { AI_API_KEY: undefined, AI_PROVIDER: undefined, ANTHROPIC_API_KEY: 'sk-ant-test', AI_MODEL: 'claude-sonnet-4-5' }
+    );
+
+    expect(res.status).toBe(200);
+    expect(sent.model).toBe('claude-sonnet-5-5');
+
+    // projects.json is ~46 KB, which needs far more than the old 4096 ceiling.
+    const defaultBudget = sent.max_tokens ?? 0;
+    expect(defaultBudget).toBeGreaterThanOrEqual(16000);
+  });
+
+  it('honours AI_MAX_TOKENS within bounds', async () => {
+    let sent: { max_tokens?: number } = {};
+    stubFetch((url, init) => {
+      if (url.includes('api.anthropic.com')) {
+        sent = JSON.parse(String(init?.body ?? '{}')) as typeof sent;
+        return jsonRes({ content: [{ type: 'text', text: modelReply }] });
+      }
+      return jsonRes({}, 500);
+    });
+
+    await callChat(
+      { messages: [{ role: 'user', content: 'hi' }] },
+      { AI_API_KEY: undefined, AI_PROVIDER: undefined, ANTHROPIC_API_KEY: 'sk-ant-test', AI_MAX_TOKENS: '99999' }
+    );
+
+    expect(sent.max_tokens).toBe(32000);
+  });
+
   it('reports unusable model output', async () => {
     stubFetch(() => jsonRes({ choices: [{ message: { content: 'Sure! I updated it.' } }] }));
     const res = await callChat({ messages: [{ role: 'user', content: 'Update my status line' }] });
@@ -246,5 +288,45 @@ describe('compatible providers that reject response_format', () => {
     expect(bodies).toHaveLength(2);
     expect(bodies[0]).toContain('response_format');
     expect(bodies[1]).not.toContain('response_format');
+  });
+});
+
+describe('GET /api/studio/ai/check', () => {
+  it('reports the model that answered', async () => {
+    stubFetch(() => jsonRes({ content: [{ type: 'text', text: '{"ok":true}' }] }));
+    const res = await checkGet({
+      request: new Request('https://leomabuku.me/api/studio/ai/check', {
+        headers: { cookie: await cookieFor() },
+      }),
+      env: env({ AI_API_KEY: undefined, AI_PROVIDER: undefined, ANTHROPIC_API_KEY: 'sk-ant-test' }),
+    } as never);
+    const data = (await res.json()) as { ok: boolean; provider: string; model: string };
+    expect(data.ok).toBe(true);
+    expect(data.provider).toBe('anthropic');
+    expect(data.model).toBe('claude-sonnet-5-5');
+  });
+
+  it('surfaces the provider error instead of a bare failure', async () => {
+    stubFetch(() => jsonRes({ error: { message: 'invalid x-api-key' } }, 401));
+    const res = await checkGet({
+      request: new Request('https://leomabuku.me/api/studio/ai/check', {
+        headers: { cookie: await cookieFor() },
+      }),
+      env: env({ AI_API_KEY: undefined, AI_PROVIDER: undefined, ANTHROPIC_API_KEY: 'bad' }),
+    } as never);
+    const data = (await res.json()) as { ok: boolean; message: string };
+    expect(data.ok).toBe(false);
+    expect(data.message).toContain('invalid x-api-key');
+  });
+
+  it('says plainly when nothing is configured', async () => {
+    const res = await checkGet({
+      request: new Request('https://leomabuku.me/api/studio/ai/check', {
+        headers: { cookie: await cookieFor() },
+      }),
+      env: env({ AI_API_KEY: undefined, AI_PROVIDER: undefined }),
+    } as never);
+    const data = (await res.json()) as { ok: boolean; configured: boolean };
+    expect(data).toMatchObject({ ok: false, configured: false });
   });
 });
