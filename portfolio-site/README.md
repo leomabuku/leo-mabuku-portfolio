@@ -140,7 +140,8 @@ Every model the deployment can reach is ordered: your own `AI_PROVIDER` + `AI_AP
 - A 429, quota error, 5xx, timeout or network failure moves on to the **next** model and the reply says which model finally answered.
 - A bad key or a malformed request stops the walk, because trying nine other models would only hide the real problem.
 - `AI_MODEL_ORDER=groq-gpt-oss-120b,gemini-flash-lite` pins a custom order.
-- The Assistant header lists every model with `free`/`paid` and `N of M today`, plus an **Auto** entry that uses the chain. `GET /api/studio/ai/chat` returns `models[]` with `used`, `dailyQuota` and `exhausted` so the panel can draw the allowance.
+- **Auto never touches a billable model.** Mistral (free tier is opt-in) and DeepSeek (pay-as-you-go) are marked `pick only`: they appear in the picker but are excluded from the chain, so an unattended failover cannot spend money. Pick one explicitly to use it.
+- The Assistant header lists every model with `free`/`paid`, `N of M today` and, where relevant, `pick only, never auto`, plus an **Auto** entry that uses the chain. `GET /api/studio/ai/chat` returns `models[]` with `used`, `dailyQuota` and `exhausted` so the panel can draw the allowance.
 - `POST /api/studio/ai/chat` reports `label`, `fellBack` and `attempts[]`, so a fallback is visible, never silent. When everything fails the message lists each model and why it was skipped.
 - Picking a model in the panel sends its **catalogue id** (`groq-gpt-oss-120b`), which the endpoint maps to the real provider model. A pick that is down, retired or out of quota **does not fail the request**: the chain carries on and the reply says which model actually answered.
 - `GET /api/studio/ai/chat` also returns `keys: { present, missing, unexpected }`. A variable such as `GROQ_KEY` that the Studio never reads appears in `unexpected`, and the panel prints it, so a typo cannot masquerade as a working setup.
@@ -161,7 +162,18 @@ Provider catalogues move faster than this file does, so the list below is what t
 
 Retired model IDs are remapped on resolve: `claude-sonnet-4-5` (retired 30 November 2026), `gpt-4.1-mini` (14 January 2027), `gpt-5-mini` (11 December 2026) and `gemini-2.5-flash` (deprecated 1 December 2026).
 
-The Assistant tab has a **Test connection** button (`GET /api/studio/ai/check`) that sends one tiny prompt through the chain and reports the per-model trail, so a bad key or retired model shows up in the panel instead of failing silently.
+The Assistant tab has a **Test connection** button (`GET /api/studio/ai/check`) that walks the **whole chain**, not just the first model, and reports the per-model trail. One throttled provider therefore no longer looks like "nothing works": the check reports which model answered and how many were skipped, with the exact provider text for each failure.
+
+### Free tier realities worth knowing
+
+| Provider | Free allowance | What it means in practice |
+| --- | --- | --- |
+| Workers AI | 10,000 Neurons/day, resets 00:00 UTC | Around 380 to 560 small requests. A hard cap, so it fails rather than bills. |
+| Groq | About 1,000/day on `gpt-oss-120b`, 14,400 on `gpt-oss-20b` | Per-minute limits are the usual cause of a 429, not the daily cap. |
+| Gemini | Per project, per model, per day | `gemini-3.8-flash` is the tightest; Flash-Lite is the roomier backstop. |
+| OpenRouter | 20/min, 50/day, 1,000/day after $10 lifetime credit | Upstream providers also throttle `:free` models, which is why the router exists. |
+| Mistral | Opt-in free experiment | **Pick only.** Auto never uses it. |
+| DeepSeek | Pay as you go | **Pick only.** Auto never uses it. |
 
 Without an AI key the tab explains what to add. Without `GITHUB_TOKEN` the proposal can still be reviewed and copied, but publishing is disabled.
 

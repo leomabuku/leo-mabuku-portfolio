@@ -14,57 +14,47 @@ export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
 
   const params = new URL(request.url).searchParams;
   const picked = { provider: params.get('provider') ?? undefined, model: params.get('model') ?? undefined };
-  const ai = configForPick(env, picked.model) ?? resolveAiWith(env, picked);
-  if (!ai && usableModels(env).length > 0) {
-    // No explicit pick but the catalogue has models: check the chain instead.
-    const outcome = await runChain(
-      env,
-      { preferredId: picked.model ?? picked.provider ?? null },
-      (config) =>
-        completeChat(config, 'You are a connectivity check. Answer with {"ok":true} and nothing else.', [
-          { role: 'user', content: 'Reply with {"ok":true}.' },
-        ])
-    );
-    return jsonResponse({
-      ok: outcome.ok,
-      configured: true,
-      provider: outcome.ok ? outcome.config.provider : null,
-      model: outcome.ok ? outcome.config.model : null,
-      message: outcome.ok ? null : 'No model in the chain answered.',
-      attempts: outcome.attempts,
-      hint: outcome.ok ? null : 'The Studio will keep trying the next model on each request.',
-    });
-  }
-  if (!ai) {
+
+  // Always probe the whole chain. Testing only the first model tells Leo that
+  // "nothing works" when the truth is "the first model is throttled and the
+  // eighth one answers in two seconds", which is the failure he kept seeing.
+  const chain = usableModels(env);
+  if (chain.length === 0) {
     return jsonResponse({
       ok: false,
       configured: false,
-      message: 'No AI key is configured yet. Add ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY or AI_API_KEY + AI_BASE_URL in Cloudflare Pages.',
+      message:
+        'No AI key is configured yet. Add GROQ_API_KEY, GEMINI_API_KEY, MISTRAL_API_KEY or a Workers AI binding in Cloudflare Pages.',
     });
   }
 
-  const result = await completeChat(
-    ai,
-    'You are a connectivity check. Answer with {"ok":true} and nothing else.',
-    [{ role: 'user', content: 'Reply with {"ok":true}.' }]
+  const first = configForPick(env, picked.model) ?? resolveAiWith(env, picked);
+  const outcome = await runChain(
+    env,
+    { preferredId: picked.model ?? picked.provider ?? null, first: picked.model || picked.provider ? first : null },
+    (config) =>
+      completeChat(config, 'You are a connectivity check. Answer with {"ok":true} and nothing else.', [
+        { role: 'user', content: 'Reply with {"ok":true}.' },
+      ])
   );
 
-  if (!result.ok) {
-    return jsonResponse({
-      ok: false,
-      configured: true,
-      provider: ai.provider,
-      model: ai.model,
-      message: result.error,
-      hint: result.hint ?? null,
-    });
-  }
-
   return jsonResponse({
-    ok: true,
+    ok: outcome.ok,
     configured: true,
-    provider: ai.provider,
-    model: ai.model,
-    sample: result.text.slice(0, 200),
+    provider: outcome.ok ? outcome.config.provider : null,
+    model: outcome.ok ? outcome.config.model : null,
+    label: outcome.ok ? outcome.config.label ?? outcome.config.model : null,
+    // The exact provider text matters: "invalid x-api-key" and "insufficient
+    // credit" need different fixes, so the trail is always included.
+    message: outcome.ok
+      ? null
+      : `No model answered out of ${chain.length} configured. ${outcome.attempts
+          .slice(0, 3)
+          .map((a) => `${a.label}: ${a.error ?? 'failed'}`)
+          .join(' | ')}`,
+    hint: outcome.ok
+      ? null
+      : 'Each free tier resets daily, but throttling is per minute. Wait a minute, or add one more provider key as a backstop.',
+    attempts: outcome.attempts,
   });
 };
