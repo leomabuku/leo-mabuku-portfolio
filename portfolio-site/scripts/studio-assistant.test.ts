@@ -144,3 +144,18 @@ describe('validateProposal', () => {
     expect(result.proposal?.commitMessage).toContain('Studio assistant');
   });
 });
+
+describe('resolveAi with an OpenAI-compatible endpoint', () => {
+  it('uses AI_BASE_URL as its own provider', () => {
+    const ai = resolveAi({ AI_BASE_URL: 'https://api.groq.com/openai/v1', AI_API_KEY: 'gsk_x', AI_MODEL: 'llama-3.3-70b-versatile' });
+    expect(ai).toMatchObject({ provider: 'compatible', model: 'llama-3.3-70b-versatile' });
+  });
+
+  it('needs a base URL when compatible is requested explicitly', () => {
+    expect(resolveAi({ AI_PROVIDER: 'compatible', AI_API_KEY: 'k' })).toBeNull();
+  });
+
+  it('leaves the named providers unchanged', () => {
+    expect(resolveAi({ AI_PROVIDER: 'gemini', AI_API_KEY: 'k' })?.provider).toBe('gemini');
+  });
+});

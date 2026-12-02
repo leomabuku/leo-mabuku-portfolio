@@ -4,18 +4,21 @@ export interface AiEnv extends StudioEnv {
   AI_PROVIDER?: string;
   AI_MODEL?: string;
   AI_API_KEY?: string;
+  AI_BASE_URL?: string;
   OPENAI_API_KEY?: string;
   ANTHROPIC_API_KEY?: string;
   GEMINI_API_KEY?: string;
   GITHUB_TOKEN?: string;
 }
 
-export type AiProvider = 'openai' | 'anthropic' | 'gemini';
+export type AiProvider = 'openai' | 'anthropic' | 'gemini' | 'compatible';
 
 export interface AiConfig {
   provider: AiProvider;
   key: string;
   model: string;
+  /** Only set for the OpenAI-compatible provider (Groq, OpenRouter, DeepSeek, Ollama, ...). */
+  baseUrl?: string;
 }
 
 export interface ChatMessage {
@@ -27,10 +30,20 @@ const DEFAULT_MODELS: Record<AiProvider, string> = {
   openai: 'gpt-4.1-mini',
   anthropic: 'claude-sonnet-4-5',
   gemini: 'gemini-2.5-flash',
+  compatible: '',
 };
 
+const PROVIDERS: AiProvider[] = ['openai', 'anthropic', 'gemini', 'compatible'];
+
 function isProvider(value: string): value is AiProvider {
-  return value === 'openai' || value === 'anthropic' || value === 'gemini';
+  return (PROVIDERS as string[]).includes(value);
+}
+
+/** Normalises `https://host/v1` or `https://host/v1/` into a chat completions URL. */
+function chatCompletionsUrl(baseUrl: string): string {
+  const trimmed = baseUrl.trim().replace(/\/+$/, '');
+  if (/\/chat\/completions$/.test(trimmed)) return trimmed;
+  return `${trimmed}/chat/completions`;
 }
 
 /**
@@ -40,9 +53,18 @@ function isProvider(value: string): value is AiProvider {
 export function resolveAi(env: AiEnv): AiConfig | null {
   const explicit = (env.AI_PROVIDER || '').trim().toLowerCase();
   const model = (env.AI_MODEL || '').trim();
+  const baseUrl = (env.AI_BASE_URL || '').trim();
+
+  // An OpenAI-compatible endpoint needs a base URL; treat it as its own provider.
+  const wantsCompatible = explicit === 'compatible' || (!explicit && Boolean(baseUrl));
+
+  if (env.AI_API_KEY?.trim() && wantsCompatible) {
+    if (!baseUrl) return null;
+    return { provider: 'compatible', key: env.AI_API_KEY.trim(), model: model || 'llama-3.3-70b-versatile', baseUrl };
+  }
 
   if (env.AI_API_KEY?.trim()) {
-    const provider: AiProvider = isProvider(explicit) ? explicit : 'openai';
+    const provider: AiProvider = isProvider(explicit) && explicit !== 'compatible' ? explicit : 'openai';
     return { provider, key: env.AI_API_KEY.trim(), model: model || DEFAULT_MODELS[provider] };
   }
 
@@ -78,8 +100,12 @@ export async function completeChat(
   const jsonHint = '\n\nRespond with a single JSON object only. No prose, no code fences.';
 
   try {
-    if (ai.provider === 'openai') {
-      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+    if (ai.provider === 'openai' || ai.provider === 'compatible') {
+      const endpoint =
+        ai.provider === 'compatible' && ai.baseUrl
+          ? chatCompletionsUrl(ai.baseUrl)
+          : 'https://api.openai.com/v1/chat/completions';
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${ai.key}`,
@@ -92,7 +118,10 @@ export async function completeChat(
           messages: [{ role: 'system', content: system + jsonHint }, ...messages],
         }),
       });
-      if (!res.ok) return { ok: false, error: `openai_${res.status}: ${await readError(res)}` };
+      if (!res.ok) {
+        const label = ai.provider === 'compatible' ? 'compatible' : 'openai';
+        return { ok: false, error: `${label}_${res.status}: ${await readError(res)}` };
+      }
       const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
       return { ok: true, text: data.choices?.[0]?.message?.content ?? '' };
     }

@@ -151,6 +151,23 @@ describe('POST /api/studio/ai/chat', () => {
     expect(res.status).toBe(502);
   });
 
+  it('posts to a custom OpenAI-compatible base URL', async () => {
+    let endpoint = '';
+    stubFetch((url, init) => {
+      endpoint = url;
+      void init;
+      return jsonRes({ choices: [{ message: { content: modelReply } }] });
+    });
+
+    const res = await callChat(
+      { messages: [{ role: 'user', content: 'Update my status line' }] },
+      { AI_PROVIDER: 'compatible', AI_API_KEY: 'gsk_test', AI_BASE_URL: 'https://api.groq.com/openai/v1/', AI_MODEL: 'llama-3.3-70b-versatile' }
+    );
+
+    expect(res.status).toBe(200);
+    expect(endpoint).toBe('https://api.groq.com/openai/v1/chat/completions');
+  });
+
   it('rejects an empty conversation', async () => {
     const res = await callChat({ messages: [] });
     expect(res.status).toBe(400);
