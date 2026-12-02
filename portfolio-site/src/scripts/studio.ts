@@ -62,6 +62,7 @@ interface ContentResponse {
 }
 
 let currentTab = 'overview';
+let messageFilter: 'all' | 'unread' | 'read' | 'archived' = 'all';
 let overviewData: OverviewResponse | null = null;
 let contentData: ContentResponse | null = null;
 
@@ -141,10 +142,21 @@ async function renderMessages() {
     panelEl.innerHTML = '<h2>Messages</h2><p class="studio-muted">No messages yet.</p>';
     return;
   }
+  const filtered = messageFilter === 'all'
+    ? data.messages
+    : data.messages.filter((m) => m.status === messageFilter);
+
   panelEl.innerHTML = `
-    <h2>Messages</h2>
+    <h2>Messages (${filtered.length})</h2>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:1rem;">
+      ${(['all', 'unread', 'read', 'archived'] as const)
+        .map(
+          (f) => `<button type="button" class="studio-btn ${messageFilter === f ? '' : 'secondary'}" data-msg-filter="${f}" style="padding:0.35rem 0.75rem;font-size:0.8rem;text-transform:capitalize;">${f}</button>`
+        )
+        .join('')}
+    </div>
     <div class="studio-list">
-      ${data.messages
+      ${filtered
         .map(
           (m) => `
         <div class="studio-row">
@@ -155,18 +167,66 @@ async function renderMessages() {
           <p style="margin:0.65rem 0 0.5rem;">${escapeHtml(m.message)}</p>
           <div class="studio-row-head" style="margin-top:0.5rem;">
             <span class="studio-muted" style="font-size:0.8rem;">${escapeHtml(m.created_at)}</span>
-            <div style="display:flex;gap:0.5rem;">
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
               ${m.status === 'unread' ? `<button type="button" class="studio-btn secondary" data-msg-action="read" data-msg-id="${escapeHtml(m.id)}">Mark read</button>` : ''}
               ${m.status !== 'archived' ? `<button type="button" class="studio-btn secondary" data-msg-action="archived" data-msg-id="${escapeHtml(m.id)}">Archive</button>` : ''}
-              <a class="studio-btn secondary" href="mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent('Re: ' + m.subject)}">Reply</a>
+              <button type="button" class="studio-btn secondary" data-reply-toggle="${escapeHtml(m.id)}">Reply</button>
             </div>
           </div>
+          <form data-reply-form="${escapeHtml(m.id)}" data-reply-to="${escapeHtml(m.email)}" data-reply-subject="${escapeHtml('Re: ' + m.subject)}" hidden style="margin-top:0.85rem;display:flex;flex-direction:column;gap:0.5rem;">
+            <textarea rows="3" required placeholder="Write your reply…" style="width:100%;padding:0.6rem;border-radius:8px;border:1px solid var(--st-border);background:var(--st-bg);color:var(--st-text);font-family:inherit;"></textarea>
+            <div style="display:flex;gap:0.5rem;align-items:center;">
+              <button type="submit" class="studio-btn">Send via Resend</button>
+              <span class="studio-muted" data-reply-status style="font-size:0.82rem;"></span>
+            </div>
+          </form>
         </div>
       `
         )
         .join('')}
     </div>
   `;
+
+  for (const btn of panelEl.querySelectorAll<HTMLButtonElement>('[data-msg-filter]')) {
+    btn.addEventListener('click', () => {
+      messageFilter = (btn.dataset.msgFilter as typeof messageFilter) || 'all';
+      void renderMessages();
+    });
+  }
+
+  for (const btn of panelEl.querySelectorAll<HTMLButtonElement>('[data-reply-toggle]')) {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.replyToggle;
+      const form = panelEl.querySelector<HTMLFormElement>(`[data-reply-form="${id}"]`);
+      if (form) form.hidden = !form.hidden;
+    });
+  }
+
+  for (const form of panelEl.querySelectorAll<HTMLFormElement>('[data-reply-form]')) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = form.dataset.replyForm;
+      const to = form.dataset.replyTo;
+      const subject = form.dataset.replySubject;
+      const textarea = form.querySelector('textarea');
+      const statusEl = form.querySelector<HTMLElement>('[data-reply-status]');
+      const text = textarea?.value.trim();
+      if (!id || !to || !subject || !text || !statusEl) return;
+      statusEl.textContent = 'Sending…';
+      const res = await fetch('/api/studio/reply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, to, subject, text }),
+      });
+      if (res.ok) {
+        statusEl.textContent = 'Sent!';
+        overviewData = null;
+        setTimeout(() => void renderMessages(), 700);
+      } else {
+        statusEl.textContent = 'Failed to send.';
+      }
+    });
+  }
 
   for (const btn of panelEl.querySelectorAll<HTMLButtonElement>('[data-msg-action]')) {
     btn.addEventListener('click', async () => {
