@@ -14,6 +14,7 @@ const path = Astro.url.pathname;
 const nav = [['/work/', 'Work'], ['/about/', 'About'], ['/playground/', 'Playground'], ['/resume/', 'Resume'], ['/notes/', 'Notes'], ['/contact/', 'Contact']];
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const socialImage = new URL(image, Astro.site);
+const cfAnalyticsToken = import.meta.env.PUBLIC_CF_ANALYTICS_TOKEN?.trim();
 const websiteSchema = path === '/' ? {
   '@context': 'https://schema.org',
   '@type': 'WebSite',
@@ -46,6 +47,7 @@ const personSchema = {
     <link rel="canonical" href={canonical} />
     <link rel="icon" href="/favicon.png" type="image/png" />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Leo Mabuku" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
@@ -59,6 +61,14 @@ const personSchema = {
     <ClientRouter fallback="animate" />
     {websiteSchema && <script type="application/ld+json" is:inline set:html={JSON.stringify(websiteSchema)} />}
     <script type="application/ld+json" is:inline set:html={JSON.stringify(personSchema)} />
+    {cfAnalyticsToken && (
+      <script
+        is:inline
+        defer
+        src="https://static.cloudflareinsights.com/beacon.min.js"
+        data-cf-beacon={JSON.stringify({ token: cfAnalyticsToken })}
+      />
+    )}
   </head>
   <body data-page={path === '/' ? 'home' : path.split('/').filter(Boolean)[0] ?? 'home'}>
     <a class="skip-link" href="#main">Skip to content</a>
