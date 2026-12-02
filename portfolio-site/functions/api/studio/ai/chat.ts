@@ -31,19 +31,6 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
   const session = await verifySession(request, env);
   if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
 
-  const ai = resolveAiWith(env);
-  if (!ai) {
-    return jsonResponse(
-      {
-        ok: false,
-        error: 'not_configured',
-        message:
-          'No AI key is configured. Add AI_PROVIDER + AI_API_KEY (or OPENAI_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY) in Cloudflare Pages.',
-      },
-      503
-    );
-  }
-
   let body: { messages?: unknown; provider?: unknown; model?: unknown };
   try {
     body = (await request.json()) as { messages?: unknown; provider?: unknown; model?: unknown };
@@ -56,11 +43,28 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
     provider: typeof body.provider === 'string' ? body.provider : undefined,
     model: typeof body.model === 'string' ? body.model : undefined,
   };
-  const chosen = override.provider || override.model ? resolveAiWith(env, override) : ai;
+  const requested = Boolean(override.provider || override.model);
+  const chosen = resolveAiWith(env, requested ? override : null);
+
   if (!chosen) {
+    if (requested) {
+      return jsonResponse(
+        {
+          ok: false,
+          error: 'provider_unavailable',
+          message: `${override.provider ?? override.model} has no key or binding configured in Cloudflare Pages.`,
+        },
+        400
+      );
+    }
     return jsonResponse(
-      { ok: false, error: 'provider_unavailable', message: 'That provider has no key configured in Cloudflare Pages.' },
-      400
+      {
+        ok: false,
+        error: 'not_configured',
+        message:
+          'No AI provider is configured. Add ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, a Workers AI binding, or AI_API_KEY + AI_BASE_URL in Cloudflare Pages.',
+      },
+      503
     );
   }
 

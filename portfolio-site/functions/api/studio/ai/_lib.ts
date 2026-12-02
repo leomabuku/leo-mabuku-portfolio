@@ -12,7 +12,7 @@ export interface AiEnv extends StudioEnv {
   GITHUB_TOKEN?: string;
 }
 
-export type AiProvider = 'openai' | 'anthropic' | 'gemini' | 'compatible';
+export type AiProvider = 'openai' | 'anthropic' | 'gemini' | 'compatible' | 'workers-ai';
 
 export interface AiConfig {
   provider: AiProvider;
@@ -20,8 +20,10 @@ export interface AiConfig {
   model: string;
   /** Only set for the OpenAI-compatible provider (Groq, OpenRouter, DeepSeek, Ollama, ...). */
   baseUrl?: string;
-  /** Optional output-token ceiling; used by the Anthropic path. */
+  /** Optional output-token ceiling; used by the Anthropic and OpenAI paths. */
   maxTokens?: string;
+  /** Workers AI binding runner, only set for the `workers-ai` provider. */
+  runner?: (model: string, input: unknown) => Promise<unknown>;
 }
 
 export interface ChatMessage {
@@ -32,8 +34,17 @@ export interface ChatMessage {
 const DEFAULT_MODELS: Record<AiProvider, string> = {
   openai: 'gpt-5.6-terra',
   anthropic: 'claude-sonnet-5-5',
-  gemini: 'gemini-2.5-flash',
+  gemini: 'gemini-3.8-flash',
   compatible: '',
+  'workers-ai': '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+};
+
+/** Gemini 2.5 models were deprecated and now route elsewhere from 1 Dec 2026. */
+const GEMINI_MODEL_ALIASES: Record<string, string> = {
+  'gemini-2.5-flash': 'gemini-3.8-flash',
+  'gemini-2.5-flash-lite': 'gemini-3.5-flash-lite',
+  'gemini-2.5-pro': 'gemini-3.8-flash',
+  'gemini-2.0-flash': 'gemini-3.5-flash-lite',
 };
 
 /**
@@ -84,13 +95,18 @@ function normaliseAnthropicModel(model: string): string {
   return ANTHROPIC_MODEL_ALIASES[model.trim().toLowerCase()] ?? model.trim();
 }
 
-const PROVIDERS: AiProvider[] = ['openai', 'anthropic', 'gemini', 'compatible'];
+const PROVIDERS: AiProvider[] = ['openai', 'anthropic', 'gemini', 'compatible', 'workers-ai'];
 
 /** Model IDs Leo can pick in the Studio without editing any variable. */
 export const MODEL_CHOICES: Record<Exclude<AiProvider, 'compatible'>, string[]> = {
   anthropic: ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'],
   openai: ['gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.6-sol'],
-  gemini: ['gemini-2.5-flash', 'gemini-2.5-pro'],
+  gemini: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'],
+  'workers-ai': [
+    '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    '@cf/openai/gpt-oss-20b',
+    '@cf/meta/llama-3.1-8b-instruct-fp8-fast',
+  ],
 };
 
 export interface AvailableProvider {
@@ -132,6 +148,10 @@ function buildConfig(
   if (provider === 'compatible') {
     return { provider, key, model: requestedModel || 'llama-3.3-70b-versatile', baseUrl, maxTokens };
   }
+  if (provider === 'gemini') {
+    const normalised = GEMINI_MODEL_ALIASES[chosenModel.trim().toLowerCase()] ?? chosenModel;
+    return { provider, key, model: normalised, maxTokens };
+  }
   return { provider, key, model: chosenModel, maxTokens };
 }
 
@@ -154,6 +174,14 @@ export function listAvailableProviders(env: AiEnv): AvailableProvider[] {
   if (env.AI_API_KEY?.trim() && env.AI_BASE_URL?.trim()) {
     found.push({ provider: 'compatible', label: 'Custom endpoint', model: 'llama-3.3-70b-versatile', models: [] });
   }
+  if (env.AI) {
+    found.push({
+      provider: 'workers-ai',
+      label: 'Workers AI (free)',
+      model: DEFAULT_MODELS['workers-ai'],
+      models: MODEL_CHOICES['workers-ai'],
+    });
+  }
   return found;
 }
 
@@ -174,6 +202,19 @@ export function resolveAiWith(
   const model = ((override?.model || env.AI_MODEL) || '').trim();
   const baseUrl = (env.AI_BASE_URL || '').trim();
   const maxTokens = env.AI_MAX_TOKENS;
+
+  // Workers AI uses the Cloudflare binding, so it needs no API key at all.
+  if (explicit === 'workers-ai') {
+    if (!env.AI) return null;
+    const chosenModel = model || DEFAULT_MODELS['workers-ai'];
+    return {
+      provider: 'workers-ai',
+      key: '',
+      model: chosenModel,
+      maxTokens,
+      runner: (m, input) => env.AI!.run(m, input),
+    };
+  }
 
   // An OpenAI-compatible endpoint needs a base URL; treat it as its own provider.
   const wantsCompatible = explicit === 'compatible' || (!explicit && Boolean(baseUrl));
@@ -258,6 +299,20 @@ export async function completeChat(
       if (!res.ok) return { ok: false, error: `${label}_${res.status}: ${await readError(res)}` };
       const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
       return { ok: true, text: data.choices?.[0]?.message?.content ?? '' };
+    }
+
+    if (ai.provider === 'workers-ai') {
+      if (!ai.runner) return { ok: false, error: 'workers_ai_binding_missing' };
+      const raw = (await ai.runner(ai.model, {
+        messages: [{ role: 'system', content: system + jsonHint }, ...messages],
+      })) as {
+        response?: string;
+        choices?: Array<{ message?: { content?: string } }>;
+        result?: { response?: string };
+      };
+      const text = raw?.response ?? raw?.choices?.[0]?.message?.content ?? raw?.result?.response ?? '';
+      if (!text) return { ok: false, error: 'workers_ai_empty_response' };
+      return { ok: true, text };
     }
 
     if (ai.provider === 'anthropic') {

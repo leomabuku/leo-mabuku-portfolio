@@ -374,3 +374,31 @@ describe('per-request provider switching', () => {
     expect(data.model).toBe('claude-sonnet-5-5');
   });
 });
+
+describe('Workers AI provider', () => {
+  it('runs through the binding and returns a proposal', async () => {
+    const calls: Array<{ model: string; input: unknown }> = [];
+    const res = await chatPost({
+      request: await buildRequest('https://leomabuku.me/api/studio/ai/chat', {
+        messages: [{ role: 'user', content: 'Update my status line' }],
+        provider: 'workers-ai',
+      }),
+      env: env({
+        AI_API_KEY: undefined,
+        AI_PROVIDER: undefined,
+        AI: {
+          run: async (model: string, input: unknown) => {
+            calls.push({ model, input });
+            return { response: modelReply };
+          },
+        },
+      }),
+    } as never);
+
+    const data = (await res.json()) as { ok: boolean; provider: string; proposal: { changes: unknown[] } | null };
+    expect(data.ok).toBe(true);
+    expect(data.provider).toBe('workers-ai');
+    expect(data.proposal?.changes).toHaveLength(1);
+    expect(calls[0].model).toBe('@cf/meta/llama-3.3-70b-instruct-fp8-fast');
+  });
+});

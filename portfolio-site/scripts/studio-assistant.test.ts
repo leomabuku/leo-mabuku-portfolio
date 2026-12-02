@@ -239,3 +239,38 @@ describe('switching between configured providers', () => {
     expect(resolveAiWith(both, { provider: 'openai', model: 'gpt-5.6-sol' })?.model).toBe('gpt-5.6-sol');
   });
 });
+
+describe('Workers AI (free daily allocation)', () => {
+  const runner = async () => ({ response: '{"ok":true}' });
+
+  it('needs only the binding, no API key', () => {
+    const ai = resolveAiWith({ AI: { run: runner } }, { provider: 'workers-ai' });
+    expect(ai?.provider).toBe('workers-ai');
+    expect(ai?.model).toBe('@cf/meta/llama-3.3-70b-instruct-fp8-fast');
+  });
+
+  it('is refused when the binding is absent', () => {
+    expect(resolveAiWith({ ANTHROPIC_API_KEY: 'k' }, { provider: 'workers-ai' })).toBeNull();
+  });
+
+  it('appears in the provider list as free', () => {
+    const list = listAvailableProviders({ AI: { run: runner } });
+    expect(list).toHaveLength(1);
+    expect(list[0].label).toContain('free');
+  });
+
+  it('does not hijack the default when paid keys exist', () => {
+    expect(resolveAiWith({ AI: { run: runner }, ANTHROPIC_API_KEY: 'k' })?.provider).toBe('anthropic');
+  });
+});
+
+describe('Gemini model handling', () => {
+  it('defaults to a current model', () => {
+    expect(resolveAiWith({ GEMINI_API_KEY: 'k' })?.model).toBe('gemini-3.8-flash');
+  });
+
+  it('remaps the deprecated 2.5 models', () => {
+    expect(resolveAiWith({ GEMINI_API_KEY: 'k', AI_MODEL: 'gemini-2.5-flash' })?.model).toBe('gemini-3.8-flash');
+    expect(resolveAiWith({ GEMINI_API_KEY: 'k', AI_MODEL: 'gemini-2.5-pro' })?.model).toBe('gemini-3.8-flash');
+  });
+});
