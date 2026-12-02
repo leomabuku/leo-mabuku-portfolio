@@ -24,6 +24,7 @@ export const GET: APIRoute = ({ site }) => {
       <guid isPermaLink="true">${escapeXml(link)}</guid>
       <pubDate>${pubDate}</pubDate>
       <category>${escapeXml(note.topic)}</category>
+${note.tags.map((tag) => `      <category>${escapeXml(tag)}</category>`).join('\n')}
       <description>${escapeXml(note.dek)}</description>
     </item>`;
     })
