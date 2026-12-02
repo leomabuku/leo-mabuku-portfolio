@@ -282,6 +282,82 @@ async function renderProjects() {
   `;
 }
 
+async function renderEditor() {
+  panelEl.innerHTML = '<h2>Site Editor</h2><p class="studio-muted">Loading…</p>';
+  const res = await fetch('/api/studio/profile');
+  if (!res.ok) {
+    panelEl.innerHTML = '<h2>Site Editor</h2><p class="studio-muted">Failed to load site profile.</p>';
+    return;
+  }
+  const data = (await res.json()) as {
+    canPublish: boolean;
+    profile: { name: string; status: string; location: string; email: string; tagline?: string };
+  };
+  const p = data.profile;
+
+  panelEl.innerHTML = `
+    <h2>Site Editor · Public Profile</h2>
+    <p class="studio-muted" style="margin-bottom:1.25rem;">Edit your public site details, preview how they appear on <code>leomabuku.me</code>, and publish directly to GitHub + Cloudflare Pages.</p>
+    <div class="studio-grid" style="grid-template-columns:repeat(auto-fit,minmax(290px,1fr));align-items:start;">
+      <form id="studio-editor-form" class="studio-card" style="display:flex;flex-direction:column;gap:0.85rem;">
+        <label style="display:flex;flex-direction:column;gap:0.3rem;font-size:0.85rem;">
+          <span class="studio-muted">Availability Status</span>
+          <input name="status" value="${escapeHtml(p.status)}" required style="padding:0.55rem;border-radius:8px;border:1px solid var(--st-border);background:var(--st-bg);color:var(--st-text);" />
+        </label>
+        <label style="display:flex;flex-direction:column;gap:0.3rem;font-size:0.85rem;">
+          <span class="studio-muted">Location</span>
+          <input name="location" value="${escapeHtml(p.location)}" required style="padding:0.55rem;border-radius:8px;border:1px solid var(--st-border);background:var(--st-bg);color:var(--st-text);" />
+        </label>
+        <label style="display:flex;flex-direction:column;gap:0.3rem;font-size:0.85rem;">
+          <span class="studio-muted">Public Email</span>
+          <input name="email" type="email" value="${escapeHtml(p.email)}" required style="padding:0.55rem;border-radius:8px;border:1px solid var(--st-border);background:var(--st-bg);color:var(--st-text);" />
+        </label>
+        <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;margin-top:0.25rem;">
+          <button type="submit" class="studio-btn" ${data.canPublish ? '' : 'disabled'}>Publish to Site</button>
+          <span id="studio-editor-status" class="studio-muted" style="font-size:0.84rem;">${data.canPublish ? '' : 'Add GITHUB_TOKEN in Cloudflare Pages to enable publishing.'}</span>
+        </div>
+      </form>
+      <div class="studio-card">
+        <div class="label">Live Preview · Footer &amp; Contact</div>
+        <h3 style="margin:0.75rem 0 0.35rem;font-size:1.25rem;">${escapeHtml(p.name)}</h3>
+        <p id="preview-status" style="margin:0 0 0.5rem;color:var(--st-accent);font-size:0.92rem;">${escapeHtml(p.status)}</p>
+        <p class="studio-muted" style="margin:0;font-size:0.86rem;">
+          <span id="preview-location">${escapeHtml(p.location)}</span> · <span id="preview-email">${escapeHtml(p.email)}</span>
+        </p>
+      </div>
+    </div>
+  `;
+
+  const form = document.getElementById('studio-editor-form') as HTMLFormElement;
+  const statusEl = document.getElementById('studio-editor-status') as HTMLElement;
+  const prevStatus = document.getElementById('preview-status') as HTMLElement;
+  const prevLoc = document.getElementById('preview-location') as HTMLElement;
+  const prevEmail = document.getElementById('preview-email') as HTMLElement;
+
+  form.addEventListener('input', () => {
+    const fd = new FormData(form);
+    prevStatus.textContent = String(fd.get('status') || '');
+    prevLoc.textContent = String(fd.get('location') || '');
+    prevEmail.textContent = String(fd.get('email') || '');
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    statusEl.textContent = 'Publishing to GitHub…';
+    const putRes = await fetch('/api/studio/profile', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        status: fd.get('status'),
+        location: fd.get('location'),
+        email: fd.get('email'),
+      }),
+    });
+    statusEl.textContent = putRes.ok ? 'Published! Cloudflare Pages is deploying.' : 'Publish failed.';
+  });
+}
+
 async function renderNotes() {
   panelEl.innerHTML = '<h2>Notes</h2><p class="studio-muted">Loading…</p>';
   const data = await loadContent();
@@ -354,6 +430,7 @@ async function selectTab(tab: string) {
   if (tab === 'overview') await renderOverview();
   else if (tab === 'messages') await renderMessages();
   else if (tab === 'projects') await renderProjects();
+  else if (tab === 'editor') await renderEditor();
   else if (tab === 'notes') await renderNotes();
   else if (tab === 'audit') await renderAudit();
 }
