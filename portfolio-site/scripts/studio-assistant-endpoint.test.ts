@@ -1,0 +1,211 @@
+/**
+ * End-to-end shape of the assistant: prompt in, validated proposal out, and an
+ * atomic commit plus pull request when Leo approves it. Fetch is mocked so the
+ * test records exactly which GitHub and model calls are made.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { onRequestPost as applyPost } from '../functions/api/studio/ai/apply';
+import { onRequestPost as chatPost } from '../functions/api/studio/ai/chat';
+
+const SECRET = 'test-secret';
+
+const sign = async (payload: string) => {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(SECRET),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload)));
+  let binary = '';
+  for (const b of sig) binary += String.fromCharCode(b);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+};
+
+const cookieFor = async (login = 'leomabuku') => {
+  const session = { login, name: 'Leo Mabuku', avatarUrl: '', exp: Math.floor(Date.now() / 1000) + 600 };
+  const payload = btoa(JSON.stringify(session)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `studio_session=${payload}.${await sign(payload)}`;
+};
+
+const profileJson = JSON.stringify(
+  { name: 'Leo Mabuku', status: 'Building SmartWater Zambia', location: 'Lusaka, Zambia', email: 'hello@leomabuku.me' },
+  null,
+  2
+);
+
+const modelReply = JSON.stringify({
+  reply: 'Updated the status line and left everything else untouched.',
+  title: 'Refresh the status line',
+  summary: 'Check that the footer still reads correctly.',
+  commitMessage: 'content: refresh status line',
+  changes: [{ path: 'portfolio-site/src/data/profile.json', content: profileJson }],
+});
+
+const jsonRes = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+const env = (extra: Record<string, unknown> = {}) =>
+  ({
+    STUDIO_SESSION_SECRET: SECRET,
+    AI_PROVIDER: 'openai',
+    AI_API_KEY: 'test-ai-key',
+    GITHUB_TOKEN: 'test-gh-token',
+    ...extra,
+  }) as never;
+
+const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
+
+const buildRequest = async (url: string, body: unknown, login = 'leomabuku') =>
+  new Request(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie: await cookieFor(login) },
+    body: JSON.stringify(body),
+  });
+
+const callChat = async (body: unknown, overrides: Record<string, unknown> = {}) =>
+  chatPost({
+    request: await buildRequest('https://leomabuku.me/api/studio/ai/chat', body),
+    env: env(overrides),
+  } as never);
+
+const callApply = async (body: unknown, overrides: Record<string, unknown> = {}) =>
+  applyPost({
+    request: await buildRequest('https://leomabuku.me/api/studio/ai/apply', body),
+    env: env(overrides),
+  } as never);
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  fetchMock.mockReset();
+});
+
+function stubFetch(handler: (url: string, init?: RequestInit) => Response | Promise<Response>) {
+  fetchMock.mockImplementation(async (input, init) => handler(String(input), init));
+  vi.stubGlobal('fetch', fetchMock);
+}
+
+const githubHappyPath = (url: string) => {
+  if (url.endsWith('/git/ref/heads/master')) return jsonRes({ object: { sha: 'head-sha' } });
+  if (url.includes('/commits/head-sha')) return jsonRes({ commit: { tree: { sha: 'base-tree' } } });
+  if (url.endsWith('/git/blobs')) return jsonRes({ sha: 'blob-sha' });
+  if (url.endsWith('/git/trees')) return jsonRes({ sha: 'new-tree' });
+  if (url.endsWith('/git/commits')) return jsonRes({ sha: 'abcdef1234567890' });
+  if (url.endsWith('/git/refs')) return jsonResponseOk();
+  if (url.endsWith('/pulls')) return jsonRes({ html_url: 'https://github.com/leomabuku/leo-mabuku-portfolio/pull/77', number: 77 });
+  return jsonRes({ error: 'unexpected', url }, 500);
+};
+
+const jsonResponseOk = () => jsonRes({ ref: 'refs/heads/studio/test' });
+
+describe('POST /api/studio/ai/chat', () => {
+  it('requires an owner session', async () => {
+    const res = await chatPost({
+      request: new Request('https://leomabuku.me/api/studio/ai/chat', { method: 'POST', body: '{}' }),
+      env: env(),
+    } as never);
+    expect(res.status).toBe(401);
+  });
+
+  it('refuses a signed-in session that is not the owner', async () => {
+    const res = await chatPost({
+      request: await buildRequest('https://leomabuku.me/api/studio/ai/chat', { messages: [{ role: 'user', content: 'hi' }] }, 'someone'),
+      env: env(),
+    } as never);
+    expect(res.status).toBe(401);
+  });
+
+  it('explains a missing AI key instead of failing silently', async () => {
+    const res = await callChat(
+      { messages: [{ role: 'user', content: 'hi' }] },
+      { AI_API_KEY: undefined, AI_PROVIDER: undefined }
+    );
+    expect(res.status).toBe(503);
+    expect(((await res.json()) as { error: string }).error).toBe('not_configured');
+  });
+
+  it('sends the site context and returns a proposal', async () => {
+    let sentPrompt = '';
+    stubFetch((url, init) => {
+      if (url.includes('api.openai.com')) {
+        sentPrompt = String(init?.body ?? '');
+        return jsonRes({ choices: [{ message: { content: modelReply } }] });
+      }
+      return jsonRes({}, 500);
+    });
+
+    const res = await callChat({ messages: [{ role: 'user', content: 'Update my status line' }] });
+    const data = (await res.json()) as { ok: boolean; proposal: { changes: unknown[] } | null };
+    expect(data.ok).toBe(true);
+    expect(data.proposal?.changes).toHaveLength(1);
+    expect(sentPrompt).toContain('TongaLang');
+    expect(sentPrompt).toContain('never invent');
+    expect(sentPrompt).toContain('leomabuku.me');
+  });
+
+  it('reports unusable model output', async () => {
+    stubFetch(() => jsonRes({ choices: [{ message: { content: 'Sure! I updated it.' } }] }));
+    const res = await callChat({ messages: [{ role: 'user', content: 'Update my status line' }] });
+    expect(res.status).toBe(502);
+  });
+
+  it('rejects an empty conversation', async () => {
+    const res = await callChat({ messages: [] });
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('POST /api/studio/ai/apply', () => {
+  it('needs a GitHub token', async () => {
+    const res = await callApply(
+      { proposal: { changes: [{ path: 'portfolio-site/src/data/profile.json', content: profileJson }] } },
+      { GITHUB_TOKEN: undefined }
+    );
+    expect(res.status).toBe(503);
+  });
+
+  it('refuses a path outside the allowlist before touching GitHub', async () => {
+    stubFetch(githubHappyPath);
+    const res = await callApply({
+      proposal: { changes: [{ path: 'portfolio-site/package.json', content: '{"name":"x"}' }] },
+    });
+    expect(res.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('commits the files and opens a pull request against master', async () => {
+    const calls: string[] = [];
+    stubFetch((url, init) => {
+      calls.push(`${init?.method ?? 'GET'} ${url}`);
+      return githubHappyPath(url);
+    });
+
+    const res = await callApply({
+      proposal: {
+        title: 'Refresh the status line',
+        summary: 'Check the footer.',
+        commitMessage: 'content: refresh status line',
+        changes: [{ path: 'portfolio-site/src/data/profile.json', content: profileJson }],
+      },
+    });
+
+    const data = (await res.json()) as { ok: boolean; prNumber: number | null; prUrl: string | null; branch: string };
+    expect(res.status).toBe(200);
+    expect(data.ok).toBe(true);
+    expect(data.prNumber).toBe(77);
+    expect(data.branch).toMatch(/^studio\/ai-abcdef1-/);
+    expect(calls.some((c) => c.startsWith('POST https://api.github.com/repos/leomabuku/leo-mabuku-portfolio/git/blobs'))).toBe(true);
+    expect(calls.some((c) => c.startsWith('POST https://api.github.com/repos/leomabuku/leo-mabuku-portfolio/pulls'))).toBe(true);
+    expect(calls.some((c) => c.includes('/contents/'))).toBe(false);
+  });
+
+  it('surfaces a GitHub failure instead of reporting success', async () => {
+    stubFetch((url) => (url.endsWith('/git/ref/heads/master') ? jsonRes({}, 403) : jsonRes({}, 500)));
+    const res = await callApply({
+      proposal: { changes: [{ path: 'portfolio-site/src/data/profile.json', content: profileJson }] },
+    });
+    expect(res.status).toBe(502);
+  });
+});

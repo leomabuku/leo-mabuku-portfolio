@@ -282,6 +282,12 @@ async function renderProjects() {
   `;
 }
 
+async function renderAssistant() {
+  panelEl.innerHTML = '';
+  const { createAssistant } = await import('./studio-assistant.ts');
+  await createAssistant().mount(panelEl);
+}
+
 async function renderEditor() {
   panelEl.innerHTML = '<h2>Site Editor</h2><p class="studio-muted">Loading…</p>';
   const res = await fetch('/api/studio/profile');
@@ -428,6 +434,7 @@ async function selectTab(tab: string) {
     btn.setAttribute('aria-selected', String(btn.dataset.studioTab === tab));
   }
   if (tab === 'overview') await renderOverview();
+  else if (tab === 'assistant') await renderAssistant();
   else if (tab === 'messages') await renderMessages();
   else if (tab === 'projects') await renderProjects();
   else if (tab === 'editor') await renderEditor();

@@ -1,0 +1,261 @@
+import type { StudioEnv } from '../_lib/session';
+
+export interface AiEnv extends StudioEnv {
+  AI_PROVIDER?: string;
+  AI_MODEL?: string;
+  AI_API_KEY?: string;
+  OPENAI_API_KEY?: string;
+  ANTHROPIC_API_KEY?: string;
+  GEMINI_API_KEY?: string;
+  GITHUB_TOKEN?: string;
+}
+
+export type AiProvider = 'openai' | 'anthropic' | 'gemini';
+
+export interface AiConfig {
+  provider: AiProvider;
+  key: string;
+  model: string;
+}
+
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+const DEFAULT_MODELS: Record<AiProvider, string> = {
+  openai: 'gpt-4.1-mini',
+  anthropic: 'claude-sonnet-4-5',
+  gemini: 'gemini-2.5-flash',
+};
+
+function isProvider(value: string): value is AiProvider {
+  return value === 'openai' || value === 'anthropic' || value === 'gemini';
+}
+
+/**
+ * Resolves the configured AI provider. `AI_API_KEY` + `AI_PROVIDER` wins,
+ * otherwise the first provider-specific key that is present is used.
+ */
+export function resolveAi(env: AiEnv): AiConfig | null {
+  const explicit = (env.AI_PROVIDER || '').trim().toLowerCase();
+  const model = (env.AI_MODEL || '').trim();
+
+  if (env.AI_API_KEY?.trim()) {
+    const provider: AiProvider = isProvider(explicit) ? explicit : 'openai';
+    return { provider, key: env.AI_API_KEY.trim(), model: model || DEFAULT_MODELS[provider] };
+  }
+
+  const candidates: Array<{ provider: AiProvider; key?: string }> = [
+    { provider: 'openai', key: env.OPENAI_API_KEY },
+    { provider: 'anthropic', key: env.ANTHROPIC_API_KEY },
+    { provider: 'gemini', key: env.GEMINI_API_KEY },
+  ];
+
+  const chosen = explicit && isProvider(explicit)
+    ? candidates.find((c) => c.provider === explicit)
+    : candidates.find((c) => c.key?.trim());
+
+  if (!chosen?.key?.trim()) return null;
+  return { provider: chosen.provider, key: chosen.key.trim(), model: model || DEFAULT_MODELS[chosen.provider] };
+}
+
+async function readError(res: Response): Promise<string> {
+  try {
+    const text = await res.text();
+    return text.slice(0, 400);
+  } catch {
+    return `${res.status} ${res.statusText}`;
+  }
+}
+
+/** Calls the configured model and returns plain text (expected to be JSON). */
+export async function completeChat(
+  ai: AiConfig,
+  system: string,
+  messages: ChatMessage[]
+): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+  const jsonHint = '\n\nRespond with a single JSON object only. No prose, no code fences.';
+
+  try {
+    if (ai.provider === 'openai') {
+      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${ai.key}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: ai.model,
+          temperature: 0.4,
+          response_format: { type: 'json_object' },
+          messages: [{ role: 'system', content: system + jsonHint }, ...messages],
+        }),
+      });
+      if (!res.ok) return { ok: false, error: `openai_${res.status}: ${await readError(res)}` };
+      const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+      return { ok: true, text: data.choices?.[0]?.message?.content ?? '' };
+    }
+
+    if (ai.provider === 'anthropic') {
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'x-api-key': ai.key,
+          'anthropic-version': '2023-06-01',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: ai.model,
+          max_tokens: 4096,
+          temperature: 0.4,
+          system: system + jsonHint,
+          messages,
+        }),
+      });
+      if (!res.ok) return { ok: false, error: `anthropic_${res.status}: ${await readError(res)}` };
+      const data = (await res.json()) as { content?: Array<{ type: string; text?: string }> };
+      const text = (data.content || [])
+        .filter((part) => part.type === 'text')
+        .map((part) => part.text ?? '')
+        .join('');
+      return { ok: true, text };
+    }
+
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ai.model)}:generateContent`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': ai.key },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system + jsonHint }] },
+          contents: messages.map((m) => ({
+            role: m.role === 'assistant' ? 'model' : 'user',
+            parts: [{ text: m.content }],
+          })),
+          generationConfig: { temperature: 0.4, responseMimeType: 'application/json' },
+        }),
+      }
+    );
+    if (!res.ok) return { ok: false, error: `gemini_${res.status}: ${await readError(res)}` };
+    const data = (await res.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text ?? '').join('');
+    return { ok: true, text };
+  } catch (error) {
+    return { ok: false, error: `network: ${(error as Error).message}` };
+  }
+}
+
+export interface ProposedChange {
+  path: string;
+  content: string;
+}
+
+export interface Proposal {
+  title: string;
+  summary: string;
+  commitMessage: string;
+  changes: ProposedChange[];
+}
+
+/** Files the assistant is allowed to write to. Everything else is rejected. */
+const ALLOWED_DATA_FILES = new Set([
+  'portfolio-site/src/data/profile.json',
+  'portfolio-site/src/data/projects.json',
+  'portfolio-site/src/data/notes.ts',
+]);
+
+const NOTE_PAGE_PATTERN = /^portfolio-site\/src\/pages\/notes\/[a-z0-9-]{2,80}\.astro$/;
+const MAX_FILE_BYTES = 120_000;
+const MAX_FILES = 4;
+
+/** Strips code fences and leading prose the model may add around its JSON. */
+export function parseModelJson(raw: string): Record<string, unknown> | null {
+  let text = raw.trim();
+  if (!text) return null;
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
+  if (fenced) text = fenced[1].trim();
+  if (!text.startsWith('{')) {
+    const start = text.indexOf('{');
+    const end = text.lastIndexOf('}');
+    if (start === -1 || end === -1 || end <= start) return null;
+    text = text.slice(start, end + 1);
+  }
+  try {
+    const parsed = JSON.parse(text);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+function checkContent(change: ProposedChange): string | null {
+  if (change.content.trim().length === 0) return 'empty file content';
+  if (change.content.length > MAX_FILE_BYTES) return 'file content is too large';
+
+  if (change.path.endsWith('.json')) {
+    try {
+      const parsed = JSON.parse(change.content) as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return 'JSON must be an object';
+    } catch {
+      return 'invalid JSON';
+    }
+    if (change.path.endsWith('profile.json')) {
+      const profile = JSON.parse(change.content) as { name?: unknown };
+      if (profile.name !== 'Leo Mabuku') return 'profile.json must keep the owner name';
+    }
+  }
+
+  if (change.path.endsWith('notes.ts') && !change.content.includes('export const notes')) {
+    return 'notes.ts must still export `notes`';
+  }
+
+  if (change.path.endsWith('.astro')) {
+    if (!change.content.includes('---')) return 'Astro pages need frontmatter';
+    if (/<script[^>]*src=["']https?:/i.test(change.content)) return 'external scripts are not allowed';
+  }
+
+  return null;
+}
+
+/** Turns a raw model payload into a validated proposal, or explains why not. */
+export function validateProposal(raw: unknown): { proposal: Proposal | null; issue: string | null } {
+  if (!raw || typeof raw !== 'object') return { proposal: null, issue: 'no proposal' };
+  const input = raw as Record<string, unknown>;
+  const changesInput = input.changes;
+
+  if (!Array.isArray(changesInput) || changesInput.length === 0) {
+    return { proposal: null, issue: 'no files proposed' };
+  }
+  if (changesInput.length > MAX_FILES) {
+    return { proposal: null, issue: `more than ${MAX_FILES} files proposed` };
+  }
+
+  const changes: ProposedChange[] = [];
+  for (const entry of changesInput) {
+    if (!entry || typeof entry !== 'object') return { proposal: null, issue: 'malformed change entry' };
+    const change = entry as Record<string, unknown>;
+    const path = typeof change.path === 'string' ? change.path.replace(/^\.?\//, '').trim() : '';
+    const content = typeof change.content === 'string' ? change.content : '';
+    if (!path) return { proposal: null, issue: 'missing file path' };
+    if (/\.\./.test(path)) return { proposal: null, issue: 'path traversal blocked' };
+    if (!ALLOWED_DATA_FILES.has(path) && !NOTE_PAGE_PATTERN.test(path)) {
+      return { proposal: null, issue: `path not allowed: ${path}` };
+    }
+    if (changes.some((c) => c.path === path)) return { proposal: null, issue: `duplicate file: ${path}` };
+    const problem = checkContent({ path, content });
+    if (problem) return { proposal: null, issue: `${path}: ${problem}` };
+    changes.push({ path, content });
+  }
+
+  const title = typeof input.title === 'string' && input.title.trim() ? input.title.trim().slice(0, 120) : 'Site update';
+  const summary = typeof input.summary === 'string' ? input.summary.trim().slice(0, 600) : '';
+  const commitMessage =
+    typeof input.commitMessage === 'string' && input.commitMessage.trim()
+      ? input.commitMessage.trim().slice(0, 120)
+      : `Studio assistant: ${title}`;
+
+  return { proposal: { title, summary, commitMessage, changes }, issue: null };
+}

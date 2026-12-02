@@ -72,6 +72,39 @@ npx wrangler pages dev dist --compatibility-date=2026-08-11
 
 The pinned Wrangler binary accepts compatibility dates up to 2026-08-11, so pass that date until Wrangler is upgraded.
 
+## Leo Studio assistant
+
+`/studio/` includes an Assistant tab that turns a plain-language request into a reviewable set of file edits and, on approval, a pull request. It never writes to `master` directly.
+
+**How it works**
+
+1. `POST /api/studio/ai/chat` sends Leo's message plus a factual snapshot of `profile.json`, `projects.json` and `notes.ts` to the configured model, and asks for one JSON object containing a short reply and the complete new file contents.
+2. The response is validated in `functions/api/studio/ai/_lib.ts`: valid JSON, an allowlisted path, a file-size budget, and `name: "Leo Mabuku"` preserved in `profile.json`.
+3. The Studio UI shows every proposed file with line and byte counts. Nothing is sent until **Send to GitHub as PR** is pressed.
+4. `POST /api/studio/ai/apply` re-validates the proposal and uses the GitHub Git Data API to commit every file in a single commit on a `studio/ai-*` branch, then opens a pull request against `master`. The Pages build for that PR is the preview; merging is still a human decision.
+
+**Allowed edit surface**
+
+| Path | Purpose |
+| --- | --- |
+| `src/data/profile.json` | Identity, status line, availability, intro, contact links |
+| `src/data/projects.json` | Project copy, stack, links |
+| `src/data/notes.ts` | The note index |
+| `src/pages/notes/<slug>.astro` | A note article page |
+
+Anything else, including configuration, functions, workflows and other data files, is rejected before a network call is made.
+
+**Configuration** (Cloudflare Pages → Settings → Variables and Secrets, Production)
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `AI_PROVIDER` + `AI_API_KEY` | one provider | `AI_PROVIDER` is `openai`, `anthropic` or `gemini`. `AI_API_KEY` is used with it. |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` | alternative | Set one of these instead of `AI_API_KEY`; the first one present is used. |
+| `AI_MODEL` | no | Overrides the default model (`gpt-4.1-mini`, `claude-sonnet-4-5`, `gemini-2.5-flash`). |
+| `GITHUB_TOKEN` | yes, to publish | Fine-grained token with **Contents: Read and write** on `leomabuku/leo-mabuku-portfolio`. Also used by the Site Editor. |
+
+Without an AI key the tab explains what to add. Without `GITHUB_TOKEN` the proposal can still be reviewed and copied, but publishing is disabled.
+
 ## Browser QA
 
 In development only, add `?qa=1` to a route and select **Audit this page** to run axe-core, inspect viewport overflow and detect broken images. The audit panel and axe-core are excluded from production. Browser extension UI is excluded from the site audit. Automated checks supplement visual, keyboard and interaction checks; they are not an accessibility certification.

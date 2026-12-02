@@ -1,0 +1,146 @@
+/**
+ * The assistant can only ever propose edits to four kinds of file, and it can
+ * only reach GitHub when a token exists. These tests lock that contract down so
+ * a prompt cannot be turned into an arbitrary write.
+ */
+import { describe, expect, it } from 'vitest';
+
+import { parseModelJson, resolveAi, validateProposal } from '../functions/api/studio/ai/_lib';
+
+const profileJson = JSON.stringify(
+  { name: 'Leo Mabuku', status: 'Old status', location: 'Lusaka, Zambia', email: 'hello@leomabuku.me' },
+  null,
+  2
+);
+
+const proposal = (changes: unknown, extra: Record<string, unknown> = {}) => ({
+  title: 'Update the status line',
+  summary: 'Keeps every other field.',
+  commitMessage: 'content: update status line',
+  changes,
+  ...extra,
+});
+
+describe('resolveAi', () => {
+  it('returns null without a key', () => {
+    expect(resolveAi({})).toBeNull();
+  });
+
+  it('prefers the explicit provider with a shared key', () => {
+    const ai = resolveAi({ AI_PROVIDER: 'anthropic', AI_API_KEY: 'k' });
+    expect(ai?.provider).toBe('anthropic');
+    expect(ai?.model).toContain('claude');
+  });
+
+  it('falls back to a provider-specific key and honours AI_MODEL', () => {
+    const ai = resolveAi({ ANTHROPIC_API_KEY: 'k', AI_MODEL: 'claude-haiku-4-5' });
+    expect(ai?.provider).toBe('anthropic');
+    expect(ai?.model).toBe('claude-haiku-4-5');
+  });
+});
+
+describe('parseModelJson', () => {
+  it('reads plain JSON', () => {
+    expect(parseModelJson('{"reply":"hi"}')).toEqual({ reply: 'hi' });
+  });
+
+  it('unwraps fenced JSON and surrounding prose', () => {
+    expect(parseModelJson('Here you go:\n```json\n{"reply":"hi"}\n```')).toEqual({ reply: 'hi' });
+  });
+
+  it('rejects junk', () => {
+    expect(parseModelJson('I cannot help with that.')).toBeNull();
+  });
+});
+
+describe('validateProposal', () => {
+  it('accepts a profile edit and keeps the file complete', () => {
+    const result = validateProposal(
+      proposal([{ path: 'portfolio-site/src/data/profile.json', content: profileJson.replace('Old status', 'New status') }])
+    );
+    expect(result.issue).toBeNull();
+    expect(result.proposal?.changes).toHaveLength(1);
+    expect(result.proposal?.changes[0].content).toContain('New status');
+  });
+
+  it('normalises a leading slash in the path', () => {
+    const result = validateProposal(
+      proposal([{ path: '/portfolio-site/src/data/profile.json', content: profileJson }])
+    );
+    expect(result.proposal?.changes[0].path).toBe('portfolio-site/src/data/profile.json');
+  });
+
+  it('blocks configuration, function and workflow files', () => {
+    for (const path of [
+      'portfolio-site/package.json',
+      'portfolio-site/functions/api/contact.ts',
+      '.github/workflows/refresh-portfolio.yml',
+      'portfolio-site/src/data/site.ts',
+    ]) {
+      const result = validateProposal(proposal([{ path, content: profileJson }]));
+      expect(result.proposal, path).toBeNull();
+      expect(result.issue).toContain('not allowed');
+    }
+  });
+
+  it('blocks path traversal', () => {
+    const result = validateProposal(
+      proposal([{ path: 'portfolio-site/src/data/../../package.json', content: '{}' }])
+    );
+    expect(result.proposal).toBeNull();
+  });
+
+  it('rejects broken JSON so a bad edit cannot break the build', () => {
+    const result = validateProposal(
+      proposal([{ path: 'portfolio-site/src/data/profile.json', content: '{ "name": "Leo Mabuku", ' }])
+    );
+    expect(result.issue).toContain('invalid JSON');
+  });
+
+  it('refuses to change the site owner name', () => {
+    const result = validateProposal(
+      proposal([{ path: 'portfolio-site/src/data/profile.json', content: JSON.stringify({ name: 'Someone Else' }) }])
+    );
+    expect(result.issue).toContain('owner name');
+  });
+
+  it('accepts a new note page plus its index entry', () => {
+    const page = `---\nimport BaseLayout from '../../layouts/BaseLayout.astro';\n---\n<BaseLayout title="A note"><p class="prose">Hello.</p></BaseLayout>\n`;
+    const notesIndex = `export interface NoteItem {\n  title: string;\n}\n\nexport const notes: NoteItem[] = [];\n`;
+    const result = validateProposal(
+      proposal([
+        { path: 'portfolio-site/src/pages/notes/a-new-note.astro', content: page },
+        { path: 'portfolio-site/src/data/notes.ts', content: notesIndex },
+      ])
+    );
+    expect(result.issue).toBeNull();
+    expect(result.proposal?.changes).toHaveLength(2);
+  });
+
+  it('rejects note pages that load remote scripts', () => {
+    const page = `---\n---\n<script src="https://evil.example/x.js"></script>\n`;
+    const result = validateProposal(proposal([{ path: 'portfolio-site/src/pages/notes/bad.astro', content: page }]));
+    expect(result.proposal).toBeNull();
+  });
+
+  it('enforces a file and count budget', () => {
+    const many = Array.from({ length: 5 }, (_, i) => ({
+      path: `portfolio-site/src/pages/notes/page-${i}.astro`,
+      content: '---\n---\n<p>hi</p>\n',
+    }));
+    expect(validateProposal(proposal(many)).issue).toContain('more than');
+    expect(validateProposal(proposal([{ path: 'portfolio-site/src/data/profile.json', content: '' }])).proposal).toBeNull();
+    expect(validateProposal(proposal([])).issue).toContain('no files');
+  });
+
+  it('drops unknown fields and caps free text', () => {
+    const result = validateProposal(
+      proposal([{ path: 'portfolio-site/src/data/profile.json', content: profileJson }], {
+        title: 'x'.repeat(400),
+        commitMessage: '',
+      })
+    );
+    expect(result.proposal?.title.length).toBeLessThanOrEqual(120);
+    expect(result.proposal?.commitMessage).toContain('Studio assistant');
+  });
+});

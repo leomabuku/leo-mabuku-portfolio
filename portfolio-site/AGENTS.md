@@ -1,3 +1,9 @@
+## Studio assistant — 2 December 2026
+
+Leo asked for an AI agent inside Leo Studio that helps change the portfolio. The assistant lives in the `Assistant` tab and is deliberately narrow: it may only write `src/data/profile.json`, `src/data/projects.json`, `src/data/notes.ts` and `src/pages/notes/<slug>.astro`. It must reuse the existing article layout and design system for any new note page, keep copy em-dash free, and never invent employers, clients, metrics, dates or awards. Every prompt carries a factual snapshot of the published data so the model reframes existing truth instead of inventing new facts.
+
+Nothing the assistant writes reaches `master` automatically. The endpoint re-validates the proposal (path allowlist, valid JSON, owner name preserved, file budget) and then commits to a `studio/ai-*` branch and opens a pull request, so the Pages preview build is the review step. Keep that two-step gate and keep the allowlist in `functions/api/studio/ai/_lib.ts` in sync if the editable surface ever changes. Model keys and `GITHUB_TOKEN` stay in Cloudflare environment variables.
+
 ## Contact delivery — 2 December 2026
 
 Leo asked whether `leomabuku.me` could carry email and whether the contact form could reach him. He chose a real backend, free forwarding to Gmail, and Resend as the sender. The form posts to `/api/contact` (a Cloudflare Pages Function) and is delivered to his Gmail with the visitor as reply-to. The public address is `hello@leomabuku.me`, which forwards to that Gmail through Namecheap. The résumé PDF keeps `leokmabuku@gmail.com` (`resume.json` → `contactEmail`); Leo asked for the domain address not to appear on it. Keep the hidden spam field, the same-origin check and the optional Turnstile and KV protections when the form changes, and never put delivery secrets in the repository. Setup steps are in `README.md`.
