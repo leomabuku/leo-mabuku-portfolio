@@ -313,6 +313,12 @@ export interface ModelSpec {
   baseUrl?: string;
   /** True when the provider has retired this ID; it is never called. */
   deprecated?: boolean;
+  /**
+   * True when a call can be billed even though the key is free to create.
+   * Mistral's free tier is an opt-in experiment and DeepSeek is pay-as-you-go,
+   * so these are never used by Auto. Leo reaches them by picking them.
+   */
+  optIn?: boolean;
   /** True for the endpoint Leo wired up through AI_PROVIDER + AI_API_KEY. */
   ownCompatible?: boolean;
 }
@@ -346,14 +352,14 @@ export const MODEL_CATALOGUE: ModelSpec[] = [
   { id: 'gemini-flash-lite', label: 'Gemini · 3.5 Flash-Lite', provider: 'gemini', model: 'gemini-3.5-flash-lite', dailyQuota: 500, free: true },
 
   // Mistral: free experimental tier.
-  { id: 'mistral-small', label: 'Mistral · Small', provider: 'compatible', model: 'mistral-small-latest', dailyQuota: null, free: true, baseUrl: 'https://api.mistral.ai/v1' },
+  { id: 'mistral-small', label: 'Mistral · Small', provider: 'compatible', model: 'mistral-small-latest', dailyQuota: null, free: true, optIn: true, baseUrl: 'https://api.mistral.ai/v1' },
 
   // OpenRouter: the :free roster rotates, so route through its own free router.
   { id: 'openrouter-free', label: 'OpenRouter · free router', provider: 'compatible', model: 'openrouter/free', dailyQuota: 50, free: true, baseUrl: 'https://openrouter.ai/api/v1' },
   { id: 'openrouter-gemma', label: 'OpenRouter · Gemma 4 31B', provider: 'compatible', model: 'google/gemma-4-31b-it:free', dailyQuota: 50, free: true, baseUrl: 'https://openrouter.ai/api/v1' },
 
   // Paid keys, only used when the free ones are unavailable.
-  { id: 'deepseek-chat', label: 'DeepSeek · V4.1 Flash', provider: 'compatible', model: 'deepseek-v4.1-flash', dailyQuota: null, free: false, baseUrl: 'https://api.deepseek.com' },
+  { id: 'deepseek-chat', label: 'DeepSeek · V4.1 Flash', provider: 'compatible', model: 'deepseek-v4.1-flash', dailyQuota: null, free: false, optIn: true, baseUrl: 'https://api.deepseek.com' },
   { id: 'claude-sonnet', label: 'Claude · Sonnet 5.5', provider: 'anthropic', model: 'claude-sonnet-5-5', dailyQuota: null, free: false },
   { id: 'claude-haiku', label: 'Claude · Haiku 5.5', provider: 'anthropic', model: 'claude-haiku-5-5', dailyQuota: null, free: false },
   { id: 'openai-terra', label: 'OpenAI · GPT-5.6 Terra', provider: 'openai', model: 'gpt-5.6-terra', dailyQuota: null, free: false },
@@ -460,7 +466,9 @@ export function usableModels(env: AiEnv): ModelSpec[] {
  * when he made one in the picker. `AI_MODEL_ORDER` can pin a custom order by id.
  */
 export function modelChain(env: AiEnv, preferredId?: string | null): ModelSpec[] {
-  const usable = usableModels(env);
+  // Auto never touches a model that can bill, so an unattended failover can not
+  // spend money. A model Leo picked is added separately by runChain.
+  const usable = usableModels(env).filter((spec) => !spec.optIn);
   const pinned = (env.AI_MODEL_ORDER ?? '')
     .split(',')
     .map((v) => v.trim())

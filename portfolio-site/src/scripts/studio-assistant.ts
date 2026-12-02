@@ -22,6 +22,7 @@ interface ModelOption {
   provider: string;
   model: string;
   free: boolean;
+  optIn?: boolean;
   used: number;
   dailyQuota: number | null;
   exhausted: boolean;
@@ -502,7 +503,9 @@ export function createAssistant(): AssistantHandle {
           (model) =>
             `<option value="${escapeHtml(model.id)}" ${chosenExists && (model.id === chosen || model.model === chosen) ? 'selected' : ''}>${escapeHtml(
               model.label
-            )} · ${model.free ? 'free' : 'paid'}${model.exhausted ? ' · out of quota' : ''}${
+            )} · ${model.free ? 'free' : 'paid'}${model.optIn ? ' · pick only, never auto' : ''}${
+              model.exhausted ? ' · out of quota' : ''
+            }${
               failed[model.id] ? ' · failed recently' : ''
             }</option>`
         )

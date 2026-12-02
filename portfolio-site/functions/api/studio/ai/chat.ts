@@ -80,7 +80,7 @@ export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
     keys: keyReport(env),
     available,
     models: await Promise.all(
-      modelChain(env).map(async (spec) => {
+      usableModels(env).map(async (spec) => {
         const quota = await readQuota(env, spec);
         return {
           id: spec.id,
@@ -88,6 +88,7 @@ export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
           provider: spec.provider,
           model: spec.model,
           free: spec.free,
+          optIn: Boolean(spec.optIn),
           used: quota.used,
           dailyQuota: quota.dailyQuota,
           exhausted: quota.exhausted,

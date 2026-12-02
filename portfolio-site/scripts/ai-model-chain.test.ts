@@ -55,8 +55,17 @@ describe('model catalogue ordering', () => {
   });
 
   it('honours AI_MODEL_ORDER as a pin', () => {
-    const list = modelChain(env({ GROQ_API_KEY: 'g', MISTRAL_API_KEY: 'm', AI_MODEL_ORDER: 'mistral-small' }));
-    expect(list[0].id).toBe('mistral-small');
+    const list = modelChain(env({ GROQ_API_KEY: 'g', GEMINI_API_KEY: 'k', AI_MODEL_ORDER: 'gemini-flash-lite' }));
+    expect(list[0].id).toBe('gemini-flash-lite');
+  });
+
+  it('keeps billable models out of Auto, however they are reached', () => {
+    const envWithAll = env({ GROQ_API_KEY: 'g', MISTRAL_API_KEY: 'm', DEEPSEEK_API_KEY: 'd', AI_MODEL_ORDER: 'mistral-small' });
+    const ids = modelChain(envWithAll).map((spec) => spec.id);
+    // Mistral's free tier is opt-in and DeepSeek is pay-as-you-go, so neither
+    // may be reached by an unattended failover.
+    expect(ids).not.toContain('mistral-small');
+    expect(ids).not.toContain('deepseek-chat');
   });
 
   it('never lists a model the provider has retired', () => {
