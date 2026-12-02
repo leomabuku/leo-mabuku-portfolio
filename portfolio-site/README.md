@@ -136,11 +136,15 @@ Icons: `public/icon-192.png`, `public/icon-512.png` (also used as maskable) and 
 
 What is stored is deliberately coarse: country, region and city as Cloudflare resolves them, the page path, an optional referring host, a device family and a browser name. No IP address, no cookie, no user agent string, no cross-day identifier. The visitor hash is salted with `VISIT_SALT` and the date, so it counts unique visits for one day only. Requests sending Global Privacy Control or Do Not Track are counted with no location at all, and `/studio/` views are never recorded.
 
-Run the `visit_events` block from `db/schema.sql` against `STUDIO_DB` before deploying, or the Visitors tab will report that the table is missing:
+The tables are created from the Studio itself: open **Visitors** and press **Create the visit table**. That calls `POST /api/studio/schema`, which runs every statement in `db/schema.sql` (all `IF NOT EXISTS`, so it is safe to repeat and never touches existing rows). `GET /api/studio/schema` reports which tables are present.
+
+From a terminal instead, run this at the **repository root** (the file lives in `portfolio-site/db/`):
 
 ```sh
-npx wrangler d1 execute STUDIO_DB --remote --file=db/schema.sql
+npx wrangler d1 execute STUDIO_DB --remote --file=portfolio-site/db/schema.sql
 ```
+
+After editing `db/schema.sql`, run `npm run schema` in `portfolio-site` to regenerate the TypeScript copy the endpoint uses.
 
 ## Site Editor
 

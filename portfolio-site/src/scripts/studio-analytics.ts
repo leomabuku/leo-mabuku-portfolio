@@ -127,10 +127,32 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
       panel.innerHTML = `
         <h2>Visitors</h2>
         <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:1rem;">${rangeButtons}</div>
-        <p class="studio-muted">${escapeHtml(
-          data?.message ?? 'Could not load visitor reports. Confirm STUDIO_DB is bound and db/schema.sql has been run.'
-        )}</p>`;
+        <div class="studio-alert">
+          <p class="studio-error" style="margin:0;">${escapeHtml(
+            data?.message ?? 'Could not load visitor reports.'
+          )}</p>
+          <p class="studio-muted" style="margin:0.5rem 0 0.85rem;font-size:0.85rem;">The visit table has not been created in the database yet. This button creates it. Existing messages and audit rows are untouched.</p>
+          <button type="button" class="studio-btn" data-schema-apply>Create the visit table</button>
+          <span class="studio-muted" data-schema-status style="font-size:0.84rem;margin-left:0.6rem;"></span>
+        </div>`;
       bindRange();
+      panel.querySelector('[data-schema-apply]')?.addEventListener('click', async (event) => {
+        const btn = event.currentTarget as HTMLButtonElement;
+        const statusEl = panel.querySelector<HTMLElement>('[data-schema-status]');
+        btn.disabled = true;
+        if (statusEl) statusEl.textContent = 'Creating tables…';
+        const res = await fetch('/api/studio/schema', { method: 'POST' });
+        const result = (await res.json().catch(() => null)) as
+          | { ok: boolean; applied?: number; failures?: Array<{ error: string }>; message?: string }
+          | null;
+        if (statusEl) {
+          statusEl.textContent = result?.ok
+            ? `Created. ${result.applied ?? 0} statements applied.`
+            : result?.failures?.[0]?.error ?? result?.message ?? 'Could not create the tables.';
+        }
+        if (result?.ok) setTimeout(() => void draw(), 900);
+        else btn.disabled = false;
+      });
       return;
     }
 
