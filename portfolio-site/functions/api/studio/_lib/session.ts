@@ -10,6 +10,7 @@ export interface StudioEnv {
         first<T = Record<string, unknown>>(): Promise<T | null>;
         run(): Promise<{ success: boolean }>;
       };
+      all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
     };
   };
 }

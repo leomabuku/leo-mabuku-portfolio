@@ -289,79 +289,8 @@ async function renderAssistant() {
 }
 
 async function renderEditor() {
-  panelEl.innerHTML = '<h2>Site Editor</h2><p class="studio-muted">Loading…</p>';
-  const res = await fetch('/api/studio/profile');
-  if (!res.ok) {
-    panelEl.innerHTML = '<h2>Site Editor</h2><p class="studio-muted">Failed to load site profile.</p>';
-    return;
-  }
-  const data = (await res.json()) as {
-    canPublish: boolean;
-    profile: { name: string; status: string; location: string; email: string; tagline?: string };
-  };
-  const p = data.profile;
-
-  panelEl.innerHTML = `
-    <h2>Site Editor · Public Profile</h2>
-    <p class="studio-muted" style="margin-bottom:1.25rem;">Edit your public site details, preview how they appear on <code>leomabuku.me</code>, and publish directly to GitHub + Cloudflare Pages.</p>
-    <div class="studio-grid" style="grid-template-columns:repeat(auto-fit,minmax(290px,1fr));align-items:start;">
-      <form id="studio-editor-form" class="studio-card" style="display:flex;flex-direction:column;gap:0.85rem;">
-        <label style="display:flex;flex-direction:column;gap:0.3rem;font-size:0.85rem;">
-          <span class="studio-muted">Availability Status</span>
-          <input name="status" value="${escapeHtml(p.status)}" required style="padding:0.55rem;border-radius:8px;border:1px solid var(--st-border);background:var(--st-bg);color:var(--st-text);" />
-        </label>
-        <label style="display:flex;flex-direction:column;gap:0.3rem;font-size:0.85rem;">
-          <span class="studio-muted">Location</span>
-          <input name="location" value="${escapeHtml(p.location)}" required style="padding:0.55rem;border-radius:8px;border:1px solid var(--st-border);background:var(--st-bg);color:var(--st-text);" />
-        </label>
-        <label style="display:flex;flex-direction:column;gap:0.3rem;font-size:0.85rem;">
-          <span class="studio-muted">Public Email</span>
-          <input name="email" type="email" value="${escapeHtml(p.email)}" required style="padding:0.55rem;border-radius:8px;border:1px solid var(--st-border);background:var(--st-bg);color:var(--st-text);" />
-        </label>
-        <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;margin-top:0.25rem;">
-          <button type="submit" class="studio-btn" ${data.canPublish ? '' : 'disabled'}>Publish to Site</button>
-          <span id="studio-editor-status" class="studio-muted" style="font-size:0.84rem;">${data.canPublish ? '' : 'Add GITHUB_TOKEN in Cloudflare Pages to enable publishing.'}</span>
-        </div>
-      </form>
-      <div class="studio-card">
-        <div class="label">Live Preview · Footer &amp; Contact</div>
-        <h3 style="margin:0.75rem 0 0.35rem;font-size:1.25rem;">${escapeHtml(p.name)}</h3>
-        <p id="preview-status" style="margin:0 0 0.5rem;color:var(--st-accent);font-size:0.92rem;">${escapeHtml(p.status)}</p>
-        <p class="studio-muted" style="margin:0;font-size:0.86rem;">
-          <span id="preview-location">${escapeHtml(p.location)}</span> · <span id="preview-email">${escapeHtml(p.email)}</span>
-        </p>
-      </div>
-    </div>
-  `;
-
-  const form = document.getElementById('studio-editor-form') as HTMLFormElement;
-  const statusEl = document.getElementById('studio-editor-status') as HTMLElement;
-  const prevStatus = document.getElementById('preview-status') as HTMLElement;
-  const prevLoc = document.getElementById('preview-location') as HTMLElement;
-  const prevEmail = document.getElementById('preview-email') as HTMLElement;
-
-  form.addEventListener('input', () => {
-    const fd = new FormData(form);
-    prevStatus.textContent = String(fd.get('status') || '');
-    prevLoc.textContent = String(fd.get('location') || '');
-    prevEmail.textContent = String(fd.get('email') || '');
-  });
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const fd = new FormData(form);
-    statusEl.textContent = 'Publishing to GitHub…';
-    const putRes = await fetch('/api/studio/profile', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        status: fd.get('status'),
-        location: fd.get('location'),
-        email: fd.get('email'),
-      }),
-    });
-    statusEl.textContent = putRes.ok ? 'Published! Cloudflare Pages is deploying.' : 'Publish failed.';
-  });
+  const { renderSiteEditor } = await import('./studio-editor.ts');
+  await renderSiteEditor(panelEl);
 }
 
 async function renderNotes() {
@@ -428,16 +357,46 @@ async function renderAudit() {
   `;
 }
 
+function closeMoreSheet() {
+  const sheet = document.getElementById('studio-more-sheet');
+  const moreBtn = document.querySelector<HTMLButtonElement>('[data-studio-more]');
+  if (sheet) sheet.hidden = true;
+  moreBtn?.setAttribute('aria-expanded', 'false');
+  document.body.style.removeProperty('overflow');
+}
+
+function openMoreSheet() {
+  const sheet = document.getElementById('studio-more-sheet');
+  const moreBtn = document.querySelector<HTMLButtonElement>('[data-studio-more]');
+  if (!sheet) return;
+  sheet.hidden = false;
+  moreBtn?.setAttribute('aria-expanded', 'true');
+  document.body.style.setProperty('overflow', 'hidden');
+  sheet.querySelector<HTMLButtonElement>('button, a')?.focus();
+}
+
 async function selectTab(tab: string) {
   currentTab = tab;
   for (const btn of navButtons) {
     btn.setAttribute('aria-selected', String(btn.dataset.studioTab === tab));
   }
+  // Keep the More button highlighted while a sheet-only section is open.
+  const inSheet = navButtons.some(
+    (btn) => btn.dataset.studioTab === tab && btn.closest('#studio-more-sheet')
+  );
+  document
+    .querySelector('[data-studio-more]')
+    ?.setAttribute('aria-selected', String(inSheet));
+  closeMoreSheet();
   if (tab === 'overview') await renderOverview();
   else if (tab === 'assistant') await renderAssistant();
   else if (tab === 'messages') await renderMessages();
   else if (tab === 'projects') await renderProjects();
   else if (tab === 'editor') await renderEditor();
+  else if (tab === 'visitors') {
+    const { renderAnalytics } = await import('./studio-analytics.ts');
+    await renderAnalytics(panelEl);
+  }
   else if (tab === 'notes') await renderNotes();
   else if (tab === 'audit') await renderAudit();
 }
@@ -469,9 +428,26 @@ loginBtn?.addEventListener('click', () => {
   window.location.href = '/api/studio/auth/login';
 });
 
-logoutBtn?.addEventListener('click', async () => {
+async function signOut() {
   await fetch('/api/studio/auth/logout', { method: 'POST' });
   window.location.reload();
+}
+
+logoutBtn?.addEventListener('click', () => void signOut());
+document.getElementById('studio-logout-sheet')?.addEventListener('click', () => void signOut());
+
+document.querySelector('[data-studio-more]')?.addEventListener('click', () => {
+  const sheet = document.getElementById('studio-more-sheet');
+  if (sheet?.hidden === false) closeMoreSheet();
+  else openMoreSheet();
+});
+
+for (const el of document.querySelectorAll('[data-studio-more-close]')) {
+  el.addEventListener('click', () => closeMoreSheet());
+}
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') closeMoreSheet();
 });
 
 void init();

@@ -124,6 +124,30 @@ The Assistant tab has a **Test connection** button (`GET /api/studio/ai/check`) 
 
 Without an AI key the tab explains what to add. Without `GITHUB_TOKEN` the proposal can still be reviewed and copied, but publishing is disabled.
 
+## Installable app (PWA)
+
+`/manifest.webmanifest` and `/sw.js` make the site installable on Android, iPhone, Windows and macOS. The service worker is network-first for pages so a stale cache can never hide a new deploy, cache-first only for content-hashed `/_astro/` assets, and it never caches `/api/` or `/studio/`. `/offline/` is the fallback page.
+
+Icons: `public/icon-192.png`, `public/icon-512.png` (also used as maskable) and `public/apple-touch-icon.png`.
+
+## Visitor reports
+
+`POST /api/track` records one row per page view in `visit_events`; `/studio/` → **Visitors** renders totals, a daily trend, countries, cities, pages, referrers, devices and browsers for 7, 30, 90 or 365 days.
+
+What is stored is deliberately coarse: country, region and city as Cloudflare resolves them, the page path, an optional referring host, a device family and a browser name. No IP address, no cookie, no user agent string, no cross-day identifier. The visitor hash is salted with `VISIT_SALT` and the date, so it counts unique visits for one day only. Requests sending Global Privacy Control or Do Not Track are counted with no location at all, and `/studio/` views are never recorded.
+
+Run the `visit_events` block from `db/schema.sql` against `STUDIO_DB` before deploying, or the Visitors tab will report that the table is missing:
+
+```sh
+npx wrangler d1 execute STUDIO_DB --remote --file=db/schema.sql
+```
+
+## Site Editor
+
+`/studio/` → **Site Editor** lists every section that actually exists in `src/data`, with the records inside it, the pages that render it, and a live preview of the values as you type. **Publish to site** commits only that file to `master` through the GitHub Contents API, so Cloudflare Pages rebuilds in about two minutes.
+
+`GET /api/studio/site/manifest` is generated from the data files, so the editor cannot show a section that does not exist or miss one that does. `PUT /api/studio/site/save` validates before writing: the path must be one of the seven editable JSON files, lists must stay lists, project slugs must be unique and URL-safe, required copy cannot be blank, and `profile.json` must keep the owner name. `notes.ts` is TypeScript, so it is edited through the Assistant instead.
+
 ## Browser QA
 
 In development only, add `?qa=1` to a route and select **Audit this page** to run axe-core, inspect viewport overflow and detect broken images. The audit panel and axe-core are excluded from production. Browser extension UI is excluded from the site audit. Automated checks supplement visual, keyboard and interaction checks; they are not an accessibility certification.
