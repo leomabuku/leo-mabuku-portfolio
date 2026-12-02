@@ -89,17 +89,30 @@ The pinned Wrangler binary accepts compatibility dates up to 2026-08-11, so pass
 | --- | --- |
 | `src/data/profile.json` | Identity, status line, availability, intro, contact links |
 | `src/data/projects.json` | Project copy, stack, links |
+| `src/data/experience.json` | Roles and dates |
+| `src/data/education.json` | Study history |
+| `src/data/certifications.json` | Awards and certificates |
+| `src/data/skillGroups.json` | Skill groups |
+| `src/data/hackathons.json` | Hackathon record |
 | `src/data/notes.ts` | The note index |
 | `src/pages/notes/<slug>.astro` | A note article page |
 
-Anything else, including configuration, functions, workflows and other data files, is rejected before a network call is made.
+The assistant is told to act, not to refuse: "add a skill", "add my new job", "I passed AWS certified X", "write a note about Q" all become a full file rewrite in the section that owns it. Anything else, including configuration, functions, workflows and images, is rejected before a network call is made, and the reply names the section that can do it instead.
+
+Every proposal is shown in two forms before publishing: a **preview card rendered like the public site** (name, status line, project cards, skill rows) and the exact file contents underneath. Nothing reaches GitHub until the publish button is pressed, and publishing opens a pull request rather than pushing to `master`.
 
 **Configuration** (Cloudflare Pages → Settings → Variables and Secrets, Production)
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `AI_PROVIDER` + `AI_API_KEY` | one provider | `AI_PROVIDER` is `openai`, `anthropic`, `gemini` or `compatible` (any OpenAI-style `/chat/completions` endpoint). `AI_API_KEY` is used with it. |
-| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` | alternative | Set one of these instead of `AI_API_KEY`; Anthropic is preferred, then OpenAI, then Gemini. |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` | alternative | Set one of these instead of `AI_API_KEY`; all configured models join the fallback chain. |
+| `GROQ_API_KEY` | free, recommended | Free tier: 30 requests/min, 1,000/day on `llama-3.3-70b-versatile` and 14,400/day on `llama-3.1-8b-instant`. |
+| `CEREBRAS_API_KEY` | free | Free tier on `llama-3.3-70b`, very fast. |
+| `MISTRAL_API_KEY` | free | Free experimental tier on `mistral-small-latest`. |
+| `OPENROUTER_API_KEY` | free | Uses the `:free` model variants. |
+| `DEEPSEEK_API_KEY` | optional | Paid, cheap. |
+| `STUDIO_CACHE` (KV binding) | optional, recommended | Remembers how many requests each model answered today so the Studio can show "12 of 20 used" and skip a model that is out of quota. Without it the counts show as zero but failover still works. |
 | Workers AI binding | free option | Add a **Workers AI** binding (Settings → Functions → Bindings). No key and no card. 10,000 Neurons a day free across the account, then requests fail until 00:00 UTC. The binding name may be `AI`, `CLOUDFLARE_AI`, `Cloudflare-ai` or similar; the Studio finds it and reports the name it used. |
 | `AI_MODEL` | no | Overrides the default model (`gpt-5.6-terra`, `claude-sonnet-5-5`, `gemini-3.8-flash`). Required for `compatible`. Retired IDs such as `claude-sonnet-4-5` or `gpt-4.1-mini` are remapped automatically. |
 | `AI_MAX_TOKENS` | no | Output ceiling, 1024 to 32000. Default 16000, which fits a full rewrite of `projects.json` (about 46 KB). |
@@ -118,9 +131,20 @@ Ready-made values for `compatible`:
 
 If a provider rejects `response_format: json_object`, the endpoint retries once without it and relies on the prompt plus the JSON extractor, so most OpenAI-style services work unchanged.
 
-Several providers may be set at once. Default order is Anthropic, then OpenAI, then Gemini, with Workers AI used only when selected in the picker; the Assistant header has a model picker so a single request can use any configured provider without changing variables. Retired model IDs are remapped on resolve: `claude-sonnet-4-5` (retired 30 November 2026), `gpt-4.1-mini` (14 January 2027), `gpt-5-mini` (11 December 2026) and `gemini-2.5-flash` (deprecated 1 December 2026).
+### Free-first fallback chain
 
-The Assistant tab has a **Test connection** button (`GET /api/studio/ai/check`) that sends one tiny prompt and reports the exact provider error, so a bad key or retired model shows up in the panel instead of failing silently.
+Every model the deployment can reach is ordered: your own `AI_PROVIDER` + `AI_API_KEY` endpoint first (so an existing setup keeps working), then free tiers, then paid keys. A request walks that list until one model answers.
+
+- A model is skipped when its daily count is already at its allowance.
+- A 429, quota error, 5xx, timeout or network failure moves on to the **next** model and the reply says which model finally answered.
+- A bad key or a malformed request stops the walk, because trying nine other models would only hide the real problem.
+- `AI_MODEL_ORDER=groq-llama-70b,gemini-flash-lite` pins a custom order.
+- The Assistant header lists every model with `free`/`paid` and `N of M today`, plus an **Auto** entry that uses the chain. `GET /api/studio/ai/chat` returns `models[]` with `used`, `dailyQuota` and `exhausted` so the panel can draw the allowance.
+- `POST /api/studio/ai/chat` reports `label`, `fellBack` and `attempts[]`, so a fallback is visible, never silent. When everything fails the message lists each model and why it was skipped.
+
+Retired model IDs are remapped on resolve: `claude-sonnet-4-5` (retired 30 November 2026), `gpt-4.1-mini` (14 January 2027), `gpt-5-mini` (11 December 2026) and `gemini-2.5-flash` (deprecated 1 December 2026).
+
+The Assistant tab has a **Test connection** button (`GET /api/studio/ai/check`) that sends one tiny prompt through the chain and reports the per-model trail, so a bad key or retired model shows up in the panel instead of failing silently.
 
 Without an AI key the tab explains what to add. Without `GITHUB_TOKEN` the proposal can still be reviewed and copied, but publishing is disabled.
 

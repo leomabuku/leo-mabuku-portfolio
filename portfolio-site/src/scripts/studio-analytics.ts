@@ -101,11 +101,13 @@ function table(
   `;
 }
 
-function share(rows: Array<{ label: string; views: number }>): string {
-  const total = rows.reduce((sum, row) => sum + row.views, 0) || 1;
-  return rows
-    .map((row) => `${row.label} ${Math.round((row.views / total) * 100)}%`)
-    .join(' · ');
+function share(rows: Array<{ device?: string; browser?: string; views: number }>, key: 'device' | 'browser'): string {
+  const labelled = rows
+    .map((row) => ({ label: row[key] ?? 'unknown', views: row.views }))
+    .filter((row) => row.views > 0);
+  const total = labelled.reduce((sum, row) => sum + row.views, 0);
+  if (total === 0) return '';
+  return labelled.map((row) => `${row.label} ${Math.round((row.views / total) * 100)}%`).join(' · ');
 }
 
 export async function renderAnalytics(panel: HTMLElement): Promise<void> {
@@ -211,13 +213,14 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
         (data.devices ?? []).map((row) => ({ label: row.device, views: row.views })),
         'No device data yet.'
       )}
-      <p class="studio-muted" style="font-size:0.82rem;margin-top:0.5rem;">${escapeHtml(share(data.devices ?? []))}</p>
+      ${share(data.devices ?? [], 'device') ? `<p class="studio-muted" style="font-size:0.82rem;margin-top:0.5rem;">${escapeHtml(share(data.devices ?? [], 'device'))}</p>` : ''}
 
       <h2 style="font-size:1.15rem;margin-top:2rem;">Browsers</h2>
       ${table(
         (data.browsers ?? []).map((row) => ({ label: row.browser, views: row.views })),
         'No browser data yet.'
       )}
+      ${share(data.browsers ?? [], 'browser') ? `<p class="studio-muted" style="font-size:0.82rem;margin-top:0.5rem;">${escapeHtml(share(data.browsers ?? [], 'browser'))}</p>` : ''}
 
       <div class="studio-privacy-note">
         <strong>What is stored.</strong> Country, region and city as Cloudflare resolves them, the page path, an optional referring site, a device family and a browser name.

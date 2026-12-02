@@ -16,9 +16,24 @@ interface Proposal {
   changes: ProposedChange[];
 }
 
+interface ModelOption {
+  id: string;
+  label: string;
+  provider: string;
+  model: string;
+  free: boolean;
+  used: number;
+  dailyQuota: number | null;
+  exhausted: boolean;
+}
+
 interface ChatEntry {
   role: 'user' | 'assistant';
   content: string;
+  /** Which model actually answered. */
+  answeredBy?: string;
+  /** True when the first choice failed and another model took over. */
+  fellBack?: boolean;
   proposal?: Proposal | null;
   applied?: { prUrl: string | null; prNumber: number | null; files: string[] };
   error?: string;
@@ -49,6 +64,88 @@ function diffStats(content: string): { lines: number; bytes: number } {
   return { lines: content.split('\n').length, bytes };
 }
 
+
+/**
+ * Turns a proposed JSON file into the same markup the public site renders, so
+ * Leo can check the words in context before anything is sent to GitHub. Only
+ * the shapes the assistant may write are handled; anything else falls back to
+ * the raw diff.
+ */
+function previewProposal(file: ProposedChange): string | null {
+  if (!file.path.endsWith('.json')) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(file.content);
+  } catch {
+    return null;
+  }
+  const section = file.path.split('/').pop()?.replace('.json', '') ?? '';
+
+  const card = (title: string, meta: string, body: string) => `
+    <article class="pv-card">
+      <div class="pv-card-head"><h4>${escapeHtml(title)}</h4><span>${escapeHtml(meta)}</span></div>
+      ${body ? `<p>${escapeHtml(body)}</p>` : ''}
+    </article>`;
+
+  if (section === 'profile' && parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    const p = parsed as Record<string, string>;
+    return `
+      <div class="pv-profile">
+        <p class="pv-eyebrow">${escapeHtml(p.availability || 'Available')}</p>
+        <h3>${escapeHtml(p.name || 'Leo Mabuku')}</h3>
+        <p class="pv-title">${escapeHtml(p.title || '')}</p>
+        <p class="pv-status">${escapeHtml(p.status || '')}</p>
+        <p class="pv-body">${escapeHtml(p.intro || '')}</p>
+        <p class="pv-meta">${escapeHtml(p.location || '')}${p.email ? ` · ${escapeHtml(p.email)}` : ''}</p>
+      </div>`;
+  }
+
+  if (!Array.isArray(parsed)) return null;
+
+  if (section === 'projects') {
+    const projects = parsed as Array<Record<string, unknown>>;
+    return projects
+      .slice(0, 6)
+      .map((p) =>
+        card(
+          String(p.name ?? 'Untitled project'),
+          `${String(p.year ?? '')}${p.status ? ` · ${String(p.status)}` : ''}`,
+          String(p.shortDescription ?? '')
+        )
+      )
+      .join('');
+  }
+
+  if (section === 'experience') {
+    const roles = parsed as Array<Record<string, unknown>>;
+    return roles
+      .slice(0, 6)
+      .map((r) => card(String(r.role ?? r.title ?? 'Role'), String(r.company ?? ''), String(r.summary ?? r.description ?? '')))
+      .join('');
+  }
+
+  if (section === 'skillGroups') {
+    const groups = parsed as Array<Record<string, unknown>>;
+    return groups
+      .map((g) => {
+        const skills = Array.isArray(g.skills) ? (g.skills as unknown[]).map(String) : [];
+        return card(String(g.title ?? g.name ?? 'Skills'), `${skills.length} skills`, skills.join(', '));
+      })
+      .join('');
+  }
+
+  return parsed
+    .slice(0, 6)
+    .map((item) => {
+      const row = (item ?? {}) as Record<string, unknown>;
+      const title = String(row.title ?? row.name ?? row.role ?? row.company ?? 'Entry');
+      const meta = String(row.year ?? row.date ?? row.issuer ?? row.organisation ?? row.organization ?? '');
+      const body = String(row.description ?? row.summary ?? row.dek ?? '');
+      return card(title, meta, body);
+    })
+    .join('');
+}
+
 export interface AssistantHandle {
   mount(container: HTMLElement): Promise<void>;
 }
@@ -69,6 +166,7 @@ export function createAssistant(): AssistantHandle {
     model: string | null;
     canPublish: boolean;
     available?: ProviderOption[];
+    models?: ModelOption[];
     workersAi?: { bound: boolean; name: string | null };
   } = { configured: false, provider: null, model: null, canPublish: false };
 
@@ -124,6 +222,16 @@ export function createAssistant(): AssistantHandle {
       })
       .join('');
 
+    const previews = files.map(previewProposal).filter((html): html is string => Boolean(html));
+    const previewBlock =
+      previews.length > 0
+        ? `<div class="studio-proposal-preview">
+            <p class="studio-eyebrow" style="margin:0 0 0.55rem;">How it will look on the site</p>
+            <div class="pv-frame"><div class="pv-page">${previews.join('')}</div></div>
+            <p class="studio-muted" style="margin:0.5rem 0 0;font-size:0.78rem;">Live preview of the wording you proposed. The real page also shows layout, which is unchanged by this edit.</p>
+          </div>`
+        : '';
+
     return `
       <div class="studio-proposal" data-proposal="${index}">
         <div class="studio-proposal-head">
@@ -136,6 +244,7 @@ export function createAssistant(): AssistantHandle {
           }</span>
         </div>
         ${proposal.summary ? `<p class="studio-muted" style="margin:0.6rem 0 0.85rem;font-size:0.88rem;">${escapeHtml(proposal.summary)}</p>` : ''}
+        ${previewBlock}
         ${body}
         <p class="studio-muted" style="margin:0.85rem 0 0;font-size:0.8rem;">${
           applied
@@ -180,6 +289,7 @@ export function createAssistant(): AssistantHandle {
           <div class="studio-msg assistant">
             <div class="studio-msg-body">
               ${entry.content ? `<p>${escapeHtml(entry.content)}</p>` : ''}
+              ${entry.answeredBy ? `<p class="studio-answered-by"><i class="ph ph-cpu" aria-hidden="true"></i> ${escapeHtml(entry.answeredBy)}${entry.fellBack ? ' · answered after switching from a model that did not respond' : ''}</p>` : ''}
               ${entry.error ? `<div class="studio-alert"><p class="studio-error" style="margin:0;">${escapeHtml(entry.error)}</p>${entry.hint ? `<p class="studio-muted" style="margin:0.5rem 0 0;font-size:0.84rem;">${escapeHtml(entry.hint)}</p>` : ''}</div>` : ''}
               ${renderProposal(entry, index)}
             </div>
@@ -211,6 +321,8 @@ export function createAssistant(): AssistantHandle {
           error?: string;
           provider?: string;
           model?: string;
+          label?: string;
+          fellBack?: boolean;
         }
       | null;
 
@@ -230,6 +342,8 @@ export function createAssistant(): AssistantHandle {
     entries.push({
       role: 'assistant',
       content: data.reply || 'Here is what I would change.',
+      answeredBy: data.label || data.model,
+      fellBack: Boolean(data.fellBack),
       proposal: data.proposal ?? null,
     });
     void container;
@@ -309,60 +423,73 @@ export function createAssistant(): AssistantHandle {
     });
   }
 
+  function quotaLabel(model: ModelOption): string {
+    if (model.dailyQuota === null) return model.free ? 'free tier' : 'paid key';
+    return `${model.used} of ${model.dailyQuota} today`;
+  }
+
+  /**
+   * The model picker. Every model the deployment can reach is listed with its
+   * free/paid status and how much of today's allowance is used, so Leo can pick
+   * one and can see why a model stopped answering. Auto picks free-first and
+   * fails over, which is the default.
+   */
   function renderPicker(container: HTMLElement) {
     const wrap = container.querySelector<HTMLElement>('[data-assistant-picker]');
-    const providerSelect = container.querySelector<HTMLSelectElement>('[data-assistant-provider]');
-    const modelSelect = container.querySelector<HTMLSelectElement>('[data-assistant-model]');
-    if (!wrap || !providerSelect || !modelSelect) return;
+    const select = container.querySelector<HTMLSelectElement>('[data-assistant-model]');
+    const meter = container.querySelector<HTMLElement>('[data-assistant-quota]');
+    if (!wrap || !select) return;
 
-    const options = status.available ?? [];
-    // A single provider with a fixed model list still gets the variant picker.
-    if (options.length === 0) {
+    const models = status.models ?? [];
+    if (models.length === 0) {
       wrap.hidden = true;
       return;
     }
     wrap.hidden = false;
 
-    const activeProvider = selection.provider ?? status.provider ?? options[0].provider;
-    providerSelect.innerHTML = options
-      .map(
-        (option) =>
-          `<option value="${escapeHtml(option.provider)}" ${option.provider === activeProvider ? 'selected' : ''}>${escapeHtml(
-            option.label
-          )}</option>`
-      )
-      .join('');
+    const chosen = selection.model;
+    const chosenExists = Boolean(chosen && models.some((m) => m.id === chosen || m.model === chosen));
+    select.innerHTML =
+      `<option value="" ${chosenExists ? '' : 'selected'}>Auto · free models first, then failover</option>` +
+      models
+        .map(
+          (model) =>
+            `<option value="${escapeHtml(model.id)}" ${chosenExists && (model.id === chosen || model.model === chosen) ? 'selected' : ''}>${escapeHtml(
+              model.label
+            )} · ${model.free ? 'free' : 'paid'}${model.exhausted ? ' · out of quota' : ''}</option>`
+        )
+        .join('');
 
-    const activeOption = options.find((option) => option.provider === activeProvider) ?? options[0];
-    const models = activeOption.models.length > 0 ? activeOption.models : [activeOption.model];
-    const activeModel =
-      selection.provider === activeProvider && selection.model && models.includes(selection.model)
-        ? selection.model
-        : activeOption.model && models.includes(activeOption.model)
-          ? activeOption.model
-          : models[0];
+    const active = models.find((m) => m.id === chosen || m.model === chosen);
+    if (meter) {
+      if (!active) {
+        const free = models.filter((m) => m.free && !m.exhausted).length;
+        meter.textContent = `${models.length} models available · ${free} free ready · switches automatically if one fails`;
+        meter.classList.remove('warn');
+      } else {
+        const pct =
+          active.dailyQuota === null ? null : Math.min(100, Math.round((active.used / Math.max(1, active.dailyQuota)) * 100));
+        meter.innerHTML = `
+          <span class="studio-quota-bar" aria-hidden="true"><span style="width:${pct ?? 0}%"></span></span>
+          <span>${escapeHtml(active.label)} · ${escapeHtml(quotaLabel(active))}${
+            pct !== null ? ` · ${pct}% of the daily allowance used` : ''
+          }</span>`;
+        meter.classList.toggle('warn', Boolean(active.exhausted));
+      }
+    }
 
-    modelSelect.innerHTML = models
-      .map(
-        (model) =>
-          `<option value="${escapeHtml(model)}" ${model === activeModel ? 'selected' : ''}>${escapeHtml(model)}</option>`
-      )
-      .join('');
-    modelSelect.disabled = models.length <= 1;
-
-    providerSelect.onchange = () => {
-      selection = { provider: providerSelect.value, model: null };
+    select.onchange = () => {
+      const picked = select.value || null;
+      selection = { provider: picked ? models.find((m) => m.id === picked)?.provider ?? null : null, model: picked };
       saveSelection(selection);
       renderPicker(container);
       const statusEl = container.querySelector<HTMLElement>('[data-assistant-status]');
-      if (statusEl) statusEl.textContent = `Using ${providerSelect.value}`;
-    };
-
-    modelSelect.onchange = () => {
-      selection = { provider: activeProvider, model: modelSelect.value };
-      saveSelection(selection);
-      const statusEl = container.querySelector<HTMLElement>('[data-assistant-status]');
-      if (statusEl) statusEl.textContent = `Using ${activeProvider} · ${modelSelect.value}`;
+      if (statusEl) {
+        const chosenModel = picked ? models.find((m) => m.id === picked) : null;
+        statusEl.textContent = chosenModel
+          ? `Using ${chosenModel.label}. If it fails or runs out, the next model takes over.`
+          : 'Auto: free models first, with automatic failover.';
+      }
     };
   }
 
@@ -376,12 +503,9 @@ export function createAssistant(): AssistantHandle {
           <div class="studio-model-picker" data-assistant-picker hidden>
             <label>
               <span class="studio-muted">Model</span>
-              <select data-assistant-provider aria-label="AI provider"></select>
+              <select data-assistant-model aria-label="AI model"></select>
             </label>
-            <label>
-              <span class="studio-muted">Variant</span>
-              <select data-assistant-model aria-label="Model"></select>
-            </label>
+            <p class="studio-quota" data-assistant-quota></p>
           </div>
           </div>
           <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
@@ -447,13 +571,19 @@ export function createAssistant(): AssistantHandle {
           model?: string | null;
           message?: string;
           hint?: string | null;
+          attempts?: Array<{ label: string; error?: string }>;
         };
         if (data.ok) {
           statusEl.textContent = `Connected · ${data.provider} · ${data.model}`;
         } else {
+          const trail = (data.attempts ?? [])
+            .filter((a) => a.error)
+            .map((a) => `${a.label}: ${a.error}`)
+            .slice(0, 3)
+            .join(' · ');
           statusEl.textContent = data.configured
-            ? `Connection failed: ${data.message}${data.hint ? ` — ${data.hint}` : ''}`
-            : data.message || 'No AI key configured.';
+            ? `Not answering. ${trail || data.message || 'all models failed'}${data.hint ? ` ${data.hint}` : ''}`
+            : data.message || 'No AI model available.';
         }
       } catch {
         statusEl.textContent = 'Could not reach the check endpoint.';
@@ -474,9 +604,12 @@ export function createAssistant(): AssistantHandle {
       status = data;
       renderPicker(container);
       if (statusEl) {
+        const freeCount = (status.models ?? []).filter((m) => m.free && !m.exhausted).length;
         statusEl.textContent = data.configured
-          ? `${data.provider} · ${data.model}${data.canPublish ? '' : ' · add GITHUB_TOKEN to publish'} · press Test connection`
-          : 'No AI key configured. Add ANTHROPIC_API_KEY (or another provider key) in Cloudflare Pages.';
+          ? `${freeCount > 0 ? `${freeCount} free model${freeCount === 1 ? '' : 's'} ready` : 'Models configured'}${
+              data.canPublish ? '' : ' · add GITHUB_TOKEN to publish'
+            }`
+          : 'No AI model available. Add a Workers AI binding, or GROQ_API_KEY, GEMINI_API_KEY, ANTHROPIC_API_KEY or OPENAI_API_KEY in Cloudflare Pages.';
       }
     } catch {
       if (statusEl) statusEl.textContent = 'Could not reach the assistant API.';
