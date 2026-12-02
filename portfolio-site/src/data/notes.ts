@@ -5,6 +5,7 @@ export interface NoteItem {
   readingTime: string;
   dek: string;
   topic: string;
+  tags: string[];
 }
 
 export const notes: NoteItem[] = [
@@ -15,6 +16,7 @@ export const notes: NoteItem[] = [
     readingTime: '12 min read',
     dek: 'The story behind the project: a question in January, a nervous proposal defence in February, a working interpreter by April, and an A grade at the final defence.',
     topic: 'TongaLang',
+    tags: ['tongalang', 'python', 'programming', 'zambia'],
   },
   {
     title: 'TongaLang: Building a Programming Language with Tonga-Derived Syntax',
@@ -23,6 +25,7 @@ export const notes: NoteItem[] = [
     readingTime: '8 min read',
     dek: 'How I built an interpreted educational language with Tonga-derived keywords, a Python runtime and a guided desktop IDE.',
     topic: 'Programming Languages',
+    tags: ['tongalang', 'python', 'compilers', 'education'],
   },
   {
     title: 'Inside TongaLang: How I Built an Interpreter in Python',
@@ -31,6 +34,7 @@ export const notes: NoteItem[] = [
     readingTime: '9 min read',
     dek: 'A technical walkthrough of the lexer, parser, abstract syntax tree, runtime environment and interpreter architecture.',
     topic: 'Programming Languages',
+    tags: ['python', 'compilers', 'ast', 'tongalang'],
   },
   {
     title: 'Designing a Beginner-Friendly Programming IDE for TongaLang',
@@ -39,6 +43,7 @@ export const notes: NoteItem[] = [
     readingTime: '8 min read',
     dek: 'How diagnostics, safe fixes, AST exploration and responsive input shape the learning experience.',
     topic: 'Developer Tools',
+    tags: ['devtools', 'ux', 'python', 'tongalang'],
   },
   {
     title: 'Building Smart Water Zambia: Connecting IoT, Mobile and Web Applications',
@@ -47,6 +52,7 @@ export const notes: NoteItem[] = [
     readingTime: '9 min read',
     dek: 'An engineering walkthrough of ESP32 telemetry, the shared API, operator dashboard and Android client.',
     topic: 'IoT & Systems',
+    tags: ['iot', 'esp32', 'nodejs', 'architecture'],
   },
   {
     title: 'Mapping Water Infrastructure and Community Reports in Smart Water Zambia',
@@ -55,6 +61,7 @@ export const notes: NoteItem[] = [
     readingTime: '8 min read',
     dek: 'What the current Leaflet map does, how geographic data is validated, and what a deeper GIS workflow requires.',
     topic: 'GIS & Civic Technology',
+    tags: ['gis', 'leaflet', 'civictech', 'iot'],
   },
   {
     title: 'What 48 hours at GreenCode actually taught me about shipping',
@@ -63,5 +70,6 @@ export const notes: NoteItem[] = [
     readingTime: '7 min read',
     dek: 'Two days, a water problem and no working prototype. What survived contact with the clock, and what I’d do differently.',
     topic: 'Building',
+    tags: ['hackathon', 'shipping', 'watertech', 'lessons'],
   },
 ];

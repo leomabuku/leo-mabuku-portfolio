@@ -41,6 +41,11 @@ const readingTime = '9 min read';
       <h2>7. Testing the pipeline</h2>
       <p>The repository includes example programs that exercise variables, conditions, loops, functions, input, arithmetic, Boolean logic and scope. The documented test suite also covers regressions, adversarial cases and GUI workflows. The current README records 179 passing automated tests.</p>
       <p>A passing test suite is evidence of tested behaviour, not proof that every possible program is correct. The point is to make the implementation repeatable and to catch known failure modes as the language evolves.</p>
+      <h2>8. A concrete trace: from source to AST</h2>
+      <p>Consider a simple TongaLang binding and output statement:</p>
+      <pre><code>kujata zina = "Leo";
+amba(zina);</code></pre>
+      <p>The lexer emits tokens for <code>KW_KUJATA</code>, <code>IDENT("zina")</code>, <code>ASSIGN</code>, <code>STRING("Leo")</code>, <code>SEMICOLON</code>, <code>IDENT("amba")</code>, <code>LPAREN</code>, <code>IDENT("zina")</code>, <code>RPAREN</code>, and <code>SEMICOLON</code>—each carrying its line and column span. The parser turns that stream into a <code>VarDecl</code> node followed by a <code>CallExpr</code> node. When the interpreter walks the tree, <code>VarDecl</code> binds <code>"Leo"</code> in the current <code>Environment</code>, and <code>CallExpr</code> resolves the native <code>amba</code> function and prints the bound value.</p>
       <h2>Explore the implementation</h2>
       <ul>
         <li><a href="https://github.com/leomabuku/TongaLang/blob/main/tongalang/lexer.py">Lexer implementation</a></li>

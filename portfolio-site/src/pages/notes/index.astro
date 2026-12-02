@@ -21,6 +21,9 @@ import { notes } from '../../data/notes';
           <p class="note-meta">{note.date} · {note.topic} · {note.readingTime}</p>
           <h2><a href={note.href}>{note.title}</a></h2>
           <p>{note.dek}</p>
+          <ul class="note-tags" aria-label="Topics">
+            {note.tags.map((tag) => <li>#{tag}</li>)}
+          </ul>
           <a class="text-link" href={note.href}>Read the note <i class="ph ph-arrow-right" aria-hidden="true"></i></a>
         </article>
       ))}
