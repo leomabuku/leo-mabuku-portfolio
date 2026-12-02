@@ -39,8 +39,30 @@ const logoutBtn = document.getElementById('studio-logout') as HTMLButtonElement;
 const loginBtn = document.getElementById('studio-login') as HTMLButtonElement | null;
 const navButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-studio-tab]'));
 
+interface ContentResponse {
+  ok: boolean;
+  projects: Array<{
+    slug: string;
+    name: string;
+    status: string;
+    year: string;
+    featured: boolean;
+    technologies: string[];
+    url: string;
+  }>;
+  notes: Array<{
+    title: string;
+    href: string;
+    date: string;
+    readingTime: string;
+    topic: string;
+    tags: string[];
+  }>;
+}
+
 let currentTab = 'overview';
 let overviewData: OverviewResponse | null = null;
+let contentData: ContentResponse | null = null;
 
 function escapeHtml(str: string): string {
   return str
@@ -129,8 +151,95 @@ async function renderMessages() {
             <div><strong>${escapeHtml(m.subject)}</strong> · <span class="studio-muted">${escapeHtml(m.name)} (${escapeHtml(m.email)})</span></div>
             <span class="studio-badge ${m.status === 'unread' ? 'ok' : ''}">${escapeHtml(m.status)}</span>
           </div>
-          <p style="margin:0.65rem 0 0.25rem;">${escapeHtml(m.message)}</p>
-          <div class="studio-muted" style="font-size:0.8rem;">${escapeHtml(m.created_at)}</div>
+          <p style="margin:0.65rem 0 0.5rem;">${escapeHtml(m.message)}</p>
+          <div class="studio-row-head" style="margin-top:0.5rem;">
+            <span class="studio-muted" style="font-size:0.8rem;">${escapeHtml(m.created_at)}</span>
+            <div style="display:flex;gap:0.5rem;">
+              ${m.status === 'unread' ? `<button type="button" class="studio-btn secondary" data-msg-action="read" data-msg-id="${escapeHtml(m.id)}">Mark read</button>` : ''}
+              ${m.status !== 'archived' ? `<button type="button" class="studio-btn secondary" data-msg-action="archived" data-msg-id="${escapeHtml(m.id)}">Archive</button>` : ''}
+              <a class="studio-btn secondary" href="mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent('Re: ' + m.subject)}">Reply</a>
+            </div>
+          </div>
+        </div>
+      `
+        )
+        .join('')}
+    </div>
+  `;
+
+  for (const btn of panelEl.querySelectorAll<HTMLButtonElement>('[data-msg-action]')) {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.msgId;
+      const status = btn.dataset.msgAction;
+      if (!id || !status) return;
+      btn.disabled = true;
+      await fetch('/api/studio/messages', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, status }),
+      });
+      overviewData = null;
+      await renderMessages();
+    });
+  }
+}
+
+async function loadContent() {
+  if (contentData) return contentData;
+  const res = await fetch('/api/studio/content');
+  if (res.ok) contentData = (await res.json()) as ContentResponse;
+  return contentData;
+}
+
+async function renderProjects() {
+  panelEl.innerHTML = '<h2>Projects</h2><p class="studio-muted">Loading…</p>';
+  const data = await loadContent();
+  if (!data) {
+    panelEl.innerHTML = '<h2>Projects</h2><p class="studio-muted">Failed to load projects.</p>';
+    return;
+  }
+  panelEl.innerHTML = `
+    <h2>Projects (${data.projects.length})</h2>
+    <div class="studio-list">
+      ${data.projects
+        .map(
+          (p) => `
+        <div class="studio-row">
+          <div class="studio-row-head">
+            <div><strong>${escapeHtml(p.name)}</strong> · <span class="studio-muted">${escapeHtml(p.year)} · ${escapeHtml(p.status)}</span></div>
+            <div style="display:flex;gap:0.5rem;align-items:center;">
+              ${p.featured ? '<span class="studio-badge ok">Featured</span>' : ''}
+              <a class="studio-btn secondary" href="${escapeHtml(p.url)}" target="_blank">Open</a>
+            </div>
+          </div>
+          <div class="studio-muted" style="font-size:0.82rem;margin-top:0.4rem;">${escapeHtml(p.technologies.join(' · '))}</div>
+        </div>
+      `
+        )
+        .join('')}
+    </div>
+  `;
+}
+
+async function renderNotes() {
+  panelEl.innerHTML = '<h2>Notes</h2><p class="studio-muted">Loading…</p>';
+  const data = await loadContent();
+  if (!data) {
+    panelEl.innerHTML = '<h2>Notes</h2><p class="studio-muted">Failed to load notes.</p>';
+    return;
+  }
+  panelEl.innerHTML = `
+    <h2>Notes (${data.notes.length})</h2>
+    <div class="studio-list">
+      ${data.notes
+        .map(
+          (n) => `
+        <div class="studio-row">
+          <div class="studio-row-head">
+            <div><strong>${escapeHtml(n.title)}</strong></div>
+            <a class="studio-btn secondary" href="${escapeHtml(n.href)}" target="_blank">Read</a>
+          </div>
+          <div class="studio-muted" style="font-size:0.82rem;margin-top:0.35rem;">${escapeHtml(n.date)} · ${escapeHtml(n.topic)} · ${escapeHtml(n.tags.map((t) => '#' + t).join(' '))}</div>
         </div>
       `
         )
@@ -183,6 +292,8 @@ async function selectTab(tab: string) {
   }
   if (tab === 'overview') await renderOverview();
   else if (tab === 'messages') await renderMessages();
+  else if (tab === 'projects') await renderProjects();
+  else if (tab === 'notes') await renderNotes();
   else if (tab === 'audit') await renderAudit();
 }
 
