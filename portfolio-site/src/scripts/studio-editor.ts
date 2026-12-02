@@ -186,6 +186,9 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
             <div class="studio-editor-actions">
               ${dirty ? '<span class="studio-badge">Unsaved draft</span>' : ''}
               <button type="button" class="studio-btn secondary" data-editor-reset ${dirty ? '' : 'disabled'}>Discard</button>
+              <button type="button" class="studio-btn secondary" data-editor-preview-open>
+                <i class="ph ph-eye" aria-hidden="true"></i><span>Preview</span>
+              </button>
               <button type="button" class="studio-btn" data-editor-save>Publish to site</button>
             </div>
           </div>
@@ -197,11 +200,33 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
               <p class="studio-editor-status" data-editor-status></p>
             </div>
             <div class="studio-editor-preview">
-              <p class="studio-eyebrow" style="margin:0 0 0.6rem;">Live preview</p>
+              <div class="studio-preview-head">
+                <p class="studio-eyebrow" style="margin:0;">Preview</p>
+                <div class="studio-preview-devices" role="group" aria-label="Preview width">
+                  <button type="button" data-preview-width="mobile" aria-pressed="false">Phone</button>
+                  <button type="button" data-preview-width="desktop" aria-pressed="true">Desktop</button>
+                </div>
+              </div>
               <div data-editor-preview></div>
             </div>
           </div>
         </section>
+        <div class="studio-preview-sheet" data-preview-sheet hidden>
+          <div class="studio-preview-sheet-bar">
+            <p class="studio-eyebrow" style="margin:0;">Preview before publishing</p>
+            <div class="studio-preview-devices" role="group" aria-label="Preview width">
+              <button type="button" data-sheet-width="mobile" aria-pressed="false">Phone</button>
+              <button type="button" data-sheet-width="desktop" aria-pressed="true">Desktop</button>
+            </div>
+            <button type="button" class="studio-btn secondary" data-sheet-close>
+              <i class="ph ph-x" aria-hidden="true"></i><span>Close</span>
+            </button>
+          </div>
+          <div class="studio-preview-sheet-body" data-sheet-body></div>
+          <p class="studio-muted" style="margin:0.6rem 0 0;font-size:0.8rem;">
+            This is the wording as it will appear on leomabuku.me. Publishing sends it to GitHub as a commit; Cloudflare Pages deploys it a minute or two later.
+          </p>
+        </div>
       </div>
     `;
 
@@ -229,39 +254,93 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
     return next;
   }
 
+  /**
+   * Renders the section the way the public site would show it, using the same
+   * type scale, serif headings and spacing. It is a faithful mock rather than an
+   * iframe, so it costs nothing and works offline, and every value comes from the
+   * live form rather than a saved copy.
+   */
   function updatePreview(section: Section, record?: Record): void {
     const target = panel.querySelector<HTMLElement>('[data-editor-preview]');
     const form = panel.querySelector<HTMLFormElement>('[data-editor-form]');
     if (!target || !form || !record) return;
 
     const values = readForm(form, section, record);
-    const rows = Object.entries(values)
-      .filter(([, value]) => (Array.isArray(value) ? value.length > 0 : String(value ?? '').trim() !== ''))
-      .map(
-        ([key, value]) => `
-        <div class="studio-preview-row">
-          <span class="studio-preview-key">${escapeHtml(labelFor(key))}</span>
-          <div class="studio-preview-value">${
-            Array.isArray(value)
-              ? value.map((v) => `<span class="studio-chip">${escapeHtml(String(v))}</span>`).join('')
-              : escapeHtml(String(value))
-          }</div>
-        </div>`
-      )
-      .join('');
+    const text = (key: string, fallback = '') =>
+      typeof values[key] === 'string' && String(values[key]).trim() ? String(values[key]) : fallback;
+    const list = (key: string) => (Array.isArray(values[key]) ? (values[key] as string[]) : []);
 
-    const titleKey = ['name', 'title', 'qualification'].find((k) => k in values);
-    const heading = titleKey ? String(values[titleKey] ?? '') : section.label;
+    let body = '';
+
+    if (section.id === 'profile') {
+      body = `
+        <p class="pv-eyebrow">Available</p>
+        <h4 class="pv-h1">${escapeHtml(text('name'))}</h4>
+        <p class="pv-lede">${escapeHtml(text('intro'))}</p>
+        <p class="pv-line"><span class="pv-pin">◎</span> ${escapeHtml(text('location'))}</p>
+        <ul class="pv-contact">
+          <li><span>Email</span><strong>${escapeHtml(text('email'))}</strong></li>
+          <li><span>GitHub</span><strong>${escapeHtml(text('github'))}</strong></li>
+          <li><span>LinkedIn</span><strong>${escapeHtml(text('linkedin'))}</strong></li>
+        </ul>
+        <p class="pv-note">${escapeHtml(text('availability'))}</p>`;
+    } else if (section.id === 'projects') {
+      body = `
+        <article class="pv-card">
+          <p class="pv-eyebrow">${escapeHtml(list('category').join(' · '))}</p>
+          <h4 class="pv-h2">${escapeHtml(text('name'))}</h4>
+          <p class="pv-lede">${escapeHtml(text('shortDescription'))}</p>
+          <p class="pv-meta">${escapeHtml(text('year'))} · ${escapeHtml(text('status'))}</p>
+          <div class="pv-tags">${list('technologies')
+            .map((t) => `<span>${escapeHtml(t)}</span>`)
+            .join('')}</div>
+          <p class="pv-note">${escapeHtml(text('problem')).slice(0, 220)}</p>
+        </article>`;
+    } else if (section.id === 'experience') {
+      body = `
+        <h4 class="pv-h2">${escapeHtml(text('title'))}</h4>
+        <p class="pv-meta">${escapeHtml(text('organisation'))} · ${escapeHtml(text('period'))}</p>
+        <p class="pv-lede">${escapeHtml(text('summary'))}</p>
+        <ul class="pv-list">${list('bullets')
+          .slice(0, 4)
+          .map((b) => `<li>${escapeHtml(b)}</li>`)
+          .join('')}</ul>`;
+    } else if (section.id === 'education') {
+      body = `
+        <h4 class="pv-h2">${escapeHtml(text('qualification'))}</h4>
+        <p class="pv-meta">${escapeHtml(text('institution'))} · ${escapeHtml(text('period'))}</p>
+        <p class="pv-lede">${escapeHtml(text('detail'))}</p>`;
+    } else if (section.id === 'skills') {
+      body = `
+        <h4 class="pv-h2">${escapeHtml(text('title'))}</h4>
+        <div class="pv-tags">${list('items')
+          .map((i) => `<span>${escapeHtml(i)}</span>`)
+          .join('')}</div>`;
+    } else {
+      const rows = Object.entries(values)
+        .filter(([, value]) => (Array.isArray(value) ? value.length > 0 : String(value ?? '').trim() !== ''))
+        .slice(0, 10)
+        .map(
+          ([key, value]) => `
+          <div class="pv-row">
+            <span>${escapeHtml(labelFor(key))}</span>
+            <div>${
+              Array.isArray(value)
+                ? value.map((v) => `<em>${escapeHtml(String(v))}</em>`).join('')
+                : escapeHtml(String(value))
+            }</div>
+          </div>`
+        )
+        .join('');
+      body = `<h4 class="pv-h2">${escapeHtml(record.title)}</h4>${rows}`;
+    }
 
     target.innerHTML = `
-      <div class="studio-preview-card">
-        <p class="studio-preview-heading">${escapeHtml(heading)}</p>
-        ${rows}
+      <div class="pv-frame">
+        <div class="pv-browser"><span></span><span></span><span></span><em>leomabuku.me</em></div>
+        <div class="pv-page">${body}</div>
       </div>
-      <p class="studio-editor-meta" style="margin-top:0.75rem;">${escapeHtml(
-        section.pages.join(' · ')
-      )} will show this after publishing.</p>
-    `;
+      <p class="pv-caption">${escapeHtml(section.pages.join(' · '))}</p>`;
   }
 
   function bind(section: Section): void {
@@ -318,31 +397,114 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
       }
     });
 
+    // --- Preview overlay: the same card, big, before publishing -------------
+    const sheet = panel.querySelector<HTMLElement>('[data-preview-sheet]');
+    const sheetBody = panel.querySelector<HTMLElement>('[data-sheet-body]');
+
+    function fillSheet(width: 'mobile' | 'desktop') {
+      if (!sheetBody) return;
+      const live = panel.querySelector<HTMLElement>('[data-editor-preview]');
+      // Clone the live card so the overlay always matches what is on screen.
+      sheetBody.innerHTML = live ? live.innerHTML : '';
+      const frame = sheetBody.querySelector<HTMLElement>('.pv-frame');
+      if (frame) {
+        frame.classList.toggle('is-mobile', width === 'mobile');
+        frame.classList.remove('is-hidden');
+      }
+      for (const other of panel.querySelectorAll<HTMLButtonElement>('[data-sheet-width]')) {
+        other.setAttribute('aria-pressed', String((other.dataset.sheetWidth ?? 'desktop') === width));
+      }
+    }
+
+    panel.querySelector('[data-editor-preview-open]')?.addEventListener('click', () => {
+      if (!sheet) return;
+      sheet.hidden = false;
+      fillSheet('desktop');
+      document.body.classList.add('studio-sheet-open');
+      sheet.querySelector<HTMLButtonElement>('[data-sheet-close]')?.focus();
+    });
+
+    panel.querySelector('[data-sheet-close]')?.addEventListener('click', () => {
+      if (sheet) sheet.hidden = true;
+      document.body.classList.remove('studio-sheet-open');
+    });
+
+    for (const btn of panel.querySelectorAll<HTMLButtonElement>('[data-sheet-width]')) {
+      btn.addEventListener('click', () => {
+        fillSheet(btn.dataset.sheetWidth === 'mobile' ? 'mobile' : 'desktop');
+      });
+    }
+
+    for (const btn of panel.querySelectorAll<HTMLButtonElement>('[data-preview-width]')) {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.previewWidth === 'mobile' ? 'mobile' : 'desktop';
+        for (const other of panel.querySelectorAll<HTMLButtonElement>('[data-preview-width]')) {
+          other.setAttribute('aria-pressed', String(other.dataset.previewWidth === mode));
+        }
+        const frame = panel.querySelector<HTMLElement>('[data-editor-preview] .pv-frame');
+        frame?.classList.toggle('is-mobile', mode === 'mobile');
+      });
+    }
+
     panel.querySelector('[data-editor-reset]')?.addEventListener('click', () => {
       drafts.delete(section.id);
       draw();
     });
 
-    panel.querySelector('[data-editor-save]')?.addEventListener('click', async () => {
+    const saveBtn = panel.querySelector<HTMLButtonElement>('[data-editor-save]');
+    saveBtn?.addEventListener('click', async () => {
       const statusEl = panel.querySelector<HTMLElement>('[data-editor-status]');
       const content = drafts.get(section.id) ?? currentContent(section);
-      if (statusEl) statusEl.textContent = 'Publishing to GitHub…';
-      const putRes = await fetch('/api/studio/site/save', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: section.file, content }),
-      });
-      const result = (await putRes.json().catch(() => null)) as
-        | { ok: boolean; message?: string; commitUrl?: string | null }
-        | null;
+      const original = saveBtn.textContent;
 
-      if (putRes.ok && result?.ok) {
-        drafts.delete(section.id);
-        if (statusEl) {
-          statusEl.textContent = 'Published. Cloudflare Pages is rebuilding, live in about two minutes.';
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Publishing…';
+      if (statusEl) {
+        statusEl.className = 'studio-editor-status';
+        statusEl.textContent = 'Sending the change to GitHub…';
+      }
+
+      try {
+        const putRes = await fetch('/api/studio/site/save', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: section.file, content }),
+        });
+        const result = (await putRes.json().catch(() => null)) as
+          | { ok: boolean; message?: string; commitUrl?: string | null; error?: string }
+          | null;
+
+        if (putRes.ok && result?.ok) {
+          drafts.delete(section.id);
+          if (statusEl) {
+            statusEl.className = 'studio-editor-status is-ok';
+            statusEl.innerHTML = `Published. Cloudflare Pages is rebuilding and the site updates in about two minutes.${
+              result.commitUrl
+                ? ` <a href="${escapeHtml(result.commitUrl)}" target="_blank" rel="noopener">See the commit</a>`
+                : ''
+            }`;
+          }
+          draw();
+          return;
         }
-      } else if (statusEl) {
-        statusEl.textContent = result?.message ?? 'Publish failed. Check GITHUB_TOKEN in Cloudflare Pages.';
+
+        // Explain the failure in the reader's terms, never a bare status code.
+        const reason =
+          result?.error === 'not_configured'
+            ? 'Publishing needs GITHUB_TOKEN in Cloudflare Pages → Settings → Variables and Secrets, then a redeploy.'
+            : (result?.message ?? `GitHub rejected the change (${putRes.status}).`);
+        if (statusEl) {
+          statusEl.className = 'studio-editor-status is-error';
+          statusEl.textContent = reason;
+        }
+      } catch {
+        if (statusEl) {
+          statusEl.className = 'studio-editor-status is-error';
+          statusEl.textContent = 'Could not reach the server. Check your connection and try again.';
+        }
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = original;
       }
     });
   }

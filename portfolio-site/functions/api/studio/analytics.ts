@@ -109,8 +109,14 @@ export const onRequestGet: PagesFunction<StudioEnv> = async ({ request, env }) =
         host: String(row.referrer_host ?? 'direct'),
         views: num(row.views),
       })),
-      devices: (devices.results ?? []).map((row) => ({ device: String(row.device ?? 'unknown'), views: num(row.views) })),
-      browsers: (browsers.results ?? []).map((row) => ({ browser: String(row.browser ?? 'unknown'), views: num(row.views) })),
+      devices: (devices.results ?? []).map((row) => ({
+        device: String(row.device ?? 'unknown') || 'unknown',
+        views: num(row.views),
+      })),
+      browsers: (browsers.results ?? []).map((row) => ({
+        browser: String(row.browser ?? 'unknown') || 'unknown',
+        views: num(row.views),
+      })),
     });
   } catch (error) {
     return jsonResponse(

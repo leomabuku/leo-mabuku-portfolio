@@ -1,0 +1,21 @@
+# Cloudflare Pages response headers.
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: SAMEORIGIN
+  Permissions-Policy: geolocation=(), microphone=(), camera=(), payment=()
+  # Cloudflare's Email Obfuscation rewrites mailto: links into a /cdn-cgi/l/email-protection
+  # interstitial, which is what broke the Contact page email link. Turning it off
+  # for this zone (Scrape Shield) is the real fix; this keeps the plain address.
+  Content-Security-Policy: upgrade-insecure-requests
+
+# The service worker must always be revalidated, or a new deploy can be masked
+# by a worker that never updates.
+/sw.js
+  Cache-Control: no-cache
+  Service-Worker-Allowed: /
+
+/manifest.webmanifest
+  Content-Type: application/manifest+json
+  Cache-Control: public, max-age=3600

@@ -10,6 +10,19 @@ export interface AiEnv extends StudioEnv {
   ANTHROPIC_API_KEY?: string;
   GEMINI_API_KEY?: string;
   GITHUB_TOKEN?: string;
+  /** Any OpenAI-compatible endpoint, e.g. GROQ_API_KEY with AI_BASE_URL set. */
+  GROQ_API_KEY?: string;
+  DEEPSEEK_API_KEY?: string;
+  OPENROUTER_API_KEY?: string;
+  CEREBRAS_API_KEY?: string;
+  MISTRAL_API_KEY?: string;
+  /** Optional KV binding used to remember daily request counts per model. */
+  STUDIO_CACHE?: {
+    get(key: string): Promise<string | null>;
+    put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
+  };
+  /** Binding lookup is by name (`env['Cloudflare-ai']`), so index freely. */
+  [key: string]: unknown;
 }
 
 export interface AiRunner {
@@ -25,6 +38,10 @@ export interface AiConfig {
   provider: AiProvider;
   key: string;
   model: string;
+  /** Max output tokens for this call; falls back to AI_MAX_TOKENS. */
+  maxTokens?: string;
+  /** Short human label, e.g. "Groq · Llama 3.3 70B". */
+  label?: string;
   /** Only set for the OpenAI-compatible provider (Groq, OpenRouter, DeepSeek, Ollama, ...). */
   baseUrl?: string;
   /** Optional output-token ceiling; used by the Anthropic and OpenAI paths. */
@@ -276,6 +293,296 @@ async function readError(res: Response): Promise<string> {
 }
 
 /** Calls the configured model and returns plain text (expected to be JSON). */
+/* ---------------------------------------------------------------------------
+ * Free-first model chain
+ *
+ * The studio tries models in order and falls through whenever one is missing,
+ * rate limited, out of quota or simply broken. Free tiers come first because
+ * Leo asked for that, then the paid keys he has configured. Every attempt is
+ * rememberable so the UI can show how much of each daily allowance is used.
+ * ------------------------------------------------------------------------- */
+
+export interface ModelSpec {
+  id: string;
+  label: string;
+  provider: AiProvider;
+  model: string;
+  /** Requests per day the provider allows on its free tier, when known. */
+  dailyQuota: number | null;
+  free: boolean;
+  baseUrl?: string;
+  /** True for the endpoint Leo wired up through AI_PROVIDER + AI_API_KEY. */
+  ownCompatible?: boolean;
+}
+
+/** The catalogue of models the studio knows how to reach. */
+export const MODEL_CATALOGUE: ModelSpec[] = [
+  { id: 'workers-llama-70b', label: 'Workers AI · Llama 3.3 70B', provider: 'workers-ai', model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast', dailyQuota: null, free: true },
+  { id: 'workers-gpt-oss-20b', label: 'Workers AI · GPT-OSS 20B', provider: 'workers-ai', model: '@cf/openai/gpt-oss-20b', dailyQuota: null, free: true },
+  { id: 'workers-llama-8b', label: 'Workers AI · Llama 3.1 8B', provider: 'workers-ai', model: '@cf/meta/llama-3.1-8b-instruct-fp8-fast', dailyQuota: null, free: true },
+  { id: 'groq-llama-70b', label: 'Groq · Llama 3.3 70B', provider: 'compatible', model: 'llama-3.3-70b-versatile', dailyQuota: 1000, free: true, baseUrl: 'https://api.groq.com/openai/v1' },
+  { id: 'groq-llama-8b', label: 'Groq · Llama 3.1 8B', provider: 'compatible', model: 'llama-3.1-8b-instant', dailyQuota: 14400, free: true, baseUrl: 'https://api.groq.com/openai/v1' },
+  { id: 'gemini-flash', label: 'Gemini · 3.8 Flash', provider: 'gemini', model: 'gemini-3.8-flash', dailyQuota: 20, free: true },
+  { id: 'gemini-flash-lite', label: 'Gemini · 3.5 Flash-Lite', provider: 'gemini', model: 'gemini-3.5-flash-lite', dailyQuota: 500, free: true },
+  { id: 'cerebras-llama-70b', label: 'Cerebras · Llama 3.3 70B', provider: 'compatible', model: 'llama-3.3-70b', dailyQuota: null, free: true, baseUrl: 'https://api.cerebras.ai/v1' },
+  { id: 'mistral-small', label: 'Mistral · Small', provider: 'compatible', model: 'mistral-small-latest', dailyQuota: null, free: true, baseUrl: 'https://api.mistral.ai/v1' },
+  { id: 'openrouter-free', label: 'OpenRouter · free tier', provider: 'compatible', model: 'meta-llama/llama-3.3-70b-instruct:free', dailyQuota: 50, free: true, baseUrl: 'https://openrouter.ai/api/v1' },
+  { id: 'deepseek-chat', label: 'DeepSeek · Chat', provider: 'compatible', model: 'deepseek-chat', dailyQuota: null, free: false, baseUrl: 'https://api.deepseek.com' },
+  { id: 'claude-sonnet', label: 'Claude · Sonnet 5.5', provider: 'anthropic', model: 'claude-sonnet-5-5', dailyQuota: null, free: false },
+  { id: 'claude-haiku', label: 'Claude · Haiku 5.5', provider: 'anthropic', model: 'claude-haiku-5-5', dailyQuota: null, free: false },
+  { id: 'openai-terra', label: 'OpenAI · GPT-5.6 Terra', provider: 'openai', model: 'gpt-5.6-terra', dailyQuota: null, free: false },
+];
+
+const KEY_FOR: Partial<Record<AiProvider, keyof AiEnv>> = {
+  anthropic: 'ANTHROPIC_API_KEY',
+  openai: 'OPENAI_API_KEY',
+  gemini: 'GEMINI_API_KEY',
+};
+
+/** Which key, if any, unlocks a catalogue entry in this environment. */
+function keyForSpec(env: AiEnv, spec: ModelSpec): string | null {
+  if (spec.provider === 'workers-ai') return findAiBinding(env) ? 'binding' : null;
+
+  if (spec.provider === 'compatible') {
+    const host = spec.baseUrl ?? '';
+    if (host.includes('groq.com') && env.GROQ_API_KEY?.trim()) return env.GROQ_API_KEY.trim();
+    if (host.includes('deepseek.com') && env.DEEPSEEK_API_KEY?.trim()) return env.DEEPSEEK_API_KEY.trim();
+    if (host.includes('openrouter.ai') && env.OPENROUTER_API_KEY?.trim()) return env.OPENROUTER_API_KEY.trim();
+    if (host.includes('cerebras.ai') && env.CEREBRAS_API_KEY?.trim()) return env.CEREBRAS_API_KEY.trim();
+    if (host.includes('mistral.ai') && env.MISTRAL_API_KEY?.trim()) return env.MISTRAL_API_KEY.trim();
+    return null;
+  }
+
+  const keyName = KEY_FOR[spec.provider];
+  const value = keyName ? env[keyName] : undefined;
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+function configForSpec(env: AiEnv, spec: ModelSpec): AiConfig | null {
+  // Leo's own AI_PROVIDER/AI_API_KEY endpoint is not in the catalogue; use the
+  // exact config that resolveAiWith already built for it.
+  if (spec.id.startsWith('configured-')) return resolveAiWith(env);
+
+  const key = keyForSpec(env, spec);
+  if (!key) return null;
+  if (spec.provider === 'workers-ai') {
+    const found = findAiBinding(env);
+    if (!found) return null;
+    return {
+      provider: 'workers-ai',
+      key: '',
+      model: spec.model,
+      label: spec.label,
+      maxTokens: env.AI_MAX_TOKENS,
+      runner: (m, input) => found.binding.run(m, input),
+    };
+  }
+  return {
+    provider: spec.provider,
+    key,
+    model: spec.model,
+    label: spec.label,
+    baseUrl: spec.baseUrl,
+    maxTokens: env.AI_MAX_TOKENS,
+  };
+}
+
+/**
+ * The provider Leo configured through the plain `AI_PROVIDER` + `AI_API_KEY`
+ * variables (often a custom OpenAI-compatible endpoint). It is not in the
+ * catalogue, so it becomes its own entry at the head of the chain.
+ */
+function configuredSpec(env: AiEnv): ModelSpec | null {
+  const config = resolveAiWith(env);
+  if (!config) return null;
+  const known = MODEL_CATALOGUE.some(
+    (spec) =>
+      spec.provider === config.provider &&
+      spec.model === config.model &&
+      spec.baseUrl === config.baseUrl &&
+      keyForSpec(env, spec) !== null
+  );
+  if (known) return null;
+  // A compatible endpoint reached with the plain AI_API_KEY is Leo's own
+  // configuration; it goes first so his setup keeps working exactly as before.
+  const ownCompatible = config.provider === 'compatible' && Boolean(env.AI_API_KEY?.trim());
+  return {
+    id: `configured-${config.provider}`,
+    label: config.label ?? `Configured ${config.provider}`,
+    provider: config.provider,
+    model: config.model,
+    dailyQuota: null,
+    free: false,
+    baseUrl: config.baseUrl,
+    ...(ownCompatible ? { ownCompatible: true } : {}),
+  };
+}
+
+/** Catalogue entries that this deployment can actually call, free ones first. */
+export function usableModels(env: AiEnv): ModelSpec[] {
+  const usable = MODEL_CATALOGUE.filter((spec) => keyForSpec(env, spec) !== null);
+  const own = configuredSpec(env);
+  const withOwn = own ? [own, ...usable] : usable;
+  return withOwn.sort((a, b) => {
+    if (a.ownCompatible !== b.ownCompatible) return a.ownCompatible ? -1 : 1;
+    return Number(b.free) - Number(a.free);
+  });
+}
+
+/**
+ * The order to try: free models first, then paid, starting from Leo's choice
+ * when he made one in the picker. `AI_MODEL_ORDER` can pin a custom order by id.
+ */
+export function modelChain(env: AiEnv, preferredId?: string | null): ModelSpec[] {
+  const usable = usableModels(env);
+  const pinned = (env.AI_MODEL_ORDER ?? '')
+    .split(',')
+    .map((v) => v.trim())
+    .filter(Boolean);
+
+  if (pinned.length > 0) {
+    const ordered = pinned
+      .map((id) => usable.find((spec) => spec.id === id))
+      .filter((spec): spec is ModelSpec => Boolean(spec));
+    for (const spec of usable) if (!ordered.includes(spec)) ordered.push(spec);
+    return ordered;
+  }
+
+  if (!preferredId) return usable;
+  const preferred = usable.find((spec) => spec.id === preferredId || spec.model === preferredId);
+  if (!preferred) return usable;
+  return [preferred, ...usable.filter((spec) => spec.id !== preferred.id)];
+}
+
+/* ---------------------------------------------------------------------------
+ * Daily quota accounting
+ *
+ * Counts are kept in KV when bound, and reported per model so the Studio can
+ * show "12 of 20 used today". The count is a best-effort local tally: providers
+ * change their limits without notice, so the number is labelled as local.
+ * ------------------------------------------------------------------------- */
+
+export interface QuotaSnapshot {
+  id: string;
+  used: number;
+  dailyQuota: number | null;
+  exhausted: boolean;
+}
+
+function quotaKey(modelId: string): string {
+  return `ai-quota:${new Date().toISOString().slice(0, 10)}:${modelId}`;
+}
+
+export async function readQuota(env: AiEnv, spec: ModelSpec): Promise<QuotaSnapshot> {
+  let used = 0;
+  if (env.STUDIO_CACHE) {
+    const raw = await env.STUDIO_CACHE.get(quotaKey(spec.id)).catch(() => null);
+    const parsed = Number.parseInt(raw ?? '0', 10);
+    used = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  }
+  return {
+    id: spec.id,
+    used,
+    dailyQuota: spec.dailyQuota,
+    exhausted: spec.dailyQuota !== null && used >= spec.dailyQuota,
+  };
+}
+
+export async function bumpQuota(env: AiEnv, spec: ModelSpec): Promise<void> {
+  if (!env.STUDIO_CACHE) return;
+  const current = await readQuota(env, spec);
+  await env.STUDIO_CACHE
+    .put(quotaKey(spec.id), String(current.used + 1), { expirationTtl: 60 * 60 * 26 })
+    .catch(() => undefined);
+}
+
+/** True when the failure means "try the next model" rather than "give up". */
+export function isRecoverable(failure: ChatFailure): boolean {
+  const text = `${failure.error} ${failure.hint ?? ''}`.toLowerCase();
+  return (
+    /429|quota|rate.?limit|credit|insufficient|overloaded|unavailable|timeout|timed out|network|500|502|503|504/.test(
+      text
+    ) || failure.error.startsWith('workers_ai')
+  );
+}
+
+export interface ChainResult {
+  ok: boolean;
+  config?: AiConfig;
+  text?: string;
+  attempts: Array<{ id: string; label: string; error?: string; hint?: string }>;
+}
+
+/**
+ * Runs `call` against each model in order until one answers. Never throws: the
+ * attempts list explains what happened so the Studio can report it honestly.
+ *
+ * `first` is the model the request explicitly asked for (the Studio picker, or
+ * `AI_PROVIDER`). It goes first, then the free chain takes over if it fails.
+ */
+export async function runChain<T>(
+  env: AiEnv,
+  seed: { preferredId?: string | null; first?: AiConfig | null },
+  call: (config: AiConfig, spec: ModelSpec) => Promise<T | ChatFailure>,
+  onUsed?: (spec: ModelSpec) => Promise<void>
+): Promise<
+  | { ok: true; config: AiConfig; spec: ModelSpec; value: T; attempts: ChainResult['attempts'] }
+  | { ok: false; attempts: ChainResult['attempts'] }
+> {
+  const entries: Array<{ config: AiConfig; spec: ModelSpec }> = [];
+  const seen = new Set<string>();
+
+  const add = (config: AiConfig, spec: ModelSpec) => {
+    const key = `${config.provider}:${config.model}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    entries.push({ config, spec });
+  };
+
+  if (seed.first) {
+    const spec =
+      MODEL_CATALOGUE.find((item) => item.model === seed.first?.model && item.provider === seed.first?.provider) ?? {
+        id: seed.first.model,
+        label: seed.first.label ?? seed.first.model,
+        provider: seed.first.provider,
+        model: seed.first.model,
+        dailyQuota: null,
+        free: false,
+        baseUrl: seed.first.baseUrl,
+      };
+    add(seed.first, spec);
+  }
+
+  for (const spec of modelChain(env, seed.preferredId)) {
+    const config = configForSpec(env, spec);
+    if (config) add(config, spec);
+  }
+
+  const attempts: ChainResult['attempts'] = [];
+
+  for (const { config, spec } of entries) {
+    const quota = await readQuota(env, spec);
+    if (quota.exhausted) {
+      attempts.push({ id: spec.id, label: spec.label, error: 'daily quota already used today' });
+      continue;
+    }
+
+    const result = await call(config, spec);
+    if (onUsed && spec.dailyQuota !== null) await onUsed(spec);
+
+    if (result && typeof result === 'object' && 'ok' in result && (result as ChatFailure).ok === false) {
+      const failure = result as ChatFailure;
+      attempts.push({ id: spec.id, label: spec.label, error: failure.error, hint: failure.hint });
+      if (isRecoverable(failure)) continue;
+      return { ok: false, attempts };
+    }
+
+    return { ok: true, config, spec, value: result as T, attempts };
+  }
+
+  return { ok: false, attempts };
+}
+
 export interface ChatFailure {
   ok: false;
   error: string;
@@ -475,6 +782,13 @@ const ALLOWED_DATA_FILES = new Set([
   'portfolio-site/src/data/profile.json',
   'portfolio-site/src/data/projects.json',
   'portfolio-site/src/data/notes.ts',
+  // The rest of the editor's sections, so the assistant can act on the same
+  // content the Studio Site Editor can already publish.
+  'portfolio-site/src/data/experience.json',
+  'portfolio-site/src/data/education.json',
+  'portfolio-site/src/data/certifications.json',
+  'portfolio-site/src/data/skillGroups.json',
+  'portfolio-site/src/data/hackathons.json',
 ]);
 
 const NOTE_PAGE_PATTERN = /^portfolio-site\/src\/pages\/notes\/[a-z0-9-]{2,80}\.astro$/;
@@ -501,17 +815,31 @@ export function parseModelJson(raw: string): Record<string, unknown> | null {
   }
 }
 
+const ARRAY_DATA_FILES = new Set([
+  'portfolio-site/src/data/projects.json',
+  'portfolio-site/src/data/experience.json',
+  'portfolio-site/src/data/education.json',
+  'portfolio-site/src/data/certifications.json',
+  'portfolio-site/src/data/skillGroups.json',
+  'portfolio-site/src/data/hackathons.json',
+]);
+
 function checkContent(change: ProposedChange): string | null {
   if (change.content.trim().length === 0) return 'empty file content';
   if (change.content.length > MAX_FILE_BYTES) return 'file content is too large';
 
   if (change.path.endsWith('.json')) {
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(change.content) as unknown;
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return 'JSON must be an object';
+      parsed = JSON.parse(change.content) as unknown;
     } catch {
       return 'invalid JSON';
     }
+    if (!parsed || typeof parsed !== 'object') return 'JSON must be an object or array';
+    // Most data files are arrays of records; profile.json is the only object.
+    const expectArray = ARRAY_DATA_FILES.has(change.path);
+    if (expectArray && !Array.isArray(parsed)) return 'this file must stay a JSON array';
+    if (!expectArray && Array.isArray(parsed)) return 'JSON must be an object';
     if (change.path.endsWith('profile.json')) {
       const profile = JSON.parse(change.content) as { name?: unknown };
       if (profile.name !== 'Leo Mabuku') return 'profile.json must keep the owner name';

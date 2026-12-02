@@ -35,7 +35,7 @@
 }
 html {
   scroll-behavior: smooth;
-  scroll-padding-top: 110px;
+  scroll-padding-top: calc(var(--header-h) + 1rem);
   background: var(--bg);
 }
 body {
@@ -529,6 +529,14 @@ li {
   margin: auto;
   padding: clamp(3rem, 7vw, 6rem) var(--gutter) 3.5rem;
   border-bottom: 1px solid var(--line);
+  scroll-margin-top: var(--header-h);
+}
+
+/* A page hero that is the first thing under the sticky header must clear it,
+   otherwise the eyebrow and first line of the heading sit underneath. */
+main > .page-hero:first-child,
+main > section:first-child > .page-hero:first-child {
+  padding-top: calc(var(--header-h) + clamp(2rem, 5vw, 4rem));
 }
 .page-hero h1 {
   max-width: 20ch;
@@ -3074,4 +3082,53 @@ html.lightbox-open {
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 0.2rem 0.6rem;
+}
+
+/* ---------------------------------------------------------------------------
+ * Small phones (single column guarantees)
+ *
+ * Every one of these grids already collapses at 600px or 800px, but a 360 to
+ * 420px phone needs the two-item rows and the media mosaic to go to one column
+ * as well. Kept together so the phone layout is auditable in one place.
+ * ------------------------------------------------------------------------- */
+@media (max-width: 560px) {
+  .practice-grid,
+  .project-grid,
+  .recognition,
+  .case-facts,
+  .media-grid,
+  .showcase-panel,
+  .showcase-meta,
+  .identity-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .media-card,
+  .media-card--portrait,
+  .media-card--wide,
+  .media-card--video {
+    grid-column: 1 / -1;
+  }
+
+  .case-facts { gap: 1.1rem; }
+  .project-media { padding-block: 2.25rem; }
+
+  /* Long unbroken strings (URLs, tokens, commit hashes) must never widen a page. */
+  .page-hero p,
+  .case-facts dd,
+  .prose td,
+  .prose th,
+  .footer-inner {
+    overflow-wrap: anywhere;
+  }
+
+  /* Tappable targets stay at 44px on touch. */
+  #primary-nav a,
+  .footer-links a,
+  .filter-group button,
+  .showcase-tabs button {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
 }

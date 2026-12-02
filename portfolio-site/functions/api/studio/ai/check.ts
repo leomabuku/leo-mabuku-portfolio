@@ -1,5 +1,5 @@
 import type { AiEnv } from './_lib';
-import { completeChat, resolveAiWith } from './_lib';
+import { completeChat, resolveAiWith, runChain, usableModels } from './_lib';
 import { jsonResponse, verifySession } from '../_lib/session';
 
 /**
@@ -13,10 +13,28 @@ export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
   if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
 
   const params = new URL(request.url).searchParams;
-  const ai = resolveAiWith(env, {
-    provider: params.get('provider') ?? undefined,
-    model: params.get('model') ?? undefined,
-  });
+  const picked = { provider: params.get('provider') ?? undefined, model: params.get('model') ?? undefined };
+  const ai = resolveAiWith(env, picked);
+  if (!ai && usableModels(env).length > 0) {
+    // No explicit pick but the catalogue has models: check the chain instead.
+    const outcome = await runChain(
+      env,
+      { preferredId: picked.model ?? picked.provider ?? null },
+      (config) =>
+        completeChat(config, 'You are a connectivity check. Answer with {"ok":true} and nothing else.', [
+          { role: 'user', content: 'Reply with {"ok":true}.' },
+        ])
+    );
+    return jsonResponse({
+      ok: outcome.ok,
+      configured: true,
+      provider: outcome.ok ? outcome.config.provider : null,
+      model: outcome.ok ? outcome.config.model : null,
+      message: outcome.ok ? null : 'No model in the chain answered.',
+      attempts: outcome.attempts,
+      hint: outcome.ok ? null : 'The Studio will keep trying the next model on each request.',
+    });
+  }
   if (!ai) {
     return jsonResponse({
       ok: false,
