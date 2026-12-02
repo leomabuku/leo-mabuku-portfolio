@@ -43,10 +43,17 @@ const personSchema = {
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#151715" />
+    <meta name="theme-color" content="#080e1c" />
     <link rel="canonical" href={canonical} />
     <link rel="alternate" type="application/rss+xml" title="Leo Mabuku — Notes" href="/rss.xml" />
     <link rel="icon" href="/favicon.png" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="application-name" content="Leo Mabuku" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Leo Mabuku" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Leo Mabuku" />
     <meta property="og:title" content={title} />
@@ -113,6 +120,17 @@ const personSchema = {
       document.addEventListener('astro:page-load', startExperience);
       document.addEventListener('astro:before-swap', destroyExperience);
       startExperience();
+
+      // Installable app shell. Registered after load so it never competes with
+      // the first paint, and only in production builds.
+      // Visit tracking: one beacon per route change, no identifiers.
+      import('../scripts/track');
+
+      if ('serviceWorker' in navigator && !import.meta.env.DEV) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+        });
+      }
     </script>
   </body>
 </html>

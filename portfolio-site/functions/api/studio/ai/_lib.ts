@@ -276,11 +276,39 @@ async function readError(res: Response): Promise<string> {
 }
 
 /** Calls the configured model and returns plain text (expected to be JSON). */
+export interface ChatFailure {
+  ok: false;
+  error: string;
+  /** Plain-language next step shown in the Studio. */
+  hint?: string;
+}
+
+export type ChatResult = { ok: true; text: string } | ChatFailure;
+
+/** Turns a raw provider error body into something Leo can act on. */
+function hintForProvider(provider: AiProvider, status: number, body: string): string {
+  const text = body.toLowerCase();
+  if (status === 401 || status === 403) {
+    return 'The API key was rejected. Check it in Cloudflare Pages and make sure it belongs to this provider.';
+  }
+  if (text.includes('insufficient_quota') || text.includes('credit') || text.includes('billing')) {
+    return 'That account has no credit. Add credit with the provider, or switch to Workers AI (free) in the Model picker.';
+  }
+  if (status === 429) {
+    return 'Rate limited or out of quota. Wait a moment, or switch to Workers AI (free).';
+  }
+  if (status === 404 || text.includes('model')) {
+    return 'That model ID is not available to your account. Pick a different Variant, or clear AI_MODEL so the default is used.';
+  }
+  if (status >= 500) return `${provider} had a server error. Try again in a moment.`;
+  return 'Check the model and key in Cloudflare Pages.';
+}
+
 export async function completeChat(
   ai: AiConfig,
   system: string,
   messages: ChatMessage[]
-): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+): Promise<ChatResult> {
   const jsonHint = '\n\nRespond with a single JSON object only. No prose, no code fences.';
   const configuredMax = Number.parseInt(ai.maxTokens ?? '', 10);
   const openAiMaxTokens =
@@ -317,22 +345,52 @@ export async function completeChat(
       if (!res.ok && res.status === 400 && ai.provider === 'compatible') {
         res = await callOpenAiStyle(false);
       }
-      if (!res.ok) return { ok: false, error: `${label}_${res.status}: ${await readError(res)}` };
+      if (!res.ok) {
+        const body = await readError(res);
+        return { ok: false, error: `${label}_${res.status}: ${body}`, hint: hintForProvider(ai.provider, res.status, body) };
+      }
       const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
       return { ok: true, text: data.choices?.[0]?.message?.content ?? '' };
     }
 
     if (ai.provider === 'workers-ai') {
-      if (!ai.runner) return { ok: false, error: 'workers_ai_binding_missing' };
-      const raw = (await ai.runner(ai.model, {
+      if (!ai.runner) {
+        return {
+          ok: false,
+          error: 'binding_missing',
+          hint: 'Add a Workers AI binding in Cloudflare Pages, then redeploy.',
+        };
+      }
+      // gpt-oss models need an explicit budget; Llama models ignore the field.
+      const wantsBudget = /gpt-oss/i.test(ai.model);
+      const payload = {
         messages: [{ role: 'system', content: system + jsonHint }, ...messages],
-      })) as {
+        ...(wantsBudget ? { max_tokens: 4096 } : {}),
+      };
+      let raw: unknown;
+      try {
+        raw = await ai.runner(ai.model, payload);
+      } catch (error) {
+        const message = (error as Error)?.message || String(error);
+        return {
+          ok: false,
+          error: `workers_ai_failed: ${message}`,
+          hint: 'The model may not be available on the free allocation, or the binding is not attached to this deployment.',
+        };
+      }
+      const shaped = raw as {
         response?: string;
         choices?: Array<{ message?: { content?: string } }>;
         result?: { response?: string };
       };
-      const text = raw?.response ?? raw?.choices?.[0]?.message?.content ?? raw?.result?.response ?? '';
-      if (!text) return { ok: false, error: 'workers_ai_empty_response' };
+      const text = shaped?.response ?? shaped?.choices?.[0]?.message?.content ?? shaped?.result?.response ?? '';
+      if (!text) {
+        return {
+          ok: false,
+          error: 'workers_ai_empty_response',
+          hint: `Workers AI returned no text. Try a different model in the Variant picker.`,
+        };
+      }
       return { ok: true, text };
     }
 
@@ -355,7 +413,10 @@ export async function completeChat(
           messages,
         }),
       });
-      if (!res.ok) return { ok: false, error: `anthropic_${res.status}: ${await readError(res)}` };
+      if (!res.ok) {
+        const body = await readError(res);
+        return { ok: false, error: `anthropic_${res.status}: ${body}`, hint: hintForProvider('anthropic', res.status, body) };
+      }
       const data = (await res.json()) as { content?: Array<{ type: string; text?: string }> };
       const text = (data.content || [])
         .filter((part) => part.type === 'text')
@@ -379,14 +440,21 @@ export async function completeChat(
         }),
       }
     );
-    if (!res.ok) return { ok: false, error: `gemini_${res.status}: ${await readError(res)}` };
+    if (!res.ok) {
+      const body = await readError(res);
+      return { ok: false, error: `gemini_${res.status}: ${body}`, hint: hintForProvider('gemini', res.status, body) };
+    }
     const data = (await res.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
     };
     const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text ?? '').join('');
     return { ok: true, text };
   } catch (error) {
-    return { ok: false, error: `network: ${(error as Error).message}` };
+    return {
+      ok: false,
+      error: `network: ${(error as Error).message}`,
+      hint: 'The request could not reach the provider. Try again, or use Workers AI which runs on Cloudflare.',
+    };
   }
 }
 

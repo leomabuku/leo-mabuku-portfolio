@@ -38,6 +38,7 @@ export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
       provider: ai.provider,
       model: ai.model,
       message: result.error,
+      hint: result.hint ?? null,
     });
   }
 

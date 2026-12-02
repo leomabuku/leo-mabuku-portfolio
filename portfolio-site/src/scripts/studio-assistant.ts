@@ -22,6 +22,7 @@ interface ChatEntry {
   proposal?: Proposal | null;
   applied?: { prUrl: string | null; prNumber: number | null; files: string[] };
   error?: string;
+  hint?: string;
 }
 
 const SUGGESTIONS = [
@@ -102,6 +103,8 @@ export function createAssistant(): AssistantHandle {
     const proposal = entry.proposal;
     if (!proposal) return '';
     const files = proposal.changes || [];
+    // An empty proposal is not an action; the reply text already explains why.
+    if (files.length === 0) return '';
 
     const applied = entry.applied;
     const body = files
@@ -177,7 +180,7 @@ export function createAssistant(): AssistantHandle {
           <div class="studio-msg assistant">
             <div class="studio-msg-body">
               ${entry.content ? `<p>${escapeHtml(entry.content)}</p>` : ''}
-              ${entry.error ? `<p class="studio-error" style="margin:0.5rem 0 0;">${escapeHtml(entry.error)}</p>` : ''}
+              ${entry.error ? `<div class="studio-alert"><p class="studio-error" style="margin:0;">${escapeHtml(entry.error)}</p>${entry.hint ? `<p class="studio-muted" style="margin:0.5rem 0 0;font-size:0.84rem;">${escapeHtml(entry.hint)}</p>` : ''}</div>` : ''}
               ${renderProposal(entry, index)}
             </div>
           </div>`;
@@ -199,14 +202,27 @@ export function createAssistant(): AssistantHandle {
       }),
     });
     const data = (await res.json().catch(() => null)) as
-      | { ok: boolean; reply?: string; proposal?: Proposal | null; message?: string; error?: string }
+      | {
+          ok: boolean;
+          reply?: string;
+          proposal?: Proposal | null;
+          message?: string;
+          hint?: string | null;
+          error?: string;
+          provider?: string;
+          model?: string;
+        }
       | null;
 
     if (!res.ok || !data?.ok) {
+      const where = data?.provider && data?.model ? ` (${data.provider} · ${data.model})` : '';
       entries.push({
         role: 'assistant',
         content: '',
-        error: data?.message || `The assistant could not answer (${data?.error || res.status}).`,
+        error: data?.message
+          ? `${data.message}${where}`
+          : `The assistant could not answer (${data?.error || res.status}).`,
+        hint: data?.hint ?? undefined,
       });
       return;
     }
@@ -430,12 +446,13 @@ export function createAssistant(): AssistantHandle {
           provider?: string | null;
           model?: string | null;
           message?: string;
+          hint?: string | null;
         };
         if (data.ok) {
           statusEl.textContent = `Connected · ${data.provider} · ${data.model}`;
         } else {
           statusEl.textContent = data.configured
-            ? `Connection failed: ${data.message}`
+            ? `Connection failed: ${data.message}${data.hint ? ` — ${data.hint}` : ''}`
             : data.message || 'No AI key configured.';
         }
       } catch {

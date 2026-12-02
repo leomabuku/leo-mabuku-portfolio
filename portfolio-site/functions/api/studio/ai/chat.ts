@@ -86,7 +86,17 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
 
   const result = await completeChat(chosen, buildSystemPrompt(), cleaned);
   if (!result.ok) {
-    return jsonResponse({ ok: false, error: 'model_failed', message: result.error, provider: chosen.provider, model: chosen.model }, 502);
+    return jsonResponse(
+      {
+        ok: false,
+        error: 'model_failed',
+        message: result.error,
+        hint: result.hint ?? null,
+        provider: chosen.provider,
+        model: chosen.model,
+      },
+      502
+    );
   }
 
   const parsed = parseModelJson(result.text);

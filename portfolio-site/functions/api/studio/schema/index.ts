@@ -1,0 +1,71 @@
+import type { StudioEnv } from '../_lib/session';
+import { jsonResponse, verifySession, writeAuditLog } from '../_lib/session';
+import { SCHEMA_STATEMENTS } from './_statements';
+
+/**
+ * POST /api/studio/schema
+ *
+ * Creates the D1 tables from db/schema.sql, so the setup step can be done from
+ * the Studio on a phone instead of a terminal. Every statement is
+ * `IF NOT EXISTS`, so running it twice is harmless and no existing row is
+ * touched.
+ */
+
+interface SchemaEnv extends StudioEnv {
+  STUDIO_DB?: {
+    prepare(query: string): {
+      run(): Promise<{ success: boolean }>;
+      all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
+    };
+  };
+}
+
+const TABLES = ['studio_messages', 'studio_audit_logs', 'visit_events'];
+
+export const onRequestGet: PagesFunction<SchemaEnv> = async ({ request, env }) => {
+  const session = await verifySession(request, env);
+  if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
+
+  if (!env.STUDIO_DB) return jsonResponse({ ok: true, dbConnected: false, tables: [] });
+
+  const present: string[] = [];
+  for (const table of TABLES) {
+    try {
+      await env.STUDIO_DB.prepare(`SELECT 1 FROM ${table} LIMIT 1`).all();
+      present.push(table);
+    } catch {
+      // Missing table: reported as absent rather than thrown.
+    }
+  }
+
+  return jsonResponse({ ok: true, dbConnected: true, tables: present, expected: TABLES });
+};
+
+export const onRequestPost: PagesFunction<SchemaEnv> = async ({ request, env }) => {
+  const session = await verifySession(request, env);
+  if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
+
+  if (!env.STUDIO_DB) {
+    return jsonResponse(
+      { ok: false, error: 'db_not_configured', message: 'Bind STUDIO_DB in Cloudflare Pages first.' },
+      503
+    );
+  }
+
+  const failures: Array<{ statement: string; error: string }> = [];
+  for (const statement of SCHEMA_STATEMENTS) {
+    try {
+      await env.STUDIO_DB.prepare(statement).run();
+    } catch (error) {
+      failures.push({ statement: statement.slice(0, 80), error: (error as Error).message.slice(0, 200) });
+    }
+  }
+
+  await writeAuditLog(env, session.login, 'schema.apply', 'STUDIO_DB', `${SCHEMA_STATEMENTS.length} statements`);
+
+  return jsonResponse({
+    ok: failures.length === 0,
+    applied: SCHEMA_STATEMENTS.length - failures.length,
+    failures,
+  });
+};

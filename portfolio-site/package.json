@@ -15,7 +15,8 @@
     "resume:revert": "node scripts/resume-source.mjs revert",
     "prebuild": "node scripts/prepare-runtime.mjs && node scripts/build-resume.mjs",
     "predev": "node scripts/prepare-runtime.mjs",
-    "audit": "node scripts/audit-html.mjs"
+    "audit": "node scripts/audit-html.mjs",
+    "schema": "node scripts/generate-schema.mjs"
   },
   "dependencies": {
     "@astrojs/check": "^0.9.4",
