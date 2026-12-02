@@ -5,7 +5,13 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { parseModelJson, resolveAi, validateProposal } from '../functions/api/studio/ai/_lib';
+import {
+  listAvailableProviders,
+  parseModelJson,
+  resolveAi,
+  resolveAiWith,
+  validateProposal,
+} from '../functions/api/studio/ai/_lib';
 
 const profileJson = JSON.stringify(
   { name: 'Leo Mabuku', status: 'Old status', location: 'Lusaka, Zambia', email: 'hello@leomabuku.me' },
@@ -185,5 +191,51 @@ describe('Anthropic model handling', () => {
 
   it('carries the token ceiling through', () => {
     expect(resolveAi({ ANTHROPIC_API_KEY: 'k', AI_MAX_TOKENS: '8000' })?.maxTokens).toBe('8000');
+  });
+});
+
+describe('switching between configured providers', () => {
+  const both = { ANTHROPIC_API_KEY: 'sk-ant', OPENAI_API_KEY: 'sk-openai' };
+
+  it('lists every provider that has a key', () => {
+    const list = listAvailableProviders(both);
+    expect(list.map((p) => p.provider)).toEqual(['anthropic', 'openai']);
+    expect(list[0].models).toContain('claude-sonnet-5-5');
+    expect(list[1].models).toContain('gpt-5.6-terra');
+  });
+
+  it('defaults to Claude when both keys exist', () => {
+    expect(resolveAiWith(both)?.provider).toBe('anthropic');
+  });
+
+  it('can be switched per request', () => {
+    const openai = resolveAiWith(both, { provider: 'openai' });
+    expect(openai?.provider).toBe('openai');
+    expect(openai?.model).toBe('gpt-5.6-terra');
+  });
+
+  it('accepts a model override on the default provider', () => {
+    expect(resolveAiWith(both, { provider: 'openai', model: 'gpt-5.6-luna' })?.model).toBe('gpt-5.6-luna');
+    expect(resolveAiWith(both, { provider: 'anthropic', model: 'claude-opus-5-5' })?.model).toBe('claude-opus-5-5');
+  });
+
+  it('refuses a provider without a key', () => {
+    expect(resolveAiWith({ ANTHROPIC_API_KEY: 'sk-ant' }, { provider: 'openai' })).toBeNull();
+  });
+
+  it('remaps OpenAI models that retire', () => {
+    const cases: Record<string, string> = {
+      'gpt-4.1-mini': 'gpt-5.6-terra',
+      'gpt-4.1': 'gpt-5.6-sol',
+      'gpt-4o-mini': 'gpt-5.6-terra',
+      'gpt-5-mini': 'gpt-5.6-terra',
+    };
+    for (const [from, to] of Object.entries(cases)) {
+      expect(resolveAiWith(both, { provider: 'openai', model: from })?.model, from).toBe(to);
+    }
+  });
+
+  it('leaves a current OpenAI model alone', () => {
+    expect(resolveAiWith(both, { provider: 'openai', model: 'gpt-5.6-sol' })?.model).toBe('gpt-5.6-sol');
   });
 });

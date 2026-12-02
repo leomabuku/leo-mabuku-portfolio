@@ -1,5 +1,5 @@
 import type { AiEnv } from './_lib';
-import { completeChat, resolveAi } from './_lib';
+import { completeChat, resolveAiWith } from './_lib';
 import { jsonResponse, verifySession } from '../_lib/session';
 
 /**
@@ -12,7 +12,11 @@ export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
   const session = await verifySession(request, env);
   if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
 
-  const ai = resolveAi(env);
+  const params = new URL(request.url).searchParams;
+  const ai = resolveAiWith(env, {
+    provider: params.get('provider') ?? undefined,
+    model: params.get('model') ?? undefined,
+  });
   if (!ai) {
     return jsonResponse({
       ok: false,

@@ -55,12 +55,23 @@ export interface AssistantHandle {
 export function createAssistant(): AssistantHandle {
   const entries: ChatEntry[] = [];
   let busy = false;
-  let status: { configured: boolean; provider: string | null; model: string | null; canPublish: boolean } = {
-    configured: false,
-    provider: null,
-    model: null,
-    canPublish: false,
-  };
+  interface ProviderOption {
+    provider: string;
+    label: string;
+    model: string;
+    models: string[];
+  }
+
+  let status: {
+    configured: boolean;
+    provider: string | null;
+    model: string | null;
+    canPublish: boolean;
+    available?: ProviderOption[];
+  } = { configured: false, provider: null, model: null, canPublish: false };
+
+  // Remembered per session so the picker survives a re-render.
+  let selection: { provider: string | null; model: string | null } = { provider: null, model: null };
 
   function renderProposal(entry: ChatEntry, index: number): string {
     const proposal = entry.proposal;
@@ -154,6 +165,8 @@ export function createAssistant(): AssistantHandle {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        provider: selection.provider ?? undefined,
+        model: selection.model ?? undefined,
         messages: entries
           .filter((e) => !e.applied)
           .slice(-10)
@@ -255,6 +268,61 @@ export function createAssistant(): AssistantHandle {
     });
   }
 
+  function renderPicker(container: HTMLElement) {
+    const wrap = container.querySelector<HTMLElement>('[data-assistant-picker]');
+    const providerSelect = container.querySelector<HTMLSelectElement>('[data-assistant-provider]');
+    const modelSelect = container.querySelector<HTMLSelectElement>('[data-assistant-model]');
+    if (!wrap || !providerSelect || !modelSelect) return;
+
+    const options = status.available ?? [];
+    // A single provider with a fixed model list still gets the variant picker.
+    if (options.length === 0) {
+      wrap.hidden = true;
+      return;
+    }
+    wrap.hidden = false;
+
+    const activeProvider = selection.provider ?? status.provider ?? options[0].provider;
+    providerSelect.innerHTML = options
+      .map(
+        (option) =>
+          `<option value="${escapeHtml(option.provider)}" ${option.provider === activeProvider ? 'selected' : ''}>${escapeHtml(
+            option.label
+          )}</option>`
+      )
+      .join('');
+
+    const activeOption = options.find((option) => option.provider === activeProvider) ?? options[0];
+    const models = activeOption.models.length > 0 ? activeOption.models : [activeOption.model];
+    const activeModel =
+      selection.provider === activeProvider && selection.model && models.includes(selection.model)
+        ? selection.model
+        : activeOption.model && models.includes(activeOption.model)
+          ? activeOption.model
+          : models[0];
+
+    modelSelect.innerHTML = models
+      .map(
+        (model) =>
+          `<option value="${escapeHtml(model)}" ${model === activeModel ? 'selected' : ''}>${escapeHtml(model)}</option>`
+      )
+      .join('');
+    modelSelect.disabled = models.length <= 1;
+
+    providerSelect.onchange = () => {
+      selection = { provider: providerSelect.value, model: null };
+      renderPicker(container);
+      const statusEl = container.querySelector<HTMLElement>('[data-assistant-status]');
+      if (statusEl) statusEl.textContent = `Using ${providerSelect.value}`;
+    };
+
+    modelSelect.onchange = () => {
+      selection = { provider: activeProvider, model: modelSelect.value };
+      const statusEl = container.querySelector<HTMLElement>('[data-assistant-status]');
+      if (statusEl) statusEl.textContent = `Using ${activeProvider} · ${modelSelect.value}`;
+    };
+  }
+
   async function mount(container: HTMLElement) {
     container.innerHTML = `
       <div class="studio-assistant">
@@ -262,6 +330,16 @@ export function createAssistant(): AssistantHandle {
           <div>
             <h2 style="margin:0;">Assistant</h2>
             <p class="studio-muted" style="margin:0.25rem 0 0;font-size:0.86rem;" data-assistant-status>Checking model connection…</p>
+          <div class="studio-model-picker" data-assistant-picker hidden>
+            <label>
+              <span class="studio-muted">Model</span>
+              <select data-assistant-provider aria-label="AI provider"></select>
+            </label>
+            <label>
+              <span class="studio-muted">Variant</span>
+              <select data-assistant-model aria-label="Model"></select>
+            </label>
+          </div>
           </div>
           <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
             <button type="button" class="studio-btn secondary" data-assistant-check title="Send a one-line test prompt to the configured model">
@@ -315,7 +393,10 @@ export function createAssistant(): AssistantHandle {
       checkBtn.disabled = true;
       statusEl.textContent = 'Testing the model connection…';
       try {
-        const res = await fetch('/api/studio/ai/check');
+        const params = new URLSearchParams();
+        if (selection.provider) params.set('provider', selection.provider);
+        if (selection.model) params.set('model', selection.model);
+        const res = await fetch(`/api/studio/ai/check${params.size ? `?${params}` : ''}`);
         const data = (await res.json()) as {
           ok: boolean;
           configured?: boolean;
@@ -345,13 +426,9 @@ export function createAssistant(): AssistantHandle {
 
     try {
       const res = await fetch('/api/studio/ai/chat');
-      const data = (await res.json()) as {
-        configured: boolean;
-        provider: string | null;
-        model: string | null;
-        canPublish: boolean;
-      };
+      const data = (await res.json()) as typeof status;
       status = data;
+      renderPicker(container);
       if (statusEl) {
         statusEl.textContent = data.configured
           ? `${data.provider} · ${data.model}${data.canPublish ? '' : ' · add GITHUB_TOKEN to publish'} · press Test connection`

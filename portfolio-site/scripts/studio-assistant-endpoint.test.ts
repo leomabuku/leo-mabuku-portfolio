@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { onRequestPost as applyPost } from '../functions/api/studio/ai/apply';
-import { onRequestPost as chatPost } from '../functions/api/studio/ai/chat';
+import { onRequestGet as chatGet, onRequestPost as chatPost } from '../functions/api/studio/ai/chat';
 import { onRequestGet as checkGet } from '../functions/api/studio/ai/check';
 
 const SECRET = 'test-secret';
@@ -328,5 +328,49 @@ describe('GET /api/studio/ai/check', () => {
     } as never);
     const data = (await res.json()) as { ok: boolean; configured: boolean };
     expect(data).toMatchObject({ ok: false, configured: false });
+  });
+});
+
+describe('per-request provider switching', () => {
+  it('uses the provider Leo picks and asks for a large enough budget', async () => {
+    let sent: { model?: string; max_completion_tokens?: number } = {};
+    stubFetch((url, init) => {
+      if (url.includes('api.openai.com')) {
+        sent = JSON.parse(String(init?.body ?? '{}')) as typeof sent;
+        return jsonRes({ choices: [{ message: { content: modelReply } }] });
+      }
+      return jsonRes({}, 500);
+    });
+
+    const res = await callChat(
+      { messages: [{ role: 'user', content: 'Update my status line' }], provider: 'openai', model: 'gpt-5.6-luna' },
+      { ANTHROPIC_API_KEY: 'sk-ant', OPENAI_API_KEY: 'sk-openai' }
+    );
+
+    const data = (await res.json()) as { ok: boolean; provider: string; model: string };
+    expect(data.ok).toBe(true);
+    expect(data.provider).toBe('openai');
+    expect(sent.model).toBe('gpt-5.6-luna');
+    expect(sent.max_completion_tokens).toBeGreaterThanOrEqual(16000);
+  });
+
+  it('refuses a provider with no key instead of falling back silently', async () => {
+    stubFetch(() => jsonRes({}));
+    const res = await callChat(
+      { messages: [{ role: 'user', content: 'hi' }], provider: 'openai' },
+      { ANTHROPIC_API_KEY: 'sk-ant', AI_API_KEY: undefined, AI_PROVIDER: undefined }
+    );
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe('provider_unavailable');
+  });
+
+  it('lists available providers on GET', async () => {
+    const res = await chatGet({
+      request: new Request('https://leomabuku.me/api/studio/ai/chat', { headers: { cookie: await cookieFor() } }),
+      env: env({ AI_API_KEY: undefined, AI_PROVIDER: undefined, ANTHROPIC_API_KEY: 'a', OPENAI_API_KEY: 'b' }),
+    } as never);
+    const data = (await res.json()) as { available: Array<{ provider: string }>; model: string };
+    expect(data.available.map((p) => p.provider)).toEqual(['anthropic', 'openai']);
+    expect(data.model).toBe('claude-sonnet-5-5');
   });
 });

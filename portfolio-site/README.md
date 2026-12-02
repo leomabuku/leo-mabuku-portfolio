@@ -100,7 +100,7 @@ Anything else, including configuration, functions, workflows and other data file
 | --- | --- | --- |
 | `AI_PROVIDER` + `AI_API_KEY` | one provider | `AI_PROVIDER` is `openai`, `anthropic`, `gemini` or `compatible` (any OpenAI-style `/chat/completions` endpoint). `AI_API_KEY` is used with it. |
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` | alternative | Set one of these instead of `AI_API_KEY`; the first one present is used. |
-| `AI_MODEL` | no | Overrides the default model (`gpt-4.1-mini`, `claude-sonnet-5-5`, `gemini-2.5-flash`). Required for `compatible`. Retired Claude IDs such as `claude-sonnet-4-5` are remapped automatically. |
+| `AI_MODEL` | no | Overrides the default model (`gpt-5.6-terra`, `claude-sonnet-5-5`, `gemini-2.5-flash`). Required for `compatible`. Retired IDs such as `claude-sonnet-4-5` or `gpt-4.1-mini` are remapped automatically. |
 | `AI_MAX_TOKENS` | no | Output ceiling, 1024 to 32000. Default 16000, which fits a full rewrite of `projects.json` (about 46 KB). |
 | `AI_BASE_URL` | only for `compatible` | Base URL of an OpenAI-compatible API, for example `https://api.groq.com/openai/v1`. `AI_PROVIDER` may be omitted when this is set. |
 | `GITHUB_TOKEN` | yes, to publish | Fine-grained token with **Contents: Read and write** on `leomabuku/leo-mabuku-portfolio`. Also used by the Site Editor. |
@@ -116,6 +116,8 @@ Ready-made values for `compatible`:
 | Ollama (self-hosted) | `http://your-host:11434/v1` | e.g. `qwen2.5-coder:14b` |
 
 If a provider rejects `response_format: json_object`, the endpoint retries once without it and relies on the prompt plus the JSON extractor, so most OpenAI-style services work unchanged.
+
+Several keys may be set at once. Default order is Anthropic, then OpenAI, then Gemini; the Assistant header has a model picker so a single request can use any configured provider without changing variables. Retired model IDs (`claude-sonnet-4-5` retires 30 November 2026, `gpt-4.1-mini` on 14 January 2027) are remapped on resolve.
 
 The Assistant tab has a **Test connection** button (`GET /api/studio/ai/check`) that sends one tiny prompt and reports the exact provider error, so a bad key or retired model shows up in the panel instead of failing silently.
 

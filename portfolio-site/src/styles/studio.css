@@ -567,3 +567,47 @@ body.studio-body {
 @media (prefers-reduced-motion: reduce) {
   .studio-thinking span { animation: none; opacity: 0.6; }
 }
+
+/* ---------- Model picker ---------- */
+.studio-model-picker {
+  display: flex;
+  gap: 0.6rem;
+  margin-top: 0.7rem;
+  flex-wrap: wrap;
+}
+
+.studio-model-picker label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.studio-model-picker select {
+  font: inherit;
+  font-size: 0.84rem;
+  text-transform: none;
+  letter-spacing: 0;
+  min-width: 11rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--st-border);
+  background: var(--st-bg);
+  color: var(--st-text);
+}
+
+.studio-model-picker select:focus-visible {
+  outline: 2px solid var(--st-accent);
+  outline-offset: 2px;
+}
+
+.studio-model-picker select:disabled {
+  opacity: 0.55;
+}
+
+@media (max-width: 767px) {
+  .studio-model-picker label { flex: 1; min-width: 8rem; }
+  .studio-model-picker select { width: 100%; min-width: 0; }
+}

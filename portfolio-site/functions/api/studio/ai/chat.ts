@@ -1,5 +1,5 @@
 import type { AiEnv } from './_lib';
-import { completeChat, parseModelJson, resolveAi } from './_lib';
+import { completeChat, listAvailableProviders, parseModelJson, resolveAiWith } from './_lib';
 import { buildSystemPrompt } from './_context';
 import { jsonResponse, verifySession } from '../_lib/session';
 
@@ -15,12 +15,14 @@ export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
   const session = await verifySession(request, env);
   if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
 
-  const ai = resolveAi(env);
+  const ai = resolveAiWith(env);
+  const available = listAvailableProviders(env);
   return jsonResponse({
     ok: true,
     configured: Boolean(ai),
     provider: ai?.provider ?? null,
     model: ai?.model ?? null,
+    available,
     canPublish: Boolean(env.GITHUB_TOKEN?.trim()),
   });
 };
@@ -29,7 +31,7 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
   const session = await verifySession(request, env);
   if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
 
-  const ai = resolveAi(env);
+  const ai = resolveAiWith(env);
   if (!ai) {
     return jsonResponse(
       {
@@ -42,11 +44,24 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
     );
   }
 
-  let body: { messages?: unknown };
+  let body: { messages?: unknown; provider?: unknown; model?: unknown };
   try {
-    body = (await request.json()) as { messages?: unknown };
+    body = (await request.json()) as { messages?: unknown; provider?: unknown; model?: unknown };
   } catch {
     return jsonResponse({ ok: false, error: 'invalid_json' }, 400);
+  }
+
+  // Optional per-request provider/model switch for the Studio picker.
+  const override = {
+    provider: typeof body.provider === 'string' ? body.provider : undefined,
+    model: typeof body.model === 'string' ? body.model : undefined,
+  };
+  const chosen = override.provider || override.model ? resolveAiWith(env, override) : ai;
+  if (!chosen) {
+    return jsonResponse(
+      { ok: false, error: 'provider_unavailable', message: 'That provider has no key configured in Cloudflare Pages.' },
+      400
+    );
   }
 
   if (!Array.isArray(body.messages) || body.messages.length === 0) {
@@ -64,9 +79,9 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
     return jsonResponse({ ok: false, error: 'no_user_message' }, 400);
   }
 
-  const result = await completeChat(ai, buildSystemPrompt(), cleaned);
+  const result = await completeChat(chosen, buildSystemPrompt(), cleaned);
   if (!result.ok) {
-    return jsonResponse({ ok: false, error: 'model_failed', message: result.error }, 502);
+    return jsonResponse({ ok: false, error: 'model_failed', message: result.error, provider: chosen.provider, model: chosen.model }, 502);
   }
 
   const parsed = parseModelJson(result.text);
@@ -79,8 +94,8 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
 
   return jsonResponse({
     ok: true,
-    provider: ai.provider,
-    model: ai.model,
+    provider: chosen.provider,
+    model: chosen.model,
     reply: typeof parsed.reply === 'string' ? parsed.reply : '',
     proposal: parsed.changes ? parsed : null,
   });

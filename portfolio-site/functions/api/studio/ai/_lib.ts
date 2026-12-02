@@ -30,7 +30,7 @@ export interface ChatMessage {
 }
 
 const DEFAULT_MODELS: Record<AiProvider, string> = {
-  openai: 'gpt-4.1-mini',
+  openai: 'gpt-5.6-terra',
   anthropic: 'claude-sonnet-5-5',
   gemini: 'gemini-2.5-flash',
   compatible: '',
@@ -58,12 +58,47 @@ const ANTHROPIC_MODEL_ALIASES: Record<string, string> = {
 };
 
 const DEFAULT_ANTHROPIC_MAX_TOKENS = 16000;
+const DEFAULT_OPENAI_MAX_TOKENS = 16000;
+
+/**
+ * OpenAI retires model IDs on a schedule too. `gpt-4.1-mini` shuts down on
+ * 14 January 2027 and `gpt-5-mini` on 11 December 2026; remap them so an
+ * older AI_MODEL value keeps answering.
+ */
+const OPENAI_MODEL_ALIASES: Record<string, string> = {
+  'gpt-5': 'gpt-5.6-sol',
+  'gpt-5-mini': 'gpt-5.6-terra',
+  'gpt-5-nano': 'gpt-5.6-luna',
+  'gpt-4.1': 'gpt-5.6-sol',
+  'gpt-4.1-mini': 'gpt-5.6-terra',
+  'gpt-4.1-nano': 'gpt-5.6-luna',
+  'gpt-4o': 'gpt-5.6-sol',
+  'gpt-4o-mini': 'gpt-5.6-terra',
+};
+
+function normaliseOpenAiModel(model: string): string {
+  return OPENAI_MODEL_ALIASES[model.trim().toLowerCase()] ?? model.trim();
+}
 
 function normaliseAnthropicModel(model: string): string {
   return ANTHROPIC_MODEL_ALIASES[model.trim().toLowerCase()] ?? model.trim();
 }
 
 const PROVIDERS: AiProvider[] = ['openai', 'anthropic', 'gemini', 'compatible'];
+
+/** Model IDs Leo can pick in the Studio without editing any variable. */
+export const MODEL_CHOICES: Record<Exclude<AiProvider, 'compatible'>, string[]> = {
+  anthropic: ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'],
+  openai: ['gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.6-sol'],
+  gemini: ['gemini-2.5-flash', 'gemini-2.5-pro'],
+};
+
+export interface AvailableProvider {
+  provider: AiProvider;
+  label: string;
+  model: string;
+  models: string[];
+}
 
 function isProvider(value: string): value is AiProvider {
   return (PROVIDERS as string[]).includes(value);
@@ -80,39 +115,84 @@ function chatCompletionsUrl(baseUrl: string): string {
  * Resolves the configured AI provider. `AI_API_KEY` + `AI_PROVIDER` wins,
  * otherwise the first provider-specific key that is present is used.
  */
+function buildConfig(
+  provider: AiProvider,
+  key: string,
+  requestedModel: string,
+  baseUrl: string,
+  maxTokens: string | undefined
+): AiConfig {
+  const chosenModel = requestedModel || DEFAULT_MODELS[provider];
+  if (provider === 'anthropic') {
+    return { provider, key, model: normaliseAnthropicModel(chosenModel), maxTokens };
+  }
+  if (provider === 'openai') {
+    return { provider, key, model: normaliseOpenAiModel(chosenModel), maxTokens };
+  }
+  if (provider === 'compatible') {
+    return { provider, key, model: requestedModel || 'llama-3.3-70b-versatile', baseUrl, maxTokens };
+  }
+  return { provider, key, model: chosenModel, maxTokens };
+}
+
+/** Every provider that has a usable key in this environment. */
+export function listAvailableProviders(env: AiEnv): AvailableProvider[] {
+  const found: AvailableProvider[] = [];
+  const push = (provider: AiProvider, key: string | undefined, label: string) => {
+    if (!key?.trim()) return;
+    found.push({
+      provider,
+      label,
+      model: DEFAULT_MODELS[provider],
+      models: provider === 'compatible' ? [] : MODEL_CHOICES[provider],
+    });
+  };
+
+  push('anthropic', env.ANTHROPIC_API_KEY, 'Claude');
+  push('openai', env.OPENAI_API_KEY, 'OpenAI');
+  push('gemini', env.GEMINI_API_KEY, 'Gemini');
+  if (env.AI_API_KEY?.trim() && env.AI_BASE_URL?.trim()) {
+    found.push({ provider: 'compatible', label: 'Custom endpoint', model: 'llama-3.3-70b-versatile', models: [] });
+  }
+  return found;
+}
+
 export function resolveAi(env: AiEnv): AiConfig | null {
-  const explicit = (env.AI_PROVIDER || '').trim().toLowerCase();
-  const model = (env.AI_MODEL || '').trim();
+  return resolveAiWith(env);
+}
+
+/**
+ * Resolves a config. `override` lets the Studio switch provider or model for a
+ * single request without redeploying; it never grants access to a key that is
+ * not already configured.
+ */
+export function resolveAiWith(
+  env: AiEnv,
+  override?: { provider?: string; model?: string } | null
+): AiConfig | null {
+  const explicit = ((override?.provider || env.AI_PROVIDER) || '').trim().toLowerCase();
+  const model = ((override?.model || env.AI_MODEL) || '').trim();
   const baseUrl = (env.AI_BASE_URL || '').trim();
+  const maxTokens = env.AI_MAX_TOKENS;
 
   // An OpenAI-compatible endpoint needs a base URL; treat it as its own provider.
   const wantsCompatible = explicit === 'compatible' || (!explicit && Boolean(baseUrl));
 
   if (env.AI_API_KEY?.trim() && wantsCompatible) {
     if (!baseUrl) return null;
-    return {
-      provider: 'compatible',
-      key: env.AI_API_KEY.trim(),
-      model: model || 'llama-3.3-70b-versatile',
-      baseUrl,
-      maxTokens: env.AI_MAX_TOKENS,
-    };
+    return buildConfig('compatible', env.AI_API_KEY.trim(), model, baseUrl, maxTokens);
   }
 
   if (env.AI_API_KEY?.trim()) {
     const provider: AiProvider = isProvider(explicit) && explicit !== 'compatible' ? explicit : 'openai';
-    const chosenModel = model || DEFAULT_MODELS[provider];
-    return {
-      provider,
-      key: env.AI_API_KEY.trim(),
-      model: provider === 'anthropic' ? normaliseAnthropicModel(chosenModel) : chosenModel,
-      maxTokens: env.AI_MAX_TOKENS,
-    };
+    return buildConfig(provider, env.AI_API_KEY.trim(), model, baseUrl, maxTokens);
   }
 
+  // Anthropic first: it writes the long, complete files this job needs most
+  // reliably, so it is the documented default when more than one key exists.
   const candidates: Array<{ provider: AiProvider; key?: string }> = [
-    { provider: 'openai', key: env.OPENAI_API_KEY },
     { provider: 'anthropic', key: env.ANTHROPIC_API_KEY },
+    { provider: 'openai', key: env.OPENAI_API_KEY },
     { provider: 'gemini', key: env.GEMINI_API_KEY },
   ];
 
@@ -121,13 +201,7 @@ export function resolveAi(env: AiEnv): AiConfig | null {
     : candidates.find((c) => c.key?.trim());
 
   if (!chosen?.key?.trim()) return null;
-  const chosenModel = model || DEFAULT_MODELS[chosen.provider];
-  return {
-    provider: chosen.provider,
-    key: chosen.key.trim(),
-    model: chosen.provider === 'anthropic' ? normaliseAnthropicModel(chosenModel) : chosenModel,
-    maxTokens: env.AI_MAX_TOKENS,
-  };
+  return buildConfig(chosen.provider, chosen.key.trim(), model, baseUrl, maxTokens);
 }
 
 async function readError(res: Response): Promise<string> {
@@ -147,6 +221,10 @@ export async function completeChat(
 ): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
   const jsonHint = '\n\nRespond with a single JSON object only. No prose, no code fences.';
   const configuredMax = Number.parseInt(ai.maxTokens ?? '', 10);
+  const openAiMaxTokens =
+    Number.isFinite(configuredMax) && configuredMax > 0
+      ? Math.min(Math.max(configuredMax, 1024), 32000)
+      : DEFAULT_OPENAI_MAX_TOKENS;
 
   try {
     if (ai.provider === 'openai' || ai.provider === 'compatible') {
@@ -165,6 +243,7 @@ export async function completeChat(
           body: JSON.stringify({
             model: ai.model,
             temperature: 0.4,
+            max_completion_tokens: openAiMaxTokens,
             ...(useJsonMode ? { response_format: { type: 'json_object' } } : {}),
             messages: [{ role: 'system', content: system + jsonHint }, ...messages],
           }),
