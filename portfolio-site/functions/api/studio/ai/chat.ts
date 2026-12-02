@@ -1,5 +1,5 @@
 import type { AiEnv } from './_lib';
-import { completeChat, listAvailableProviders, parseModelJson, resolveAiWith } from './_lib';
+import { completeChat, findAiBinding, listAvailableProviders, parseModelJson, resolveAiWith } from './_lib';
 import { buildSystemPrompt } from './_context';
 import { jsonResponse, verifySession } from '../_lib/session';
 
@@ -23,6 +23,7 @@ export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
     provider: ai?.provider ?? null,
     model: ai?.model ?? null,
     available,
+    workersAi: { bound: Boolean(findAiBinding(env)), name: findAiBinding(env)?.name ?? null },
     canPublish: Boolean(env.GITHUB_TOKEN?.trim()),
   });
 };

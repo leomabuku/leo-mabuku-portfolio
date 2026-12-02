@@ -402,3 +402,19 @@ describe('Workers AI provider', () => {
     expect(calls[0].model).toBe('@cf/meta/llama-3.3-70b-instruct-fp8-fast');
   });
 });
+
+describe('Workers AI binding reporting', () => {
+  it('names the binding it found so the UI can confirm it', async () => {
+    const res = await chatGet({
+      request: new Request('https://leomabuku.me/api/studio/ai/chat', { headers: { cookie: await cookieFor() } }),
+      env: env({
+        AI_API_KEY: undefined,
+        AI_PROVIDER: undefined,
+        'Cloudflare-ai': { run: async () => ({ response: '{}' }) },
+      }),
+    } as never);
+    const data = (await res.json()) as { workersAi: { bound: boolean; name: string | null }; available: Array<{ provider: string }> };
+    expect(data.workersAi).toEqual({ bound: true, name: 'Cloudflare-ai' });
+    expect(data.available.map((p) => p.provider)).toContain('workers-ai');
+  });
+});

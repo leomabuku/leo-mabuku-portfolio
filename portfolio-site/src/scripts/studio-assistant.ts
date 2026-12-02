@@ -68,10 +68,35 @@ export function createAssistant(): AssistantHandle {
     model: string | null;
     canPublish: boolean;
     available?: ProviderOption[];
+    workersAi?: { bound: boolean; name: string | null };
   } = { configured: false, provider: null, model: null, canPublish: false };
 
-  // Remembered per session so the picker survives a re-render.
-  let selection: { provider: string | null; model: string | null } = { provider: null, model: null };
+  const SELECTION_KEY = 'studio-ai-selection';
+
+  function readSelection(): { provider: string | null; model: string | null } {
+    try {
+      const raw = localStorage.getItem(SELECTION_KEY);
+      if (!raw) return { provider: null, model: null };
+      const parsed = JSON.parse(raw) as { provider?: unknown; model?: unknown };
+      return {
+        provider: typeof parsed.provider === 'string' ? parsed.provider : null,
+        model: typeof parsed.model === 'string' ? parsed.model : null,
+      };
+    } catch {
+      return { provider: null, model: null };
+    }
+  }
+
+  function saveSelection(next: { provider: string | null; model: string | null }) {
+    try {
+      localStorage.setItem(SELECTION_KEY, JSON.stringify(next));
+    } catch {
+      /* private mode or storage disabled: selection just does not persist */
+    }
+  }
+
+  // Remembered across reloads so a provider choice sticks.
+  let selection = readSelection();
 
   function renderProposal(entry: ChatEntry, index: number): string {
     const proposal = entry.proposal;
@@ -311,6 +336,7 @@ export function createAssistant(): AssistantHandle {
 
     providerSelect.onchange = () => {
       selection = { provider: providerSelect.value, model: null };
+      saveSelection(selection);
       renderPicker(container);
       const statusEl = container.querySelector<HTMLElement>('[data-assistant-status]');
       if (statusEl) statusEl.textContent = `Using ${providerSelect.value}`;
@@ -318,6 +344,7 @@ export function createAssistant(): AssistantHandle {
 
     modelSelect.onchange = () => {
       selection = { provider: activeProvider, model: modelSelect.value };
+      saveSelection(selection);
       const statusEl = container.querySelector<HTMLElement>('[data-assistant-status]');
       if (statusEl) statusEl.textContent = `Using ${activeProvider} · ${modelSelect.value}`;
     };

@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  findAiBinding,
   listAvailableProviders,
   parseModelJson,
   resolveAi,
@@ -272,5 +273,30 @@ describe('Gemini model handling', () => {
   it('remaps the deprecated 2.5 models', () => {
     expect(resolveAiWith({ GEMINI_API_KEY: 'k', AI_MODEL: 'gemini-2.5-flash' })?.model).toBe('gemini-3.8-flash');
     expect(resolveAiWith({ GEMINI_API_KEY: 'k', AI_MODEL: 'gemini-2.5-pro' })?.model).toBe('gemini-3.8-flash');
+  });
+});
+
+describe('Workers AI binding names', () => {
+  const runner = async () => ({ response: '{}' });
+
+  it('finds a binding called "Cloudflare-ai"', () => {
+    const ai = resolveAiWith({ 'Cloudflare-ai': { run: runner } }, { provider: 'workers-ai' });
+    expect(ai?.provider).toBe('workers-ai');
+  });
+
+  it('finds the other accepted spellings', () => {
+    for (const name of ['AI', 'CLOUDFLARE_AI', 'Cloudflare_AI', 'Cloudflare-AI', 'AI_BINDING']) {
+      expect(resolveAiWith({ [name]: { run: runner } }, { provider: 'workers-ai' })?.provider, name).toBe('workers-ai');
+    }
+  });
+
+  it('reports which name was found', () => {
+    expect(findAiBinding({ 'Cloudflare-ai': { run: runner } })?.name).toBe('Cloudflare-ai');
+    expect(findAiBinding({ AI: { run: runner } })?.name).toBe('AI');
+    expect(findAiBinding({})).toBeNull();
+  });
+
+  it('ignores a value that is not a binding', () => {
+    expect(findAiBinding({ 'Cloudflare-ai': 'oops' })).toBeNull();
   });
 });

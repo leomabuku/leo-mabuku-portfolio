@@ -12,6 +12,13 @@ export interface AiEnv extends StudioEnv {
   GITHUB_TOKEN?: string;
 }
 
+export interface AiRunner {
+  run(model: string, input: unknown): Promise<unknown>;
+}
+
+/** Binding names accepted for Workers AI, in priority order. */
+const AI_BINDING_NAMES = ['AI', 'CLOUDFLARE_AI', 'Cloudflare-ai', 'Cloudflare_AI', 'Cloudflare-AI', 'AI_BINDING'];
+
 export type AiProvider = 'openai' | 'anthropic' | 'gemini' | 'compatible' | 'workers-ai';
 
 export interface AiConfig {
@@ -23,7 +30,7 @@ export interface AiConfig {
   /** Optional output-token ceiling; used by the Anthropic and OpenAI paths. */
   maxTokens?: string;
   /** Workers AI binding runner, only set for the `workers-ai` provider. */
-  runner?: (model: string, input: unknown) => Promise<unknown>;
+  runner?: AiRunner['run'];
 }
 
 export interface ChatMessage {
@@ -174,7 +181,7 @@ export function listAvailableProviders(env: AiEnv): AvailableProvider[] {
   if (env.AI_API_KEY?.trim() && env.AI_BASE_URL?.trim()) {
     found.push({ provider: 'compatible', label: 'Custom endpoint', model: 'llama-3.3-70b-versatile', models: [] });
   }
-  if (env.AI) {
+  if (findAiBinding(env)) {
     found.push({
       provider: 'workers-ai',
       label: 'Workers AI (free)',
@@ -187,6 +194,19 @@ export function listAvailableProviders(env: AiEnv): AvailableProvider[] {
 
 export function resolveAi(env: AiEnv): AiConfig | null {
   return resolveAiWith(env);
+}
+
+/**
+ * Finds the Workers AI binding whatever Leo called it in the dashboard.
+ * Binding names are read off `env` by string, so `Cloudflare-ai` works even
+ * though it is not a usable JavaScript identifier.
+ */
+export function findAiBinding(env: AiEnv): { name: string; binding: AiRunner } | null {
+  for (const name of AI_BINDING_NAMES) {
+    const candidate = (env as Record<string, unknown>)[name] as AiRunner | undefined;
+    if (candidate && typeof candidate.run === 'function') return { name, binding: candidate };
+  }
+  return null;
 }
 
 /**
@@ -205,14 +225,15 @@ export function resolveAiWith(
 
   // Workers AI uses the Cloudflare binding, so it needs no API key at all.
   if (explicit === 'workers-ai') {
-    if (!env.AI) return null;
+    const found = findAiBinding(env);
+    if (!found) return null;
     const chosenModel = model || DEFAULT_MODELS['workers-ai'];
     return {
       provider: 'workers-ai',
       key: '',
       model: chosenModel,
       maxTokens,
-      runner: (m, input) => env.AI!.run(m, input),
+      runner: (m, input) => found.binding.run(m, input),
     };
   }
 
