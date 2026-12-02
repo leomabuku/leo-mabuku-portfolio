@@ -167,10 +167,52 @@ export function createAssistant(): AssistantHandle {
     canPublish: boolean;
     available?: ProviderOption[];
     models?: ModelOption[];
+    keys?: { present: string[]; missing: string[]; unexpected: string[] };
     workersAi?: { bound: boolean; name: string | null };
   } = { configured: false, provider: null, model: null, canPublish: false };
 
   const SELECTION_KEY = 'studio-ai-selection';
+  const FAILED_KEY = 'studio-ai-failed';
+  const FAILED_TTL = 30 * 60 * 1000;
+
+  /** Models that answered with an error recently, with the reason. */
+  function readFailed(): Record<string, { at: number; reason: string }> {
+    try {
+      const raw = localStorage.getItem(FAILED_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw) as Record<string, { at?: unknown; reason?: unknown }>;
+      const now = Date.now();
+      const out: Record<string, { at: number; reason: string }> = {};
+      for (const [id, value] of Object.entries(parsed)) {
+        const at = typeof value?.at === 'number' ? value.at : 0;
+        if (now - at < FAILED_TTL) out[id] = { at, reason: String(value?.reason ?? 'failed') };
+      }
+      return out;
+    } catch {
+      return {};
+    }
+  }
+
+  function rememberFailure(id: string, reason: string) {
+    const failed = readFailed();
+    failed[id] = { at: Date.now(), reason };
+    try {
+      localStorage.setItem(FAILED_KEY, JSON.stringify(failed));
+    } catch {
+      /* storage disabled: the badge just does not persist */
+    }
+  }
+
+  function clearFailure(id: string) {
+    const failed = readFailed();
+    if (!(id in failed)) return;
+    delete failed[id];
+    try {
+      localStorage.setItem(FAILED_KEY, JSON.stringify(failed));
+    } catch {
+      /* ignore */
+    }
+  }
 
   function readSelection(): { provider: string | null; model: string | null } {
     try {
@@ -328,6 +370,8 @@ export function createAssistant(): AssistantHandle {
 
     if (!res.ok || !data?.ok) {
       const where = data?.provider && data?.model ? ` (${data.provider} · ${data.model})` : '';
+      // Remember the failure against the chosen model so the picker can show it.
+      if (selection.model) rememberFailure(selection.model, data?.message || `HTTP ${res.status}`);
       entries.push({
         role: 'assistant',
         content: '',
@@ -338,6 +382,7 @@ export function createAssistant(): AssistantHandle {
       });
       return;
     }
+    if (selection.model) clearFailure(selection.model);
 
     entries.push({
       role: 'assistant',
@@ -448,6 +493,7 @@ export function createAssistant(): AssistantHandle {
     wrap.hidden = false;
 
     const chosen = selection.model;
+    const failed = readFailed();
     const chosenExists = Boolean(chosen && models.some((m) => m.id === chosen || m.model === chosen));
     select.innerHTML =
       `<option value="" ${chosenExists ? '' : 'selected'}>Auto · free models first, then failover</option>` +
@@ -456,7 +502,9 @@ export function createAssistant(): AssistantHandle {
           (model) =>
             `<option value="${escapeHtml(model.id)}" ${chosenExists && (model.id === chosen || model.model === chosen) ? 'selected' : ''}>${escapeHtml(
               model.label
-            )} · ${model.free ? 'free' : 'paid'}${model.exhausted ? ' · out of quota' : ''}</option>`
+            )} · ${model.free ? 'free' : 'paid'}${model.exhausted ? ' · out of quota' : ''}${
+              failed[model.id] ? ' · failed recently' : ''
+            }</option>`
         )
         .join('');
 
@@ -469,12 +517,18 @@ export function createAssistant(): AssistantHandle {
       } else {
         const pct =
           active.dailyQuota === null ? null : Math.min(100, Math.round((active.used / Math.max(1, active.dailyQuota)) * 100));
+        const failure = failed[active.id];
         meter.innerHTML = `
           <span class="studio-quota-bar" aria-hidden="true"><span style="width:${pct ?? 0}%"></span></span>
           <span>${escapeHtml(active.label)} · ${escapeHtml(quotaLabel(active))}${
             pct !== null ? ` · ${pct}% of the daily allowance used` : ''
-          }</span>`;
-        meter.classList.toggle('warn', Boolean(active.exhausted));
+          }</span>
+          ${
+            failure
+              ? `<span class="studio-quota-error">Last attempt failed: ${escapeHtml(failure.reason.slice(0, 160))}. Auto mode skips it.</span>`
+              : ''
+          }`;
+        meter.classList.toggle('warn', Boolean(active.exhausted) || Boolean(failure));
       }
     }
 
@@ -500,6 +554,7 @@ export function createAssistant(): AssistantHandle {
           <div>
             <h2 style="margin:0;">Assistant</h2>
             <p class="studio-muted" style="margin:0.25rem 0 0;font-size:0.86rem;" data-assistant-status>Checking model connection…</p>
+            <p class="studio-keys-warn" data-assistant-keys hidden></p>
           <div class="studio-model-picker" data-assistant-picker hidden>
             <label>
               <span class="studio-muted">Model</span>
@@ -605,11 +660,34 @@ export function createAssistant(): AssistantHandle {
       renderPicker(container);
       if (statusEl) {
         const freeCount = (status.models ?? []).filter((m) => m.free && !m.exhausted).length;
-        statusEl.textContent = data.configured
-          ? `${freeCount > 0 ? `${freeCount} free model${freeCount === 1 ? '' : 's'} ready` : 'Models configured'}${
-              data.canPublish ? '' : ' · add GITHUB_TOKEN to publish'
-            }`
-          : 'No AI model available. Add a Workers AI binding, or GROQ_API_KEY, GEMINI_API_KEY, ANTHROPIC_API_KEY or OPENAI_API_KEY in Cloudflare Pages.';
+        const detected = data.keys?.present ?? [];
+        const suspicious = data.keys?.unexpected ?? [];
+        const parts: string[] = [];
+
+        if (!data.configured) {
+          parts.push(
+            'No AI model available. Add a Workers AI binding, or one of GROQ_API_KEY, GEMINI_API_KEY, MISTRAL_API_KEY, OPENROUTER_API_KEY in Cloudflare Pages, then redeploy.'
+          );
+        } else {
+          parts.push(freeCount > 0 ? `${freeCount} free model${freeCount === 1 ? '' : 's'} ready` : 'Models configured');
+          parts.push(
+            detected.length > 0 ? `keys found: ${detected.join(', ')}` : 'no provider keys found, Workers AI only'
+          );
+          if (!data.canPublish) parts.push('add GITHUB_TOKEN to publish');
+        }
+
+        statusEl.textContent = parts.join(' · ');
+
+        // A near-miss variable name is the most common reason a key looks added
+        // but never gets used, so it is stated plainly rather than hinted at.
+        const warn = container.querySelector<HTMLElement>('[data-assistant-keys]');
+        if (warn) {
+          warn.hidden = suspicious.length === 0 && (data.keys?.present?.length ?? 0) > 0;
+          warn.textContent =
+            suspicious.length > 0
+              ? `These variables are set but not read: ${suspicious.join(', ')}. The Studio reads GEMINI_API_KEY, GROQ_API_KEY, MISTRAL_API_KEY, OPENROUTER_API_KEY, DEEPSEEK_API_KEY and CEREBRAS_API_KEY exactly.`
+              : '';
+        }
       }
     } catch {
       if (statusEl) statusEl.textContent = 'Could not reach the assistant API.';

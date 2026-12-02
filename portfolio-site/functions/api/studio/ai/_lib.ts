@@ -311,23 +311,49 @@ export interface ModelSpec {
   dailyQuota: number | null;
   free: boolean;
   baseUrl?: string;
+  /** True when the provider has retired this ID; it is never called. */
+  deprecated?: boolean;
   /** True for the endpoint Leo wired up through AI_PROVIDER + AI_API_KEY. */
   ownCompatible?: boolean;
 }
 
-/** The catalogue of models the studio knows how to reach. */
+/**
+ * The catalogue of models the studio knows how to reach.
+ *
+ * IDs were checked against each provider's own list on 2 December 2026. Free
+ * models come first. Anything retired on the provider side is listed here as
+ * `deprecated` so it is skipped instead of being called and failing:
+ * Groq shut down `llama-3.3-70b-versatile` and `llama-3.1-8b-instant` on
+ * 16 August 2026, and Cloudflare removed `@cf/meta/llama-3.1-8b-instruct-fp8`
+ * on 20 November 2026.
+ */
 export const MODEL_CATALOGUE: ModelSpec[] = [
+  // Workers AI: free with the binding, 10,000 Neurons a day.
   { id: 'workers-llama-70b', label: 'Workers AI · Llama 3.3 70B', provider: 'workers-ai', model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast', dailyQuota: null, free: true },
   { id: 'workers-gpt-oss-20b', label: 'Workers AI · GPT-OSS 20B', provider: 'workers-ai', model: '@cf/openai/gpt-oss-20b', dailyQuota: null, free: true },
-  { id: 'workers-llama-8b', label: 'Workers AI · Llama 3.1 8B', provider: 'workers-ai', model: '@cf/meta/llama-3.1-8b-instruct-fp8-fast', dailyQuota: null, free: true },
-  { id: 'groq-llama-70b', label: 'Groq · Llama 3.3 70B', provider: 'compatible', model: 'llama-3.3-70b-versatile', dailyQuota: 1000, free: true, baseUrl: 'https://api.groq.com/openai/v1' },
-  { id: 'groq-llama-8b', label: 'Groq · Llama 3.1 8B', provider: 'compatible', model: 'llama-3.1-8b-instant', dailyQuota: 14400, free: true, baseUrl: 'https://api.groq.com/openai/v1' },
+  { id: 'workers-gpt-oss-120b', label: 'Workers AI · GPT-OSS 120B', provider: 'workers-ai', model: '@cf/openai/gpt-oss-120b', dailyQuota: null, free: true },
+  { id: 'workers-llama-4-scout', label: 'Workers AI · Llama 4 Scout', provider: 'workers-ai', model: '@cf/meta/llama-4-scout-17b-16e-instruct', dailyQuota: null, free: true },
+  { id: 'workers-glm-4.7-flash', label: 'Workers AI · GLM 4.7 Flash', provider: 'workers-ai', model: '@cf/zai-org/glm-4.7-flash', dailyQuota: null, free: true },
+  { id: 'workers-qwen3-coder', label: 'Workers AI · Qwen 2.5 Coder 32B', provider: 'workers-ai', model: '@cf/qwen/qwen2.5-coder-32b-instruct', dailyQuota: null, free: true },
+  { id: 'workers-mistral-small', label: 'Workers AI · Mistral Small 3.1', provider: 'workers-ai', model: '@cf/mistralai/mistral-small-3.1-24b-instruct', dailyQuota: null, free: true },
+
+  // Groq: free tier, very fast. Only production model IDs.
+  { id: 'groq-gpt-oss-120b', label: 'Groq · GPT-OSS 120B', provider: 'compatible', model: 'openai/gpt-oss-120b', dailyQuota: 1000, free: true, baseUrl: 'https://api.groq.com/openai/v1' },
+  { id: 'groq-gpt-oss-20b', label: 'Groq · GPT-OSS 20B', provider: 'compatible', model: 'openai/gpt-oss-20b', dailyQuota: 14400, free: true, baseUrl: 'https://api.groq.com/openai/v1' },
+
+  // Gemini: free tier limits are per project, per model, per day.
   { id: 'gemini-flash', label: 'Gemini · 3.8 Flash', provider: 'gemini', model: 'gemini-3.8-flash', dailyQuota: 20, free: true },
   { id: 'gemini-flash-lite', label: 'Gemini · 3.5 Flash-Lite', provider: 'gemini', model: 'gemini-3.5-flash-lite', dailyQuota: 500, free: true },
-  { id: 'cerebras-llama-70b', label: 'Cerebras · Llama 3.3 70B', provider: 'compatible', model: 'llama-3.3-70b', dailyQuota: null, free: true, baseUrl: 'https://api.cerebras.ai/v1' },
+
+  // Mistral: free experimental tier.
   { id: 'mistral-small', label: 'Mistral · Small', provider: 'compatible', model: 'mistral-small-latest', dailyQuota: null, free: true, baseUrl: 'https://api.mistral.ai/v1' },
-  { id: 'openrouter-free', label: 'OpenRouter · free tier', provider: 'compatible', model: 'meta-llama/llama-3.3-70b-instruct:free', dailyQuota: 50, free: true, baseUrl: 'https://openrouter.ai/api/v1' },
-  { id: 'deepseek-chat', label: 'DeepSeek · Chat', provider: 'compatible', model: 'deepseek-chat', dailyQuota: null, free: false, baseUrl: 'https://api.deepseek.com' },
+
+  // OpenRouter: the :free roster rotates, so route through its own free router.
+  { id: 'openrouter-free', label: 'OpenRouter · free router', provider: 'compatible', model: 'openrouter/free', dailyQuota: 50, free: true, baseUrl: 'https://openrouter.ai/api/v1' },
+  { id: 'openrouter-gemma', label: 'OpenRouter · Gemma 4 31B', provider: 'compatible', model: 'google/gemma-4-31b-it:free', dailyQuota: 50, free: true, baseUrl: 'https://openrouter.ai/api/v1' },
+
+  // Paid keys, only used when the free ones are unavailable.
+  { id: 'deepseek-chat', label: 'DeepSeek · V4.1 Flash', provider: 'compatible', model: 'deepseek-v4.1-flash', dailyQuota: null, free: false, baseUrl: 'https://api.deepseek.com' },
   { id: 'claude-sonnet', label: 'Claude · Sonnet 5.5', provider: 'anthropic', model: 'claude-sonnet-5-5', dailyQuota: null, free: false },
   { id: 'claude-haiku', label: 'Claude · Haiku 5.5', provider: 'anthropic', model: 'claude-haiku-5-5', dailyQuota: null, free: false },
   { id: 'openai-terra', label: 'OpenAI · GPT-5.6 Terra', provider: 'openai', model: 'gpt-5.6-terra', dailyQuota: null, free: false },
@@ -420,7 +446,7 @@ function configuredSpec(env: AiEnv): ModelSpec | null {
 
 /** Catalogue entries that this deployment can actually call, free ones first. */
 export function usableModels(env: AiEnv): ModelSpec[] {
-  const usable = MODEL_CATALOGUE.filter((spec) => keyForSpec(env, spec) !== null);
+  const usable = MODEL_CATALOGUE.filter((spec) => !spec.deprecated && keyForSpec(env, spec) !== null);
   const own = configuredSpec(env);
   const withOwn = own ? [own, ...usable] : usable;
   return withOwn.sort((a, b) => {
@@ -500,7 +526,7 @@ export async function bumpQuota(env: AiEnv, spec: ModelSpec): Promise<void> {
 export function isRecoverable(failure: ChatFailure): boolean {
   const text = `${failure.error} ${failure.hint ?? ''}`.toLowerCase();
   return (
-    /429|quota|rate.?limit|credit|insufficient|overloaded|unavailable|timeout|timed out|network|500|502|503|504/.test(
+    /429|quota|rate.?limit|credit|insufficient|overloaded|unavailable|timeout|timed out|network|500|502|503|504|410|404|no such model|not found|does not exist|decommission/.test(
       text
     ) || failure.error.startsWith('workers_ai')
   );
@@ -581,6 +607,27 @@ export async function runChain<T>(
   }
 
   return { ok: false, attempts };
+}
+
+
+/** Looks a catalogue entry up by the id the Studio picker sends. */
+export function specById(id: string | null | undefined): ModelSpec | null {
+  if (!id) return null;
+  return MODEL_CATALOGUE.find((spec) => spec.id === id) ?? null;
+}
+
+/**
+ * The picker sends a catalogue id such as `groq-gpt-oss-120b`, which is not a
+ * provider model name. This turns either form into a config, so choosing a
+ * model in the Studio never sends `workers-llama-8b` to Workers AI as a model.
+ */
+export function configForPick(env: AiEnv, pick: string | null | undefined): AiConfig | null {
+  // Never fall back to "whatever is configured" here: a pick must resolve to
+  // the picked model, or to nothing, so the caller can say what is missing.
+  if (!pick) return null;
+  const spec = specById(pick);
+  if (spec) return configForSpec(env, spec);
+  return resolveAiWith(env, { model: pick });
 }
 
 export interface ChatFailure {
@@ -668,8 +715,8 @@ export async function completeChat(
           hint: 'Add a Workers AI binding in Cloudflare Pages, then redeploy.',
         };
       }
-      // gpt-oss models need an explicit budget; Llama models ignore the field.
-      const wantsBudget = /gpt-oss/i.test(ai.model);
+      // gpt-oss and the reasoning models need an explicit budget; Llama ignores it.
+      const wantsBudget = /gpt-oss|glm|qwen|deepseek/i.test(ai.model);
       const payload = {
         messages: [{ role: 'system', content: system + jsonHint }, ...messages],
         ...(wantsBudget ? { max_tokens: 4096 } : {}),

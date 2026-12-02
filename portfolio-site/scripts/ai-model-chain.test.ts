@@ -55,8 +55,16 @@ describe('model catalogue ordering', () => {
   });
 
   it('honours AI_MODEL_ORDER as a pin', () => {
-    const list = modelChain(env({ GROQ_API_KEY: 'g', CEREBRAS_API_KEY: 'c', AI_MODEL_ORDER: 'cerebras-llama-70b' }));
-    expect(list[0].id).toBe('cerebras-llama-70b');
+    const list = modelChain(env({ GROQ_API_KEY: 'g', MISTRAL_API_KEY: 'm', AI_MODEL_ORDER: 'mistral-small' }));
+    expect(list[0].id).toBe('mistral-small');
+  });
+
+  it('never lists a model the provider has retired', () => {
+    const ids = usableModels(env({ GROQ_API_KEY: 'g', OPENROUTER_API_KEY: 'o' })).map((spec) => spec.model);
+    // Groq shut these down on 16 August 2026; Cloudflare removed llama-3.1-8b-fp8 on 20 November 2026.
+    expect(ids).not.toContain('llama-3.3-70b-versatile');
+    expect(ids).not.toContain('llama-3.1-8b-instant');
+    expect(ids).not.toContain('@cf/meta/llama-3.1-8b-instruct-fp8-fast');
   });
 
   it('finds the Workers AI binding whatever it is called', () => {
@@ -127,6 +135,28 @@ describe('failover', () => {
   });
 });
 
+describe('a picked model that is down', () => {
+  it('falls through to the next model instead of failing the request', async () => {
+    const seen: string[] = [];
+    const outcome = await runChain(
+      env({ GROQ_API_KEY: 'g', GEMINI_API_KEY: 'k' }),
+      {
+        preferredId: 'workers-llama-8b',
+        first: { provider: 'workers-ai', key: '', model: '@cf/meta/llama-3.1-8b-instruct-fp8-fast' },
+      },
+      async (config: AiConfig) => {
+        seen.push(config.model);
+        if (seen.length === 1) {
+          return { ok: false, error: 'workers_ai_failed: 5007: No such model' } as ChatFailure;
+        }
+        return 'answered';
+      }
+    );
+    expect(outcome.ok).toBe(true);
+    expect(seen).toHaveLength(2);
+  });
+});
+
 describe('quota accounting', () => {
   it('reads zero when nothing is stored', async () => {
     const spec = { id: 'gemini-flash', dailyQuota: 20 } as ModelSpec;
@@ -159,5 +189,11 @@ describe('failure classification', () => {
 
   it('treats bad credentials as permanent', () => {
     expect(isRecoverable({ ok: false, error: 'invalid api key' } as ChatFailure)).toBe(false);
+  });
+
+  it('treats a retired model as a reason to try the next one', () => {
+    for (const error of ['workers_ai_failed: 5007: No such model', 'compatible_404: model not found', '410 gone']) {
+      expect(isRecoverable({ ok: false, error } as ChatFailure)).toBe(true);
+    }
   });
 });

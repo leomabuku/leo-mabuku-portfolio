@@ -1,5 +1,5 @@
 import type { AiEnv } from './_lib';
-import { completeChat, resolveAiWith, runChain, usableModels } from './_lib';
+import { completeChat, configForPick, resolveAiWith, runChain, usableModels } from './_lib';
 import { jsonResponse, verifySession } from '../_lib/session';
 
 /**
@@ -14,7 +14,7 @@ export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
 
   const params = new URL(request.url).searchParams;
   const picked = { provider: params.get('provider') ?? undefined, model: params.get('model') ?? undefined };
-  const ai = resolveAiWith(env, picked);
+  const ai = configForPick(env, picked.model) ?? resolveAiWith(env, picked);
   if (!ai && usableModels(env).length > 0) {
     // No explicit pick but the catalogue has models: check the chain instead.
     const outcome = await runChain(
