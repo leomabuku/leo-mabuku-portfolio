@@ -879,6 +879,124 @@ const ARRAY_DATA_FILES = new Set([
   'portfolio-site/src/data/hackathons.json',
 ]);
 
+/* ---------------------------------------------------------------------------
+ * Content validation
+ *
+ * A model that rewrites a whole file will happily drop a field it did not need,
+ * rename one, or invent a new shape. Both of the deploys that broke in
+ * December 2026 came from exactly that: profile.json lost `phone`, `github`,
+ * `avatar` and `status`, and notes.ts lost its `NoteItem` interface. The build
+ * caught both, but only after a merge. These checks reject the proposal before
+ * it is ever committed.
+ * ------------------------------------------------------------------------- */
+
+/** Fields the site requires, mirroring the zod schema in src/data/site.ts. */
+const REQUIRED_OBJECT_FIELDS: Record<string, string[]> = {
+  'portfolio-site/src/data/profile.json': [
+    'name',
+    'title',
+    'shortTitle',
+    'location',
+    'email',
+    'phone',
+    'github',
+    'linkedin',
+    'avatar',
+    'intro',
+    'availability',
+    'status',
+  ],
+};
+
+/** Fields every record in these array files must keep. */
+const REQUIRED_RECORD_FIELDS: Record<string, string[]> = {
+  'portfolio-site/src/data/projects.json': ['slug', 'name', 'year', 'status', 'shortDescription', 'technologies'],
+  'portfolio-site/src/data/experience.json': ['title', 'organisation', 'location', 'period', 'summary'],
+  'portfolio-site/src/data/education.json': ['qualification', 'institution', 'location', 'period', 'detail'],
+  'portfolio-site/src/data/certifications.json': ['name', 'issuer', 'period'],
+  'portfolio-site/src/data/skillGroups.json': ['title', 'items'],
+  'portfolio-site/src/data/hackathons.json': ['name'],
+};
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function checkJsonShape(path: string, parsed: unknown): string | null {
+  const required = REQUIRED_OBJECT_FIELDS[path];
+  if (required) {
+    const record = parsed as Record<string, unknown>;
+    const missing = required.filter((field) => {
+      const value = record[field];
+      return value === undefined || value === null || String(value).trim() === '';
+    });
+    if (missing.length > 0) {
+      return `this file must keep ${missing.join(', ')}. Do not remove existing fields, only change the ones asked for`;
+    }
+    if (typeof record.email === 'string' && !EMAIL_PATTERN.test(record.email)) return 'email must be a valid address';
+    for (const field of ['github', 'linkedin']) {
+      if (typeof record[field] === 'string' && /^https?:\/\//.test(record[field] as string) === false) {
+        return `${field} must be a full URL`;
+      }
+    }
+  }
+
+  const recordFields = REQUIRED_RECORD_FIELDS[path];
+  if (recordFields) {
+    if (!Array.isArray(parsed)) return 'this file must stay a JSON array';
+    if (parsed.length === 0) return 'this file must not become empty';
+    for (const [index, entry] of parsed.entries()) {
+      if (!entry || typeof entry !== 'object') return `record ${index + 1} is not an object`;
+      const missing = recordFields.filter((field) => (entry as Record<string, unknown>)[field] === undefined);
+      if (missing.length > 0) {
+        return `record ${index + 1} must keep ${missing.join(', ')}. Keep every existing key on every record`;
+      }
+    }
+  }
+
+  return null;
+}
+
+/** Cheap structural check for notes.ts, which is TypeScript rather than JSON. */
+function checkNotesFile(content: string): string | null {
+  if (!content.includes('export const notes')) return 'notes.ts must still export `notes`';
+  if (!content.includes('NoteItem')) return 'notes.ts must keep the NoteItem interface';
+  if (!/export\s+interface\s+NoteItem\b/.test(content) && !/import[^;]*NoteItem/.test(content)) {
+    return 'notes.ts must declare the NoteItem interface it uses';
+  }
+
+  // Every record needs a title, href, date, reading time, dek, topic and tags.
+  const records = content.split(/\n\s*\{\s*\n/).slice(1);
+  for (const [index, record] of records.entries()) {
+    for (const field of ['title', 'href', 'date', 'readingTime', 'dek', 'topic', 'tags']) {
+      if (!new RegExp(`\\b${field}\\s*:`).test(record)) {
+        return `note ${index + 1} is missing ${field}. Keep every key in every note record`;
+      }
+    }
+  }
+
+  // A note must use the same layout as the rest of the site. NoteLayout was
+  // an invented component that does not exist, and it failed the build.
+  if (records.length === 0) return 'notes.ts has no note records';
+  return null;
+}
+
+const EXISTING_NOTE_LAYOUTS = ['BaseLayout'];
+
+function checkNotePage(content: string): string | null {
+  if (!content.includes('---')) return 'Astro pages need frontmatter';
+  if (/<script[^>]*src=["']https?:/i.test(content)) return 'external scripts are not allowed';
+
+  const imported = [...content.matchAll(/import\s+\w+\s+from\s+['"](\.\.\/[^'"]+)['"]/g)].map((m) => m[1]);
+  if (imported.length === 0) return 'a note page must import a layout, the same way the other notes do';
+
+  // Only layouts that already exist in the repository may be imported.
+  const known = imported.some((path) => EXISTING_NOTE_LAYOUTS.some((layout) => path.endsWith(`${layout}.astro`)));
+  if (!known) return `a note page must use an existing layout (${EXISTING_NOTE_LAYOUTS.join(', ')}), not ${imported[0]}`;
+
+  if (!/class=["'][^"']*\bprose\b/.test(content)) return 'a note page must use class="prose" for body copy';
+  if (!/<h1[\s>]/.test(content)) return 'a note page needs one <h1> in the hero';
+  return null;
+}
+
 function checkContent(change: ProposedChange): string | null {
   if (change.content.trim().length === 0) return 'empty file content';
   if (change.content.length > MAX_FILE_BYTES) return 'file content is too large';
@@ -895,19 +1013,24 @@ function checkContent(change: ProposedChange): string | null {
     const expectArray = ARRAY_DATA_FILES.has(change.path);
     if (expectArray && !Array.isArray(parsed)) return 'this file must stay a JSON array';
     if (!expectArray && Array.isArray(parsed)) return 'JSON must be an object';
+
+    const shape = checkJsonShape(change.path, parsed);
+    if (shape) return shape;
+
     if (change.path.endsWith('profile.json')) {
-      const profile = JSON.parse(change.content) as { name?: unknown };
+      const profile = parsed as { name?: unknown };
       if (profile.name !== 'Leo Mabuku') return 'profile.json must keep the owner name';
     }
   }
 
-  if (change.path.endsWith('notes.ts') && !change.content.includes('export const notes')) {
-    return 'notes.ts must still export `notes`';
+  if (change.path.endsWith('notes.ts')) {
+    const problem = checkNotesFile(change.content);
+    if (problem) return problem;
   }
 
   if (change.path.endsWith('.astro')) {
-    if (!change.content.includes('---')) return 'Astro pages need frontmatter';
-    if (/<script[^>]*src=["']https?:/i.test(change.content)) return 'external scripts are not allowed';
+    const problem = checkNotePage(change.content);
+    if (problem) return problem;
   }
 
   return null;

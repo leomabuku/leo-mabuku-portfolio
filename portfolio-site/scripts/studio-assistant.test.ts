@@ -14,11 +14,23 @@ import {
   validateProposal,
 } from '../functions/api/studio/ai/_lib';
 
-const profileJson = JSON.stringify(
-  { name: 'Leo Mabuku', status: 'Old status', location: 'Lusaka, Zambia', email: 'hello@leomabuku.me' },
-  null,
-  2
-);
+// A complete profile: the validator now refuses a file that drops fields.
+const profileJson = `
+{
+  "name": "Leo Mabuku",
+  "title": "Software Developer & Computer Science Graduate",
+  "shortTitle": "Software Developer · Computer Science Graduate · Entrepreneur",
+  "location": "Lusaka, Zambia · open to Kitwe and remote",
+  "email": "hello@leomabuku.me",
+  "phone": "+260770464736",
+  "github": "https://github.com/leomabuku",
+  "linkedin": "https://www.linkedin.com/in/leo-mabuku-7a2645330/",
+  "avatar": "/leo-mabuku-portrait.png",
+  "intro": "I build software end to end.",
+  "availability": "Open to graduate software roles.",
+  "status": "Building SmartWater Zambia"
+}
+`;
 
 const proposal = (changes: unknown, extra: Record<string, unknown> = {}) => ({
   title: 'Update the status line',
@@ -63,7 +75,7 @@ describe('parseModelJson', () => {
 describe('validateProposal', () => {
   it('accepts a profile edit and keeps the file complete', () => {
     const result = validateProposal(
-      proposal([{ path: 'portfolio-site/src/data/profile.json', content: profileJson.replace('Old status', 'New status') }])
+      proposal([{ path: 'portfolio-site/src/data/profile.json', content: profileJson.replace('Building SmartWater Zambia', 'New status') }])
     );
     expect(result.issue).toBeNull();
     expect(result.proposal?.changes).toHaveLength(1);
@@ -106,14 +118,54 @@ describe('validateProposal', () => {
 
   it('refuses to change the site owner name', () => {
     const result = validateProposal(
-      proposal([{ path: 'portfolio-site/src/data/profile.json', content: JSON.stringify({ name: 'Someone Else' }) }])
+      proposal([
+        { path: 'portfolio-site/src/data/profile.json', content: profileJson.replace('"Leo Mabuku"', '"Someone Else"') },
+      ])
     );
     expect(result.issue).toContain('owner name');
   });
 
+  it('refuses a profile rewrite that drops required fields', () => {
+    // This is the shape that broke the 3 December build: no phone, github,
+    // avatar or status, and a `social` object that the site does not read.
+    const dropped = JSON.stringify({
+      name: 'Leo Mabuku',
+      title: 'Software Developer',
+      shortTitle: 'Software Developer',
+      location: 'Kitwe, Zambia',
+      email: 'hello@leomabuku.me',
+      statusLine: 'IoT intern at CodeAlpha',
+      availability: 'Open to work.',
+      intro: 'I build software.',
+      social: { github: 'https://github.com/leomabuku' },
+    });
+    const result = validateProposal(proposal([{ path: 'portfolio-site/src/data/profile.json', content: dropped }]));
+    expect(result.proposal).toBeNull();
+    expect(result.issue).toMatch(/must keep .*phone/);
+    expect(result.issue).toContain('github');
+  });
+
+  it('refuses a notes index that loses its interface or its keys', () => {
+    const looseIndex = `export const notes = [\n  {\n    title: "A note"\n  }\n];\n`;
+    const result = validateProposal(
+      proposal([{ path: 'portfolio-site/src/data/notes.ts', content: looseIndex }])
+    );
+    expect(result.proposal).toBeNull();
+    expect(result.issue).toContain('NoteItem');
+  });
+
+  it('refuses a note page that imports a layout that does not exist', () => {
+    // The Groq draft imported components/NoteLayout.astro, which was invented,
+    // and the production build failed on it after the pull request was merged.
+    const page = `---\nimport NoteLayout from '../../components/NoteLayout.astro';\n---\n<NoteLayout title="x"><div class="prose">Hi</div></NoteLayout>\n`;
+    const result = validateProposal(proposal([{ path: 'portfolio-site/src/pages/notes/invented.astro', content: page }]));
+    expect(result.proposal).toBeNull();
+    expect(result.issue).toContain('existing layout');
+  });
+
   it('accepts a new note page plus its index entry', () => {
-    const page = `---\nimport BaseLayout from '../../layouts/BaseLayout.astro';\n---\n<BaseLayout title="A note"><p class="prose">Hello.</p></BaseLayout>\n`;
-    const notesIndex = `export interface NoteItem {\n  title: string;\n}\n\nexport const notes: NoteItem[] = [];\n`;
+    const page = `---\nimport BaseLayout from '../../layouts/BaseLayout.astro';\n---\n<BaseLayout title="A note"><h1>A note</h1><div class="prose">Hello.</div></BaseLayout>\n`;
+    const notesIndex = `export interface NoteItem {\n  title: string;\n  href: string;\n  date: string;\n  readingTime: string;\n  dek: string;\n  topic: string;\n  tags: string[];\n}\n\nexport const notes: NoteItem[] = [\n  {\n    title: 'A note',\n    href: '/notes/a-new-note/',\n    date: '2 December 2026',\n    readingTime: '3 min read',\n    dek: 'A short note.',\n    topic: 'Building',\n    tags: [],\n  },\n];\n`;
     const result = validateProposal(
       proposal([
         { path: 'portfolio-site/src/pages/notes/a-new-note.astro', content: page },

@@ -269,11 +269,22 @@ function generate() {
   }
 
   /* footer */
+  // A missing contact detail must never break the build: the old code called
+  // `.replace()` straight on `profile.github`, so one field dropped by an editor
+  // (or by an assistant rewrite) failed the whole deploy.
+  const footerBits = [
+    String(profile.github ?? '').replace(/^https?:\/\//, ''),
+    contactEmail,
+    profile.phone,
+  ]
+    .map((bit) => String(bit ?? '').trim())
+    .filter(Boolean);
+
   // Footer is written into the bottom margin, so relax it briefly to avoid a page break.
   doc.page.margins.bottom = 0;
   doc.font('Helvetica').fontSize(7).fillColor('#9aa09a')
     .text(
-      `${profile.github.replace('https://', '')}  ·  ${contactEmail}  ·  ${profile.phone}`,
+      footerBits.join('  ·  '),
       MARGIN,
       PAGE_H - 26,
       { width: CONTENT_W, align: 'center', lineBreak: false },

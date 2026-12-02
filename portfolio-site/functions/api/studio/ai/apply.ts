@@ -32,6 +32,31 @@ function byteLength(content: string): number {
 }
 
 /**
+ * Extra, repo-aware checks that a single file cannot answer on its own: a new
+ * note page must be listed in the index, and its hrefs must line up.
+ */
+function preflightIssues(proposal: { changes: Array<{ path: string; content: string }> }): string[] {
+  const issues: string[] = [];
+  const notePages = proposal.changes.filter((change) => /src\/pages\/notes\/.+\.astro$/.test(change.path));
+  const notesIndex = proposal.changes.find((change) => change.path.endsWith('src/data/notes.ts'));
+
+  if (notePages.length > 0 && !notesIndex) {
+    issues.push('A new note page needs an entry in src/data/notes.ts in the same proposal, otherwise it never appears on /notes/.');
+  }
+
+  if (notesIndex) {
+    for (const page of notePages) {
+      const slug = page.path.split('/').pop()?.replace(/\.astro$/, '') ?? '';
+      if (slug && !notesIndex.content.includes(`/notes/${slug}/`)) {
+        issues.push(`${page.path} is not linked from notes.ts as /notes/${slug}/.`);
+      }
+    }
+  }
+
+  return issues;
+}
+
+/**
  * Commits an approved proposal straight to master as one commit.
  * Low-level Git data API is used so multi-file changes land atomically and a
  * new note page can be added without a separate contents call.
@@ -58,6 +83,22 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
   const { proposal, issue } = validateProposal(body.proposal);
   if (!proposal) {
     return jsonResponse({ ok: false, error: 'invalid_proposal', message: issue }, 400);
+  }
+
+  // Refuse to publish something the production build would reject. Until now a
+  // malformed file was only discovered by the Cloudflare build, after the pull
+  // request had already been merged, which is how main went red on 3 December.
+  const preflight = preflightIssues(proposal);
+  if (preflight.length > 0) {
+    return jsonResponse(
+      {
+        ok: false,
+        error: 'preflight_failed',
+        message: `This change would break the build, so nothing was published. ${preflight.join(' ')}`,
+        issues: preflight,
+      },
+      400
+    );
   }
 
   const api = `https://api.github.com/repos/${REPO}/git`;

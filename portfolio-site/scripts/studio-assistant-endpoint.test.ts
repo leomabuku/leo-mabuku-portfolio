@@ -31,11 +31,23 @@ const cookieFor = async (login = 'leomabuku') => {
   return `studio_session=${payload}.${await sign(payload)}`;
 };
 
-const profileJson = JSON.stringify(
-  { name: 'Leo Mabuku', status: 'Building SmartWater Zambia', location: 'Lusaka, Zambia', email: 'hello@leomabuku.me' },
-  null,
-  2
-);
+// A complete profile: the validator now refuses a file that drops fields.
+const profileJson = `
+{
+  "name": "Leo Mabuku",
+  "title": "Software Developer & Computer Science Graduate",
+  "shortTitle": "Software Developer · Computer Science Graduate · Entrepreneur",
+  "location": "Lusaka, Zambia · open to Kitwe and remote",
+  "email": "hello@leomabuku.me",
+  "phone": "+260770464736",
+  "github": "https://github.com/leomabuku",
+  "linkedin": "https://www.linkedin.com/in/leo-mabuku-7a2645330/",
+  "avatar": "/leo-mabuku-portrait.png",
+  "intro": "I build software end to end.",
+  "availability": "Open to graduate software roles.",
+  "status": "Building SmartWater Zambia"
+}
+`;
 
 const modelReply = JSON.stringify({
   reply: 'Updated the status line and left everything else untouched.',
