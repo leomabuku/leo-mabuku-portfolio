@@ -1,8 +1,8 @@
 {
   "name": "Leo Mabuku",
-  "title": "Software Developer & Computer Science Graduate",
+  "title": "Full Stack Web & Software Developer",
   "shortTitle": "Software Developer · Computer Science Graduate · Entrepreneur",
-  "location": "Lusaka, Zambia · open to Kitwe and remote",
+  "location": "Kitwe, Zambia · open to Lusaka and remote",
   "email": "hello@leomabuku.me",
   "phone": "+260770464736",
   "github": "https://github.com/leomabuku",
@@ -10,5 +10,5 @@
   "avatar": "/leo-mabuku-portrait.png",
   "intro": "I build software end to end: Android apps, web platforms, APIs and the hardware at the edge. I finished my Computer Science degree in 2025, and most of what you see here is doing real work for someone.",
   "availability": "Open to graduate software roles, internships, freelance builds, hackathons and collaborations, in Zambia or remotely.",
-  "status": "IoT intern at CodeAlpha · Computer Science graduate"
+  "status": "Computer Science graduate"
 }
