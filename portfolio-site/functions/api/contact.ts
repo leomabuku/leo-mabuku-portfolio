@@ -304,5 +304,18 @@ export const onRequestPost = async ({ env, request }: Context): Promise<Response
     return send(502, { ok: false, error: 'delivery_failed', message: DELIVERY_FAILED });
   }
 
+  if (env.STUDIO_DB) {
+    try {
+      await (env.STUDIO_DB as {
+        prepare(q: string): { bind(...v: unknown[]): { run(): Promise<unknown> } };
+      })
+        .prepare('INSERT INTO studio_messages (id, name, email, subject, message, status) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(crypto.randomUUID(), clean.name, clean.email, clean.subject, clean.message, 'unread')
+        .run();
+    } catch {
+      // Non-fatal if D1 table isn't initialized yet
+    }
+  }
+
   return send(200, { ok: true, message: SENT });
 };
