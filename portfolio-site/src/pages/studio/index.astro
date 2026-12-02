@@ -1,0 +1,49 @@
+---
+import '../../styles/studio.css';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" href="/favicon.png" type="image/png" />
+    <title>Leo Studio</title>
+  </head>
+  <body class="studio-body">
+    <div id="studio-gate" class="studio-gate">
+      <div class="studio-gate-card">
+        <p class="studio-eyebrow">Leo Studio</p>
+        <h1>Owner Control Centre</h1>
+        <p class="studio-muted">Sign in with your approved GitHub account (<code>leomabuku</code>) to access messages, integrations, and audit history.</p>
+        <div style="margin-top:1.5rem;">
+          <button id="studio-login" type="button" class="studio-btn">Sign in with GitHub</button>
+        </div>
+        <div id="studio-gate-error" class="studio-error" hidden></div>
+      </div>
+    </div>
+
+    <div id="studio-app" class="studio-shell" hidden>
+      <aside class="studio-sidebar">
+        <div class="studio-brand">
+          <strong>Leo Studio</strong>
+          <span id="studio-user">@leomabuku</span>
+        </div>
+        <nav class="studio-nav" aria-label="Studio navigation">
+          <button type="button" data-studio-tab="overview" aria-selected="true">Overview</button>
+          <button type="button" data-studio-tab="messages" aria-selected="false">Messages</button>
+          <button type="button" data-studio-tab="audit" aria-selected="false">Audit Log</button>
+        </nav>
+        <div class="studio-sidebar-foot">
+          <a class="studio-btn secondary" href="/">Public Site</a>
+          <button id="studio-logout" type="button" class="studio-btn secondary">Sign out</button>
+        </div>
+      </aside>
+      <main id="studio-panel" class="studio-main"></main>
+    </div>
+
+    <script>
+      import '../../scripts/studio.ts';
+    </script>
+  </body>
+</html>

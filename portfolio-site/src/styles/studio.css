@@ -1,0 +1,231 @@
+:root {
+  --st-bg: #121412;
+  --st-surface: #191c19;
+  --st-surface-2: #212521;
+  --st-border: #2c322c;
+  --st-text: #f3efe7;
+  --st-muted: #9aa29a;
+  --st-accent: #7fa97f;
+  --st-danger: #ffb4a8;
+  --st-radius: 10px;
+}
+
+* { box-sizing: border-box; }
+
+body.studio-body {
+  margin: 0;
+  background: var(--st-bg);
+  color: var(--st-text);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.studio-gate {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+}
+
+.studio-gate-card {
+  width: 100%;
+  max-width: 420px;
+  background: var(--st-surface);
+  border: 1px solid var(--st-border);
+  border-radius: var(--st-radius);
+  padding: 2rem;
+}
+
+.studio-eyebrow {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--st-accent);
+  margin: 0 0 0.5rem;
+}
+
+.studio-gate-card h1 {
+  margin: 0 0 0.75rem;
+  font-size: 1.6rem;
+  font-weight: 600;
+}
+
+.studio-muted {
+  color: var(--st-muted);
+  font-size: 0.92rem;
+}
+
+.studio-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background: var(--st-accent);
+  color: #101410;
+  border: none;
+  border-radius: 8px;
+  padding: 0.65rem 1.1rem;
+  font-weight: 600;
+  font-size: 0.92rem;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.studio-btn.secondary {
+  background: var(--st-surface-2);
+  color: var(--st-text);
+  border: 1px solid var(--st-border);
+}
+
+.studio-btn:hover { opacity: 0.92; }
+
+.studio-error {
+  margin-top: 1rem;
+  padding: 0.75rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 180, 168, 0.35);
+  background: rgba(255, 180, 168, 0.08);
+  color: var(--st-danger);
+  font-size: 0.88rem;
+}
+
+.studio-shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 240px 1fr;
+}
+
+.studio-sidebar {
+  background: var(--st-surface);
+  border-right: 1px solid var(--st-border);
+  padding: 1.5rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.studio-brand {
+  padding: 0 0.5rem;
+}
+
+.studio-brand strong {
+  display: block;
+  font-size: 1.05rem;
+}
+
+.studio-brand span {
+  font-size: 0.8rem;
+  color: var(--st-muted);
+}
+
+.studio-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.studio-nav button {
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--st-muted);
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.92rem;
+}
+
+.studio-nav button[aria-selected="true"] {
+  background: var(--st-surface-2);
+  border-color: var(--st-border);
+  color: var(--st-text);
+  font-weight: 600;
+}
+
+.studio-sidebar-foot {
+  margin-top: auto;
+  padding-top: 1rem;
+  border-top: 1px solid var(--st-border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.studio-main {
+  padding: 2rem;
+  max-width: 1100px;
+}
+
+.studio-main h2 {
+  margin: 0 0 1.25rem;
+  font-size: 1.4rem;
+}
+
+.studio-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.75rem;
+}
+
+.studio-card {
+  background: var(--st-surface);
+  border: 1px solid var(--st-border);
+  border-radius: var(--st-radius);
+  padding: 1.15rem;
+}
+
+.studio-card .label {
+  font-size: 0.8rem;
+  color: var(--st-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.studio-card .value {
+  font-size: 1.8rem;
+  font-weight: 600;
+  margin-top: 0.35rem;
+}
+
+.studio-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.studio-row {
+  background: var(--st-surface);
+  border: 1px solid var(--st-border);
+  border-radius: var(--st-radius);
+  padding: 1rem 1.15rem;
+}
+
+.studio-row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.studio-badge {
+  font-size: 0.75rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--st-border);
+  color: var(--st-muted);
+}
+
+.studio-badge.ok {
+  border-color: rgba(127, 169, 127, 0.45);
+  color: var(--st-accent);
+}
+
+@media (max-width: 780px) {
+  .studio-shell { grid-template-columns: 1fr; }
+  .studio-sidebar { border-right: none; border-bottom: 1px solid var(--st-border); }
+  .studio-nav { flex-direction: row; overflow-x: auto; }
+  .studio-main { padding: 1.25rem; }
+}
