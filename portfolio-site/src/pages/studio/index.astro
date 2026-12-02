@@ -1,4 +1,9 @@
 ---
+import '@fontsource/dm-sans/latin-400.css';
+import '@fontsource/dm-sans/latin-500.css';
+import '@fontsource/dm-sans/latin-600.css';
+import '@fontsource/cormorant-garamond/latin-600.css';
+import '@phosphor-icons/web/regular';
 import '../../styles/studio.css';
 ---
 <!doctype html>
@@ -8,16 +13,27 @@ import '../../styles/studio.css';
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
     <link rel="icon" href="/favicon.png" type="image/png" />
-    <title>Leo Studio</title>
+    <title>Leo Studio | Owner Control Centre</title>
   </head>
   <body class="studio-body">
-    <div id="studio-gate" class="studio-gate">
-      <div class="studio-gate-card">
+    <div id="studio-loading" class="studio-gate">
+      <div class="studio-gate-card" style="text-align:center;">
         <p class="studio-eyebrow">Leo Studio</p>
-        <h1>Owner Control Centre</h1>
-        <p class="studio-muted">Sign in with your approved GitHub account (<code>leomabuku</code>) to access messages, integrations, and audit history.</p>
-        <div style="margin-top:1.5rem;">
-          <button id="studio-login" type="button" class="studio-btn">Sign in with GitHub</button>
+        <p class="studio-muted" style="margin:0;">Verifying owner session…</p>
+      </div>
+    </div>
+
+    <div id="studio-gate" class="studio-gate" hidden>
+      <div class="studio-gate-card">
+        <p class="studio-eyebrow">Leo Studio · Owner Control Centre</p>
+        <h1>Sign in to <em>Studio.</em></h1>
+        <p class="studio-muted">Restricted to your approved GitHub identity (<code>leomabuku</code>). Manage messages, projects, notes, and audit history.</p>
+        <div style="margin-top:1.75rem;display:flex;gap:0.75rem;flex-wrap:wrap;">
+          <button id="studio-login" type="button" class="studio-btn">
+            <i class="ph ph-github-logo" aria-hidden="true"></i>
+            <span>Sign in with GitHub</span>
+          </button>
+          <a class="studio-btn secondary" href="/">Back to site</a>
         </div>
         <div id="studio-gate-error" class="studio-error" hidden></div>
       </div>
@@ -26,19 +42,38 @@ import '../../styles/studio.css';
     <div id="studio-app" class="studio-shell" hidden>
       <aside class="studio-sidebar">
         <div class="studio-brand">
-          <strong>Leo Studio</strong>
-          <span id="studio-user">@leomabuku</span>
+          <a class="studio-monogram" href="/studio/">
+            <span class="brand-symbol" aria-hidden="true">lm.</span>
+            <span>
+              <strong>Leo Studio</strong>
+              <span id="studio-user">@leomabuku</span>
+            </span>
+          </a>
         </div>
         <nav class="studio-nav" aria-label="Studio navigation">
-          <button type="button" data-studio-tab="overview" aria-selected="true">Overview</button>
-          <button type="button" data-studio-tab="messages" aria-selected="false">Messages</button>
-          <button type="button" data-studio-tab="projects" aria-selected="false">Projects</button>
-          <button type="button" data-studio-tab="notes" aria-selected="false">Notes</button>
-          <button type="button" data-studio-tab="audit" aria-selected="false">Audit Log</button>
+          <button type="button" data-studio-tab="overview" aria-selected="true">
+            <i class="ph ph-squares-four" aria-hidden="true"></i><span>Overview</span>
+          </button>
+          <button type="button" data-studio-tab="messages" aria-selected="false">
+            <i class="ph ph-envelope-simple" aria-hidden="true"></i><span>Messages</span>
+          </button>
+          <button type="button" data-studio-tab="projects" aria-selected="false">
+            <i class="ph ph-folder-notch" aria-hidden="true"></i><span>Projects</span>
+          </button>
+          <button type="button" data-studio-tab="notes" aria-selected="false">
+            <i class="ph ph-article" aria-hidden="true"></i><span>Notes</span>
+          </button>
+          <button type="button" data-studio-tab="audit" aria-selected="false">
+            <i class="ph ph-clock-counter-clockwise" aria-hidden="true"></i><span>Audit Log</span>
+          </button>
         </nav>
         <div class="studio-sidebar-foot">
-          <a class="studio-btn secondary" href="/">Public Site</a>
-          <button id="studio-logout" type="button" class="studio-btn secondary">Sign out</button>
+          <a class="studio-btn secondary" href="/">
+            <i class="ph ph-arrow-up-right" aria-hidden="true"></i><span>Public Site</span>
+          </a>
+          <button id="studio-logout" type="button" class="studio-btn secondary">
+            <i class="ph ph-sign-out" aria-hidden="true"></i><span>Sign out</span>
+          </button>
         </div>
       </aside>
       <main id="studio-panel" class="studio-main"></main>

@@ -30,6 +30,7 @@ interface AuditLog {
   created_at: string;
 }
 
+const loadingEl = document.getElementById('studio-loading') as HTMLElement;
 const gateEl = document.getElementById('studio-gate') as HTMLElement;
 const appEl = document.getElementById('studio-app') as HTMLElement;
 const gateErrorEl = document.getElementById('studio-gate-error') as HTMLElement;
@@ -300,6 +301,7 @@ async function selectTab(tab: string) {
 async function init() {
   showGateError();
   const res = await fetch('/api/studio/auth/me');
+  loadingEl.hidden = true;
   if (!res.ok) {
     gateEl.hidden = false;
     appEl.hidden = true;
