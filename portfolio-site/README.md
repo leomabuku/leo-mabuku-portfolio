@@ -132,4 +132,6 @@ In development only, add `?qa=1` to a route and select **Audit this page** to ru
 
 Cloudflare Pages: build root `portfolio-site`, command `npm run build`, output `dist`, Node 22. Pushes to `master` deploy automatically. Use a dedicated branch and verify before merging.
 
+If a merge lands on `master` and no Cloudflare deployment appears within a few minutes, run the **Deploy portfolio** workflow from the Actions tab (`.github/workflows/deploy-portfolio.yml`). It rebuilds and deploys the current `master` without needing a code change. It needs `CLOUDFLARE_API_TOKEN` as a repository secret and `CLOUDFLARE_ACCOUNT_ID` plus `CLOUDFLARE_PAGES_PROJECT` as repository variables.
+
 The legacy visits endpoint remains in `functions/api/visits.ts`; the rebuilt interface does not request it. Existing historical design/QA records are retained and should not be mistaken for verification of the current rebuild.
