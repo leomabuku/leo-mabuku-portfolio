@@ -105,23 +105,29 @@ export async function completeChat(
         ai.provider === 'compatible' && ai.baseUrl
           ? chatCompletionsUrl(ai.baseUrl)
           : 'https://api.openai.com/v1/chat/completions';
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${ai.key}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: ai.model,
-          temperature: 0.4,
-          response_format: { type: 'json_object' },
-          messages: [{ role: 'system', content: system + jsonHint }, ...messages],
-        }),
-      });
-      if (!res.ok) {
-        const label = ai.provider === 'compatible' ? 'compatible' : 'openai';
-        return { ok: false, error: `${label}_${res.status}: ${await readError(res)}` };
+      const label = ai.provider === 'compatible' ? 'compatible' : 'openai';
+      const callOpenAiStyle = (useJsonMode: boolean) =>
+        fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${ai.key}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            model: ai.model,
+            temperature: 0.4,
+            ...(useJsonMode ? { response_format: { type: 'json_object' } } : {}),
+            messages: [{ role: 'system', content: system + jsonHint }, ...messages],
+          }),
+        });
+
+      let res = await callOpenAiStyle(true);
+      // Some compatible providers reject `response_format`; retry once without it
+      // and lean on the prompt plus the JSON extractor in parseModelJson.
+      if (!res.ok && res.status === 400 && ai.provider === 'compatible') {
+        res = await callOpenAiStyle(false);
       }
+      if (!res.ok) return { ok: false, error: `${label}_${res.status}: ${await readError(res)}` };
       const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
       return { ok: true, text: data.choices?.[0]?.message?.content ?? '' };
     }

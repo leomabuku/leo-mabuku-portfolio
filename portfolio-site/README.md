@@ -104,6 +104,18 @@ Anything else, including configuration, functions, workflows and other data file
 | `AI_BASE_URL` | only for `compatible` | Base URL of an OpenAI-compatible API, for example `https://api.groq.com/openai/v1`. `AI_PROVIDER` may be omitted when this is set. |
 | `GITHUB_TOKEN` | yes, to publish | Fine-grained token with **Contents: Read and write** on `leomabuku/leo-mabuku-portfolio`. Also used by the Site Editor. |
 
+Ready-made values for `compatible`:
+
+| Provider | `AI_BASE_URL` | `AI_MODEL` |
+| --- | --- | --- |
+| DeepSeek | `https://api.deepseek.com` | `deepseek-chat` |
+| Groq | `https://api.groq.com/openai/v1` | `llama-3.3-70b-versatile` |
+| OpenRouter | `https://openrouter.ai/api/v1` | `anthropic/claude-sonnet-4.5` or any listed model |
+| Together | `https://api.together.xyz/v1` | e.g. `meta-llama/Llama-3.3-70B-Instruct-Turbo` |
+| Ollama (self-hosted) | `http://your-host:11434/v1` | e.g. `qwen2.5-coder:14b` |
+
+If a provider rejects `response_format: json_object`, the endpoint retries once without it and relies on the prompt plus the JSON extractor, so most OpenAI-style services work unchanged.
+
 Without an AI key the tab explains what to add. Without `GITHUB_TOKEN` the proposal can still be reviewed and copied, but publishing is disabled.
 
 ## Browser QA

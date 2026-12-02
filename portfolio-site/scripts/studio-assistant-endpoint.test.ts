@@ -226,3 +226,25 @@ describe('POST /api/studio/ai/apply', () => {
     expect(res.status).toBe(502);
   });
 });
+
+describe('compatible providers that reject response_format', () => {
+  it('retries without JSON mode and still parses the answer', async () => {
+    const bodies: string[] = [];
+    stubFetch((url, init) => {
+      bodies.push(String(init?.body ?? ''));
+      void url;
+      if (bodies.length === 1) return jsonRes({ error: { message: 'response_format is not supported' } }, 400);
+      return jsonRes({ choices: [{ message: { content: modelReply } }] });
+    });
+
+    const res = await callChat(
+      { messages: [{ role: 'user', content: 'Update my status line' }] },
+      { AI_PROVIDER: 'compatible', AI_API_KEY: 'sk-deepseek', AI_BASE_URL: 'https://api.deepseek.com', AI_MODEL: 'deepseek-chat' }
+    );
+
+    expect(res.status).toBe(200);
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]).toContain('response_format');
+    expect(bodies[1]).not.toContain('response_format');
+  });
+});
