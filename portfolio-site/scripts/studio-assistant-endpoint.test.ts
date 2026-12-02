@@ -358,10 +358,36 @@ describe('per-request provider switching', () => {
     stubFetch(() => jsonRes({}));
     const res = await callChat(
       { messages: [{ role: 'user', content: 'hi' }], provider: 'openai' },
-      { ANTHROPIC_API_KEY: 'sk-ant', AI_API_KEY: undefined, AI_PROVIDER: undefined }
+      { ANTHROPIC_API_KEY: 'sk-ant', AI_API_KEY: undefined, AI_PROVIDER: undefined, OPENAI_API_KEY: undefined }
     );
     expect(res.status).toBe(400);
     expect(((await res.json()) as { error: string }).error).toBe('provider_unavailable');
+  });
+
+  it('sends a catalogue pick to the right provider and falls through when it fails', async () => {
+    const seen: string[] = [];
+    let first = true;
+    stubFetch((url, init) => {
+      const model = (JSON.parse(String(init?.body ?? '{}')) as { model?: string }).model ?? '';
+      seen.push(model);
+      if (first) {
+        first = false;
+        return jsonRes({ error: { message: 'No such model' } }, 404);
+      }
+      void url;
+      return jsonRes({ choices: [{ message: { content: modelReply } }] });
+    });
+
+    const res = await callChat(
+      { messages: [{ role: 'user', content: 'Update my status line' }], model: 'groq-gpt-oss-120b' },
+      { AI_API_KEY: undefined, AI_PROVIDER: undefined, GROQ_API_KEY: 'g' }
+    );
+
+    const data = (await res.json()) as { ok: boolean; fellBack?: boolean; label?: string };
+    // The pick is a catalogue id: it must become a real model name on Groq.
+    expect(seen[0]).toBe('openai/gpt-oss-120b');
+    expect(data.ok).toBe(true);
+    expect(data.fellBack).toBe(true);
   });
 
   it('lists available providers on GET', async () => {

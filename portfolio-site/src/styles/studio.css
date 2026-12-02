@@ -1412,3 +1412,23 @@ body.studio-sheet-open { overflow: hidden; }
   .studio-preview-sheet-body .pv-frame.is-mobile { max-width: none; border-radius: 12px; }
   .studio-preview-sheet-body .pv-frame.is-mobile .pv-page { max-height: none; }
 }
+
+.studio-keys-warn {
+  margin: 0.4rem 0 0;
+  padding: 0.45rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid rgba(245, 180, 90, 0.4);
+  background: rgba(245, 180, 90, 0.08);
+  color: #f5b45a;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.studio-quota-error {
+  flex-basis: 100%;
+  color: #f5b45a;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}

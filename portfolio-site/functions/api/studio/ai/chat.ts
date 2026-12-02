@@ -2,6 +2,7 @@ import type { AiEnv } from './_lib';
 import {
   bumpQuota,
   completeChat,
+  configForPick,
   findAiBinding,
   isRecoverable,
   listAvailableProviders,
@@ -23,6 +24,45 @@ interface IncomingMessage {
   content?: unknown;
 }
 
+/**
+ * The key names the Studio looks for, plus any similarly named variable that is
+ * set but not read. A typo such as `GROQ_KEY` looks like a working setup in the
+ * dashboard, so the panel says exactly which name it expects instead of quietly
+ * showing fewer models.
+ */
+const KEY_NAMES: Array<{ variable: string; provider: string; label: string }> = [
+  { variable: 'GEMINI_API_KEY', provider: 'gemini', label: 'Gemini' },
+  { variable: 'GROQ_API_KEY', provider: 'groq', label: 'Groq' },
+  { variable: 'MISTRAL_API_KEY', provider: 'mistral', label: 'Mistral' },
+  { variable: 'OPENROUTER_API_KEY', provider: 'openrouter', label: 'OpenRouter' },
+  { variable: 'DEEPSEEK_API_KEY', provider: 'deepseek', label: 'DeepSeek' },
+  { variable: 'CEREBRAS_API_KEY', provider: 'cerebras', label: 'Cerebras' },
+  { variable: 'ANTHROPIC_API_KEY', provider: 'anthropic', label: 'Claude' },
+  { variable: 'OPENAI_API_KEY', provider: 'openai', label: 'OpenAI' },
+];
+
+function keyReport(env: AiEnv) {
+  const source = env as Record<string, unknown>;
+  const present: string[] = [];
+  const missing: string[] = [];
+  const unexpected: string[] = [];
+
+  for (const entry of KEY_NAMES) {
+    const value = source[entry.variable];
+    if (typeof value === 'string' && value.trim()) present.push(entry.label);
+    else missing.push(entry.variable);
+  }
+
+  for (const name of Object.keys(source)) {
+    const upper = name.toUpperCase();
+    if (KEY_NAMES.some((entry) => entry.variable === name)) continue;
+    if (!/KEY|TOKEN|SECRET/.test(upper)) continue;
+    if (KEY_NAMES.some((entry) => upper.includes(entry.provider.toUpperCase()))) unexpected.push(name);
+  }
+
+  return { present, missing, unexpected };
+}
+
 export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
   const session = await verifySession(request, env);
   if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
@@ -37,6 +77,7 @@ export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
     provider: ai?.provider ?? null,
     model: ai?.model ?? null,
     chainLength,
+    keys: keyReport(env),
     available,
     models: await Promise.all(
       modelChain(env).map(async (spec) => {
@@ -88,8 +129,10 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
 
   // An explicit pick must exist, otherwise say why rather than quietly swapping.
   const requested = Boolean(override.provider || override.model);
-  const preferred = resolveAiWith(env, requested ? override : null);
-  if (requested && !preferred) {
+  const preferred = requested ? configForPick(env, override.model) ?? resolveAiWith(env, override) : null;
+  // A provider pick with no key is a configuration mistake worth stating; a
+  // catalogue model pick is different, because that model may simply be down.
+  if (requested && !preferred && !configForPick(env, override.model)) {
     return jsonResponse(
       {
         ok: false,
@@ -120,22 +163,27 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
   const system = buildSystemPrompt();
   const outcome = await runChain(
     env,
-    { preferredId: override.model ?? override.provider ?? null, first: requested ? preferred : null },
+    // The pick goes first, but never locks the request: if it is down, retired
+    // or out of quota the chain keeps going, exactly as the panel promises.
+    { preferredId: override.model ?? override.provider ?? null, first: preferred },
     (config) => completeChat(config, system, cleaned),
     (spec) => bumpQuota(env, spec)
   );
 
   if (!outcome.ok) {
-    const first = outcome.attempts[0];
+    const tried = outcome.attempts.length;
+    const summary = outcome.attempts
+      .slice(0, 4)
+      .map((a) => `${a.label}: ${a.error ?? 'failed'}`)
+      .join(' | ');
     return jsonResponse(
       {
         ok: false,
         error: 'model_failed',
-        message: first
-          ? `${first.label}: ${first.error ?? 'failed'}${
-              outcome.attempts.length > 1 ? ` (tried ${outcome.attempts.length} models)` : ''
-            }`
-          : 'No model answered.',
+        message:
+          tried > 0
+            ? `Every model failed after ${tried} attempt${tried === 1 ? '' : 's'}. ${summary}`
+            : 'No model answered.',
         hint:
           outcome.attempts[0]?.hint ??
           (outcome.attempts.length > 0 && outcome.attempts.every((a) => /quota/.test(a.error ?? ''))
@@ -163,7 +211,7 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
     provider: chosen.provider,
     model: chosen.model,
     label: chosen.label ?? chosen.model,
-    fellBack: outcome.attempts.length > 1,
+    fellBack: outcome.attempts.length > 0,
     reply: typeof parsed.reply === 'string' ? parsed.reply : '',
     proposal: parsed.changes ? parsed : null,
   });

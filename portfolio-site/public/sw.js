@@ -6,7 +6,10 @@
  * - Build assets under /_astro/ are content-hashed, so cache-first is safe there.
  * - /api/ and /studio/ are never cached.
  */
-const VERSION = 'v1';
+// Bump this whenever the shell behaviour changes: the activate step deletes
+// every cache whose name does not end in the current version, which is what
+// makes a new deploy visible on the next load instead of a week later.
+const VERSION = 'v3';
 const SHELL_CACHE = `leo-shell-${VERSION}`;
 const ASSET_CACHE = `leo-assets-${VERSION}`;
 const OFFLINE_URL = '/offline/';

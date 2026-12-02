@@ -107,10 +107,11 @@ Every proposal is shown in two forms before publishing: a **preview card rendere
 | --- | --- | --- |
 | `AI_PROVIDER` + `AI_API_KEY` | one provider | `AI_PROVIDER` is `openai`, `anthropic`, `gemini` or `compatible` (any OpenAI-style `/chat/completions` endpoint). `AI_API_KEY` is used with it. |
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` | alternative | Set one of these instead of `AI_API_KEY`; all configured models join the fallback chain. |
-| `GROQ_API_KEY` | free, recommended | Free tier: 30 requests/min, 1,000/day on `llama-3.3-70b-versatile` and 14,400/day on `llama-3.1-8b-instant`. |
+| `GROQ_API_KEY` | free, recommended | Production models only: `openai/gpt-oss-120b` and `openai/gpt-oss-20b`, about 1,000 and 14,400 requests a day on the free tier. Groq retired `llama-3.3-70b-versatile` and `llama-3.1-8b-instant` on 16 August 2026, so they are no longer used. |
 | `CEREBRAS_API_KEY` | free | Free tier on `llama-3.3-70b`, very fast. |
 | `MISTRAL_API_KEY` | free | Free experimental tier on `mistral-small-latest`. |
-| `OPENROUTER_API_KEY` | free | Uses the `:free` model variants. |
+| `CEREBRAS_API_KEY` | free | `llama-3.3-70b` on the free tier. |
+| `OPENROUTER_API_KEY` | free | Uses `openrouter/free` (OpenRouter's own free router) and `google/gemma-4-31b-it:free`. Free tier is 20 requests/min and 50/day, rising to 1,000/day after $10 of lifetime credit. |
 | `DEEPSEEK_API_KEY` | optional | Paid, cheap. |
 | `STUDIO_CACHE` (KV binding) | optional, recommended | Remembers how many requests each model answered today so the Studio can show "12 of 20 used" and skip a model that is out of quota. Without it the counts show as zero but failover still works. |
 | Workers AI binding | free option | Add a **Workers AI** binding (Settings → Functions → Bindings). No key and no card. 10,000 Neurons a day free across the account, then requests fail until 00:00 UTC. The binding name may be `AI`, `CLOUDFLARE_AI`, `Cloudflare-ai` or similar; the Studio finds it and reports the name it used. |
@@ -138,9 +139,25 @@ Every model the deployment can reach is ordered: your own `AI_PROVIDER` + `AI_AP
 - A model is skipped when its daily count is already at its allowance.
 - A 429, quota error, 5xx, timeout or network failure moves on to the **next** model and the reply says which model finally answered.
 - A bad key or a malformed request stops the walk, because trying nine other models would only hide the real problem.
-- `AI_MODEL_ORDER=groq-llama-70b,gemini-flash-lite` pins a custom order.
+- `AI_MODEL_ORDER=groq-gpt-oss-120b,gemini-flash-lite` pins a custom order.
 - The Assistant header lists every model with `free`/`paid` and `N of M today`, plus an **Auto** entry that uses the chain. `GET /api/studio/ai/chat` returns `models[]` with `used`, `dailyQuota` and `exhausted` so the panel can draw the allowance.
 - `POST /api/studio/ai/chat` reports `label`, `fellBack` and `attempts[]`, so a fallback is visible, never silent. When everything fails the message lists each model and why it was skipped.
+- Picking a model in the panel sends its **catalogue id** (`groq-gpt-oss-120b`), which the endpoint maps to the real provider model. A pick that is down, retired or out of quota **does not fail the request**: the chain carries on and the reply says which model actually answered.
+- `GET /api/studio/ai/chat` also returns `keys: { present, missing, unexpected }`. A variable such as `GROQ_KEY` that the Studio never reads appears in `unexpected`, and the panel prints it, so a typo cannot masquerade as a working setup.
+
+### Model IDs, verified 2 December 2026
+
+Provider catalogues move faster than this file does, so the list below is what the code calls today. Anything the provider has retired is removed rather than called.
+
+| Provider | Models in the chain |
+| --- | --- |
+| Workers AI (binding, free) | `@cf/meta/llama-3.3-70b-instruct-fp8-fast`, `@cf/openai/gpt-oss-20b`, `@cf/openai/gpt-oss-120b`, `@cf/meta/llama-4-scout-17b-16e-instruct`, `@cf/zai-org/glm-4.7-flash`, `@cf/qwen/qwen2.5-coder-32b-instruct`, `@cf/mistralai/mistral-small-3.1-24b-instruct` |
+| Groq (free) | `openai/gpt-oss-120b`, `openai/gpt-oss-20b` |
+| Gemini (free) | `gemini-3.8-flash`, `gemini-3.5-flash-lite` |
+| Mistral (free) | `mistral-small-latest` |
+| OpenRouter (free) | `openrouter/free`, `google/gemma-4-31b-it:free` |
+| DeepSeek (paid) | `deepseek-v4.1-flash` |
+| Claude / OpenAI (paid) | `claude-sonnet-5-5`, `claude-haiku-5-5`, `gpt-5.6-terra` |
 
 Retired model IDs are remapped on resolve: `claude-sonnet-4-5` (retired 30 November 2026), `gpt-4.1-mini` (14 January 2027), `gpt-5-mini` (11 December 2026) and `gemini-2.5-flash` (deprecated 1 December 2026).
 
