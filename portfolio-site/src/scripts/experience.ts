@@ -1,4 +1,5 @@
 import { createCleanupRegistry, type CleanupRegistry } from "./lifecycle";
+import { destroyContactForm, initializeContactForm } from "./contact-form";
 import { destroyHeroLab, initializeHeroLab } from "./hero-lab";
 import { destroyLightbox, initializeLightbox } from "./lightbox";
 import {
@@ -10,6 +11,7 @@ let registry: CleanupRegistry | undefined;
 export function destroyExperience() {
   destroyHeroLab();
   destroyLightbox();
+  destroyContactForm();
   registry?.run();
   registry = undefined;
 }
@@ -20,6 +22,7 @@ export function initExperience() {
   // destroyExperience rather than through the registry below.
   initializeHeroLab();
   initializeLightbox();
+  initializeContactForm();
   const controller = new AbortController();
   registry.add(() => controller.abort());
   const listen = (el: EventTarget, event: string, handler: EventListener) =>
@@ -247,19 +250,6 @@ export function initExperience() {
       if (empty) empty.hidden = count > 0;
     }),
   );
-  const form = document.querySelector<HTMLFormElement>(".contact-form");
-  if (form)
-    listen(form, "submit", (event) => {
-      event.preventDefault();
-      if (!form.reportValidity()) return;
-      const data = new FormData(form);
-      const body = `Hello Leo,\n\n${data.get("message")}\n\nFrom: ${data.get("name")} (${data.get("email")})`;
-      const status = form.querySelector(".form-status");
-      if (status)
-        status.textContent =
-          "Your email application should now open. Review the message there before sending.";
-      window.location.href = `mailto:leokmabuku@gmail.com?subject=${encodeURIComponent(String(data.get("subject")))}&body=${encodeURIComponent(body)}`;
-    });
   if ("IntersectionObserver" in window) {
     const observer = new IntersectionObserver(
       (entries) =>

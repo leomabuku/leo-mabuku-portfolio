@@ -342,6 +342,11 @@ content:
         label: Résumé summary paragraph
         type: text
         required: true
+      - name: contactEmail
+        label: Email address printed on the résumé PDF
+        type: string
+        required: true
+        help: "Can be different from the address shown on the website."
       - name: projectSlugs
         label: Projects on the résumé
         type: string

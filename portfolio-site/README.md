@@ -38,14 +38,39 @@ Code and input stay in the browser. The first run loads about 14 MB; regular por
 
 The scheduled public repository refresh writes `src/data/repository-cache.json`. It must never overwrite curated `projects.json` or publish private data. Source links and recorded evidence remain even when a demonstration is removed.
 
-`npm run resume` creates `public/documents/Leo-Mabuku-Resume.pdf`. An uploaded résumé takes precedence when `resume.json` selects `uploaded` mode:
+`npm run resume` creates `public/documents/Leo-Mabuku-Resume.pdf`. The address printed on it is `contactEmail` in `src/data/resume.json`, which can differ from the address the site shows. An uploaded résumé takes precedence when `resume.json` selects `uploaded` mode:
 
 ```sh
 npm run resume:upload -- path/to/resume.pdf
 npm run resume:revert
 ```
 
-The contact form validates fields and opens a pre-addressed message in the visitor's email application. The website does not send or store it.
+The contact form posts to `/api/contact`, which emails the message to Leo. The website does not store it.
+
+## Contact form delivery
+
+`functions/api/contact.ts` is the only part of the site that sends mail. It validates the message, refuses posts sent from another site, answers a filled hidden field exactly like a delivered message, and hands the message to Resend with the visitor's address as reply-to, so replying in Gmail reaches the visitor. With JavaScript off, the browser posts the form itself and the endpoint answers with a small confirmation page.
+
+Set these in Cloudflare Pages → Settings → Variables and Secrets, for both Production and Preview:
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `RESEND_API_KEY` | yes | Resend API key with sending access. Without it the endpoint answers `503 not_configured` and the form says so. |
+| `CONTACT_FROM` | no | Sender, on a domain verified in Resend. Default `Leo Mabuku <hello@leomabuku.me>`. |
+| `CONTACT_TO` | no | Inbox that receives the message. Default `leokmabuku@gmail.com`. |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | no | Cloudflare Turnstile. Set both or neither. The contact page shows the widget only when both are set. |
+
+An optional KV binding named `CONTACT_KV` (Settings → Functions → KV namespace bindings) turns on a limit of five messages an hour per address. The counter key is a salted hash, so no address is stored. Without the binding there is no limit.
+
+To try it locally, build the site and run the Pages runtime with a `.dev.vars` file (git-ignored):
+
+```sh
+npm run build
+printf 'RESEND_API_KEY=re_your_key\n' > .dev.vars
+npx wrangler pages dev dist --compatibility-date=2026-08-11
+```
+
+The pinned Wrangler binary accepts compatibility dates up to 2026-08-11, so pass that date until Wrangler is upgraded.
 
 ## Browser QA
 
