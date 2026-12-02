@@ -72,6 +72,58 @@ npx wrangler pages dev dist --compatibility-date=2026-08-11
 
 The pinned Wrangler binary accepts compatibility dates up to 2026-08-11, so pass that date until Wrangler is upgraded.
 
+## Leo Studio assistant
+
+`/studio/` includes an Assistant tab that turns a plain-language request into a reviewable set of file edits and, on approval, a pull request. It never writes to `master` directly.
+
+**How it works**
+
+1. `POST /api/studio/ai/chat` sends Leo's message plus a factual snapshot of `profile.json`, `projects.json` and `notes.ts` to the configured model, and asks for one JSON object containing a short reply and the complete new file contents.
+2. The response is validated in `functions/api/studio/ai/_lib.ts`: valid JSON, an allowlisted path, a file-size budget, and `name: "Leo Mabuku"` preserved in `profile.json`.
+3. The Studio UI shows every proposed file with line and byte counts. Nothing is sent until **Send to GitHub as PR** is pressed.
+4. `POST /api/studio/ai/apply` re-validates the proposal and uses the GitHub Git Data API to commit every file in a single commit on a `studio/ai-*` branch, then opens a pull request against `master`. The Pages build for that PR is the preview; merging is still a human decision.
+
+**Allowed edit surface**
+
+| Path | Purpose |
+| --- | --- |
+| `src/data/profile.json` | Identity, status line, availability, intro, contact links |
+| `src/data/projects.json` | Project copy, stack, links |
+| `src/data/notes.ts` | The note index |
+| `src/pages/notes/<slug>.astro` | A note article page |
+
+Anything else, including configuration, functions, workflows and other data files, is rejected before a network call is made.
+
+**Configuration** (Cloudflare Pages → Settings → Variables and Secrets, Production)
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `AI_PROVIDER` + `AI_API_KEY` | one provider | `AI_PROVIDER` is `openai`, `anthropic`, `gemini` or `compatible` (any OpenAI-style `/chat/completions` endpoint). `AI_API_KEY` is used with it. |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` | alternative | Set one of these instead of `AI_API_KEY`; Anthropic is preferred, then OpenAI, then Gemini. |
+| Workers AI binding | free option | Add a **Workers AI** binding (Settings → Functions → Bindings). No key and no card. 10,000 Neurons a day free across the account, then requests fail until 00:00 UTC. The binding name may be `AI`, `CLOUDFLARE_AI`, `Cloudflare-ai` or similar; the Studio finds it and reports the name it used. |
+| `AI_MODEL` | no | Overrides the default model (`gpt-5.6-terra`, `claude-sonnet-5-5`, `gemini-3.8-flash`). Required for `compatible`. Retired IDs such as `claude-sonnet-4-5` or `gpt-4.1-mini` are remapped automatically. |
+| `AI_MAX_TOKENS` | no | Output ceiling, 1024 to 32000. Default 16000, which fits a full rewrite of `projects.json` (about 46 KB). |
+| `AI_BASE_URL` | only for `compatible` | Base URL of an OpenAI-compatible API, for example `https://api.groq.com/openai/v1`. `AI_PROVIDER` may be omitted when this is set. |
+| `GITHUB_TOKEN` | yes, to publish | Fine-grained token with **Contents: Read and write** on `leomabuku/leo-mabuku-portfolio`. Also used by the Site Editor. |
+
+Ready-made values for `compatible`:
+
+| Provider | `AI_BASE_URL` | `AI_MODEL` |
+| --- | --- | --- |
+| DeepSeek | `https://api.deepseek.com` | `deepseek-chat` |
+| Groq | `https://api.groq.com/openai/v1` | `llama-3.3-70b-versatile` |
+| OpenRouter | `https://openrouter.ai/api/v1` | `anthropic/claude-sonnet-4.5` or any listed model |
+| Together | `https://api.together.xyz/v1` | e.g. `meta-llama/Llama-3.3-70B-Instruct-Turbo` |
+| Ollama (self-hosted) | `http://your-host:11434/v1` | e.g. `qwen2.5-coder:14b` |
+
+If a provider rejects `response_format: json_object`, the endpoint retries once without it and relies on the prompt plus the JSON extractor, so most OpenAI-style services work unchanged.
+
+Several providers may be set at once. Default order is Anthropic, then OpenAI, then Gemini, with Workers AI used only when selected in the picker; the Assistant header has a model picker so a single request can use any configured provider without changing variables. Retired model IDs are remapped on resolve: `claude-sonnet-4-5` (retired 30 November 2026), `gpt-4.1-mini` (14 January 2027), `gpt-5-mini` (11 December 2026) and `gemini-2.5-flash` (deprecated 1 December 2026).
+
+The Assistant tab has a **Test connection** button (`GET /api/studio/ai/check`) that sends one tiny prompt and reports the exact provider error, so a bad key or retired model shows up in the panel instead of failing silently.
+
+Without an AI key the tab explains what to add. Without `GITHUB_TOKEN` the proposal can still be reviewed and copied, but publishing is disabled.
+
 ## Browser QA
 
 In development only, add `?qa=1` to a route and select **Audit this page** to run axe-core, inspect viewport overflow and detect broken images. The audit panel and axe-core are excluded from production. Browser extension UI is excluded from the site audit. Automated checks supplement visual, keyboard and interaction checks; they are not an accessibility certification.

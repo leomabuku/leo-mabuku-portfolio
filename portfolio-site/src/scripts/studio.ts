@@ -62,6 +62,7 @@ interface ContentResponse {
 }
 
 let currentTab = 'overview';
+let messageFilter: 'all' | 'unread' | 'read' | 'archived' = 'all';
 let overviewData: OverviewResponse | null = null;
 let contentData: ContentResponse | null = null;
 
@@ -141,10 +142,21 @@ async function renderMessages() {
     panelEl.innerHTML = '<h2>Messages</h2><p class="studio-muted">No messages yet.</p>';
     return;
   }
+  const filtered = messageFilter === 'all'
+    ? data.messages
+    : data.messages.filter((m) => m.status === messageFilter);
+
   panelEl.innerHTML = `
-    <h2>Messages</h2>
+    <h2>Messages (${filtered.length})</h2>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:1rem;">
+      ${(['all', 'unread', 'read', 'archived'] as const)
+        .map(
+          (f) => `<button type="button" class="studio-btn ${messageFilter === f ? '' : 'secondary'}" data-msg-filter="${f}" style="padding:0.35rem 0.75rem;font-size:0.8rem;text-transform:capitalize;">${f}</button>`
+        )
+        .join('')}
+    </div>
     <div class="studio-list">
-      ${data.messages
+      ${filtered
         .map(
           (m) => `
         <div class="studio-row">
@@ -155,18 +167,66 @@ async function renderMessages() {
           <p style="margin:0.65rem 0 0.5rem;">${escapeHtml(m.message)}</p>
           <div class="studio-row-head" style="margin-top:0.5rem;">
             <span class="studio-muted" style="font-size:0.8rem;">${escapeHtml(m.created_at)}</span>
-            <div style="display:flex;gap:0.5rem;">
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
               ${m.status === 'unread' ? `<button type="button" class="studio-btn secondary" data-msg-action="read" data-msg-id="${escapeHtml(m.id)}">Mark read</button>` : ''}
               ${m.status !== 'archived' ? `<button type="button" class="studio-btn secondary" data-msg-action="archived" data-msg-id="${escapeHtml(m.id)}">Archive</button>` : ''}
-              <a class="studio-btn secondary" href="mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent('Re: ' + m.subject)}">Reply</a>
+              <button type="button" class="studio-btn secondary" data-reply-toggle="${escapeHtml(m.id)}">Reply</button>
             </div>
           </div>
+          <form data-reply-form="${escapeHtml(m.id)}" data-reply-to="${escapeHtml(m.email)}" data-reply-subject="${escapeHtml('Re: ' + m.subject)}" hidden style="margin-top:0.85rem;display:flex;flex-direction:column;gap:0.5rem;">
+            <textarea rows="3" required placeholder="Write your reply…" style="width:100%;padding:0.6rem;border-radius:8px;border:1px solid var(--st-border);background:var(--st-bg);color:var(--st-text);font-family:inherit;"></textarea>
+            <div style="display:flex;gap:0.5rem;align-items:center;">
+              <button type="submit" class="studio-btn">Send via Resend</button>
+              <span class="studio-muted" data-reply-status style="font-size:0.82rem;"></span>
+            </div>
+          </form>
         </div>
       `
         )
         .join('')}
     </div>
   `;
+
+  for (const btn of panelEl.querySelectorAll<HTMLButtonElement>('[data-msg-filter]')) {
+    btn.addEventListener('click', () => {
+      messageFilter = (btn.dataset.msgFilter as typeof messageFilter) || 'all';
+      void renderMessages();
+    });
+  }
+
+  for (const btn of panelEl.querySelectorAll<HTMLButtonElement>('[data-reply-toggle]')) {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.replyToggle;
+      const form = panelEl.querySelector<HTMLFormElement>(`[data-reply-form="${id}"]`);
+      if (form) form.hidden = !form.hidden;
+    });
+  }
+
+  for (const form of panelEl.querySelectorAll<HTMLFormElement>('[data-reply-form]')) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = form.dataset.replyForm;
+      const to = form.dataset.replyTo;
+      const subject = form.dataset.replySubject;
+      const textarea = form.querySelector('textarea');
+      const statusEl = form.querySelector<HTMLElement>('[data-reply-status]');
+      const text = textarea?.value.trim();
+      if (!id || !to || !subject || !text || !statusEl) return;
+      statusEl.textContent = 'Sending…';
+      const res = await fetch('/api/studio/reply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, to, subject, text }),
+      });
+      if (res.ok) {
+        statusEl.textContent = 'Sent!';
+        overviewData = null;
+        setTimeout(() => void renderMessages(), 700);
+      } else {
+        statusEl.textContent = 'Failed to send.';
+      }
+    });
+  }
 
   for (const btn of panelEl.querySelectorAll<HTMLButtonElement>('[data-msg-action]')) {
     btn.addEventListener('click', async () => {
@@ -220,6 +280,88 @@ async function renderProjects() {
         .join('')}
     </div>
   `;
+}
+
+async function renderAssistant() {
+  panelEl.innerHTML = '';
+  const { createAssistant } = await import('./studio-assistant.ts');
+  await createAssistant().mount(panelEl);
+}
+
+async function renderEditor() {
+  panelEl.innerHTML = '<h2>Site Editor</h2><p class="studio-muted">Loading…</p>';
+  const res = await fetch('/api/studio/profile');
+  if (!res.ok) {
+    panelEl.innerHTML = '<h2>Site Editor</h2><p class="studio-muted">Failed to load site profile.</p>';
+    return;
+  }
+  const data = (await res.json()) as {
+    canPublish: boolean;
+    profile: { name: string; status: string; location: string; email: string; tagline?: string };
+  };
+  const p = data.profile;
+
+  panelEl.innerHTML = `
+    <h2>Site Editor · Public Profile</h2>
+    <p class="studio-muted" style="margin-bottom:1.25rem;">Edit your public site details, preview how they appear on <code>leomabuku.me</code>, and publish directly to GitHub + Cloudflare Pages.</p>
+    <div class="studio-grid" style="grid-template-columns:repeat(auto-fit,minmax(290px,1fr));align-items:start;">
+      <form id="studio-editor-form" class="studio-card" style="display:flex;flex-direction:column;gap:0.85rem;">
+        <label style="display:flex;flex-direction:column;gap:0.3rem;font-size:0.85rem;">
+          <span class="studio-muted">Availability Status</span>
+          <input name="status" value="${escapeHtml(p.status)}" required style="padding:0.55rem;border-radius:8px;border:1px solid var(--st-border);background:var(--st-bg);color:var(--st-text);" />
+        </label>
+        <label style="display:flex;flex-direction:column;gap:0.3rem;font-size:0.85rem;">
+          <span class="studio-muted">Location</span>
+          <input name="location" value="${escapeHtml(p.location)}" required style="padding:0.55rem;border-radius:8px;border:1px solid var(--st-border);background:var(--st-bg);color:var(--st-text);" />
+        </label>
+        <label style="display:flex;flex-direction:column;gap:0.3rem;font-size:0.85rem;">
+          <span class="studio-muted">Public Email</span>
+          <input name="email" type="email" value="${escapeHtml(p.email)}" required style="padding:0.55rem;border-radius:8px;border:1px solid var(--st-border);background:var(--st-bg);color:var(--st-text);" />
+        </label>
+        <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;margin-top:0.25rem;">
+          <button type="submit" class="studio-btn" ${data.canPublish ? '' : 'disabled'}>Publish to Site</button>
+          <span id="studio-editor-status" class="studio-muted" style="font-size:0.84rem;">${data.canPublish ? '' : 'Add GITHUB_TOKEN in Cloudflare Pages to enable publishing.'}</span>
+        </div>
+      </form>
+      <div class="studio-card">
+        <div class="label">Live Preview · Footer &amp; Contact</div>
+        <h3 style="margin:0.75rem 0 0.35rem;font-size:1.25rem;">${escapeHtml(p.name)}</h3>
+        <p id="preview-status" style="margin:0 0 0.5rem;color:var(--st-accent);font-size:0.92rem;">${escapeHtml(p.status)}</p>
+        <p class="studio-muted" style="margin:0;font-size:0.86rem;">
+          <span id="preview-location">${escapeHtml(p.location)}</span> · <span id="preview-email">${escapeHtml(p.email)}</span>
+        </p>
+      </div>
+    </div>
+  `;
+
+  const form = document.getElementById('studio-editor-form') as HTMLFormElement;
+  const statusEl = document.getElementById('studio-editor-status') as HTMLElement;
+  const prevStatus = document.getElementById('preview-status') as HTMLElement;
+  const prevLoc = document.getElementById('preview-location') as HTMLElement;
+  const prevEmail = document.getElementById('preview-email') as HTMLElement;
+
+  form.addEventListener('input', () => {
+    const fd = new FormData(form);
+    prevStatus.textContent = String(fd.get('status') || '');
+    prevLoc.textContent = String(fd.get('location') || '');
+    prevEmail.textContent = String(fd.get('email') || '');
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    statusEl.textContent = 'Publishing to GitHub…';
+    const putRes = await fetch('/api/studio/profile', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        status: fd.get('status'),
+        location: fd.get('location'),
+        email: fd.get('email'),
+      }),
+    });
+    statusEl.textContent = putRes.ok ? 'Published! Cloudflare Pages is deploying.' : 'Publish failed.';
+  });
 }
 
 async function renderNotes() {
@@ -292,8 +434,10 @@ async function selectTab(tab: string) {
     btn.setAttribute('aria-selected', String(btn.dataset.studioTab === tab));
   }
   if (tab === 'overview') await renderOverview();
+  else if (tab === 'assistant') await renderAssistant();
   else if (tab === 'messages') await renderMessages();
   else if (tab === 'projects') await renderProjects();
+  else if (tab === 'editor') await renderEditor();
   else if (tab === 'notes') await renderNotes();
   else if (tab === 'audit') await renderAudit();
 }
