@@ -38,7 +38,7 @@ Code and input stay in the browser. The first run loads about 14 MB; regular por
 
 The scheduled public repository refresh writes `src/data/repository-cache.json`. It must never overwrite curated `projects.json` or publish private data. Source links and recorded evidence remain even when a demonstration is removed.
 
-`npm run resume` creates `public/documents/Leo-Mabuku-Resume.pdf`. An uploaded résumé takes precedence when `resume.json` selects `uploaded` mode:
+`npm run resume` creates `public/documents/Leo-Mabuku-Resume.pdf`. The address printed on it is `contactEmail` in `src/data/resume.json`, which can differ from the address the site shows. An uploaded résumé takes precedence when `resume.json` selects `uploaded` mode:
 
 ```sh
 npm run resume:upload -- path/to/resume.pdf

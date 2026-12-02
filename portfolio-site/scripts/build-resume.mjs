@@ -43,6 +43,16 @@ const hackathons = read('hackathons');
 const projects = read('projects');
 const resume = read('resume');
 
+/** The résumé prints its own address, which does not have to match the one the site shows. */
+const contactEmail = resume.contactEmail;
+if (!contactEmail) {
+  console.error(
+    '\n✖ resume.json has no "contactEmail".\n' +
+      '  That is the address printed on the generated résumé PDF.\n',
+  );
+  process.exit(1);
+}
+
 const INK = '#111312';
 const MUTED = '#5b605d';
 const RULE = '#c9cdc6';
@@ -164,7 +174,7 @@ function generate() {
   const contactLines = [
     `${profile.location}`,
     profile.phone,
-    profile.email,
+    contactEmail,
     'leo-mabuku-portfolio.pages.dev',
     'linkedin.com/in/leo-mabuku-7a2645330',
   ];
@@ -263,7 +273,7 @@ function generate() {
   doc.page.margins.bottom = 0;
   doc.font('Helvetica').fontSize(7).fillColor('#9aa09a')
     .text(
-      `${profile.github.replace('https://', '')}  ·  ${profile.email}  ·  ${profile.phone}`,
+      `${profile.github.replace('https://', '')}  ·  ${contactEmail}  ·  ${profile.phone}`,
       MARGIN,
       PAGE_H - 26,
       { width: CONTENT_W, align: 'center', lineBreak: false },

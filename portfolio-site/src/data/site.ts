@@ -154,6 +154,8 @@ export const resumeSettingsSchema = z.object({
   /** "generated" renders the PDF from the data below; "uploaded" ships your own file untouched. */
   source: z.enum(['generated', 'uploaded']),
   summary: z.string().min(1),
+  /** Printed on the generated PDF. Separate from the site's public address on purpose. */
+  contactEmail: z.string().email(),
   projectSlugs: z.array(z.string().min(1)),
   experienceTitles: z.array(z.string().min(1)),
   showHackathon: z.boolean(),
