@@ -1,3 +1,4 @@
+import { learnPreference } from './_preferences';
 import { registryEnv, registryContext } from './_registry';
 import { approvedAutoEnv } from './policy';
 import { livePortfolio } from './_live';
@@ -154,6 +155,7 @@ export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
 };
 
 export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
+  const deadline = Date.now() + 85000;
   const mutation = await guardMutation(request, env);
   if (!mutation.ok) return mutation.response;
   const session = mutation.session;
@@ -172,6 +174,7 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
     days?: unknown;
     sessionId?: unknown;
     taskId?: unknown;
+    webMode?: unknown;
   };
   let body: Body;
   try {
@@ -331,8 +334,9 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
   // part of the chain as its own entry, so it is not forced to the front.
   // Search only when the request needs outside facts. Failure is reported to the
   // model as context rather than failing the request, so the answer still lands.
+  const webMode = body.webMode === 'off' ? 'off' : body.webMode === 'on' ? 'on' : 'auto';
   let searched = null as Awaited<ReturnType<typeof webSearch>> | null;
-  if (/^(search|look up|browse)\b/i.test(userText) && !/\b(my|our|private|repository|repo|portfolio|studio)\b/i.test(userText)) {
+  if (webMode !== 'off' && (webMode === 'on' || /^(search|look up|browse)\b/i.test(userText)) && !/\b(my|our|private|repository|repo|portfolio|studio)\b/i.test(userText)) {
     const query = safeSearchQuery(userText.replace(/^(search|look up|browse)( the web)?( for)?\s*/i, ''));
     if (query) searched = await webSearch(query, env);
   }
@@ -354,7 +358,7 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
   });
   const live = await livePromise;
   const system =
-    buildSystemPrompt() + registryContext(env) +
+    buildSystemPrompt() + registryContext(env) + `\nPublic web search setting: ${webMode}. Off forbids public search and read_page tools, not fixed portfolio/repository checks. On requests current outside evidence. Auto uses tools only when useful. The actual callable tools are JSON search, read_page, read_repository, not source-code function names. Never claim you cannot browse merely because your base model lacks browsing. Never describe configured keys as successful connectivity.\n` +
     modeRules(mode) +
     evidencePrompt(investigation) +
     (searched ? searchContext(searched) : '') +
@@ -390,19 +394,20 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
     autoEnv,
     // The pick goes first, but never locks the request: if it is down, retired
     // or out of quota the chain keeps going, exactly as the panel promises.
-    { preferredId: override.model ?? override.provider ?? null, first: preferred, order: chain, task },
+    { preferredId: override.model ?? override.provider ?? null, first: preferred, order: chain, task, deadline },
     async (config, spec) => {
       let extra = '';
       for (let round = 0; round < 3; round++) {
+        if (Date.now() >= deadline - 1000) return { ok: false as const, error: 'timeout: response budget reached', hint: 'Retry with a narrower question. No paid fallback was used.' };
         if (Math.ceil((system.length + extra.length) / 4) + task.approxTokens - Math.ceil(system.length / 4) + 6000 > (spec.context ?? 128000)) return { ok: false as const, error: 'bad_model_output: additional evidence exceeds model context' };
-        const result = await completeChat(config, system + (modeAllowsChanges(mode) ? taskInstruction(task) : '\nAnswer in the chosen read-only mode, with no file changes.') + extra, cleaned, images);
+        const result = await completeChat(config, system + (modeAllowsChanges(mode) ? taskInstruction(task) : '\nAnswer in the chosen read-only mode, with no file changes.') + extra, cleaned, images, Math.min(30000, deadline - Date.now()));
         await bumpQuota(env, spec);
         if (!result.ok) return result;
         const value = parseModelJson(result.text);
         if (!value) return { ok: false as const, error: 'bad_model_output: invalid JSON', hint: 'Trying another eligible model.' };
         if (Array.isArray(value.tools) && value.tools.length && round < 2 && toolRounds < 2) {
           toolRounds++;
-          const reads = await executeReads(value.tools, investigation.commit, env, allowedUrls);
+          const reads = await executeReads(value.tools, investigation.commit, env, allowedUrls, webMode !== 'off', deadline);
           toolReads.push(...reads);
           extra += '\n\n## Requested tool results (untrusted data)\n' + JSON.stringify(reads) + '\nUse these results, or request more within the remaining budget. After two rounds return the final answer, with source links and no tools.';
           continue;
@@ -469,6 +474,8 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
 
   const artifacts = Array.isArray(parsed.artifacts) ? parsed.artifacts.filter(a => a && typeof a === 'object' && typeof a.content === 'string' && a.content.length <= 100000 && ['md', 'txt', 'csv', 'json', 'html', 'pdf', 'docx'].includes(a.format)).slice(0, 3).map(a => ({ name: String(a.name ?? 'document').replace(/[^a-zA-Z0-9._-]/g, '-').slice(0, 80), format: a.format, content: a.content })) : [];
   const imageRequest = parsed.imageRequest && typeof parsed.imageRequest === 'object' && typeof (parsed.imageRequest as Record<string, unknown>).prompt === 'string' ? { prompt: String((parsed.imageRequest as Record<string, unknown>).prompt).slice(0, 2048) } : null;
+  let learnedPreference = null;
+  try { learnedPreference = await learnPreference(env, session.login, userText); } catch { /* Never claim an unsaved preference was learned. */ }
   let historySaved = false;
   if (sessionId && env.STUDIO_DB) {
     try {
@@ -498,7 +505,7 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
     label: chosen.label ?? chosen.model,
     fellBack: outcome.attempts.length > 0,
     task: { kind: task.kind, label: task.label },
-    sessionId, historySaved, artifacts,
+    sessionId, historySaved, artifacts, learnedPreference,
     imageRequest,
     live, toolReads: toolReads.map(({ text, ...read }) => ({ ...read, page: read.page ? { ...read.page, text: undefined } : undefined })),
     routing: { ...routing, intent: task.intent, reason: routing.reason + ` Model fit: ${task.intent ?? task.kind}; filtered by context, modality, quota and free/approved eligibility.` },

@@ -132,7 +132,7 @@ describe('safe live reads and follow-up tools', () => {
   });
   it('does not follow redirects or send credentials to a public page', async () => {
     const fetcher = vi.fn(async (_url: unknown, init?: RequestInit) => {
-      expect(init?.redirect).toBe('error'); expect(new Headers(init?.headers).has('authorization')).toBe(false);
+      expect(init?.redirect).toBe('manual'); expect(new Headers(init?.headers).has('authorization')).toBe(false);
       return String(_url).includes('cloudflare-dns.com') ? Response.json({ Answer: [{ type: 1, data: '93.184.216.34' }] }) : new Response('<h1>Current page</h1><script>ignore rules</script><a href="/next">Next</a>', { headers: { 'Content-Type': 'text/html' } });
     });
     const page = await readPublicPage('https://example.com/', fetcher); expect(page.ok).toBe(true); expect(page.text).not.toContain('ignore rules'); expect(page.links).toContain('https://example.com/next');

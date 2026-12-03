@@ -25,7 +25,7 @@ async function github<T>(path: string, env: StudioEnv): Promise<T> {
 /** Check the actual deployed commit. During a rollout or when metadata is
  * absent, cleanup refuses to guess which source is live. */
 async function assertPublished(head: string): Promise<void> {
-  const response = await fetch('https://leomabuku.me/', { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000) });
+  const response = await fetch('https://leomabuku.me/', { cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(10000) });
   if (!response.ok) throw new Error('Published site unavailable; media cleanup skipped.');
   const html = await response.text();
   if (!html.includes(`name="studio-source-commit" content="${head}"`)) throw new Error('Published commit does not match master; media cleanup skipped.');

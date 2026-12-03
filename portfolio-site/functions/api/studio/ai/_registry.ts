@@ -62,10 +62,11 @@ export async function refreshRegistry(env: AiEnv, now = new Date()): Promise<{ c
   if (!env.STUDIO_DB || !env.OPENROUTER_API_KEY?.trim()) return { activated: 0, candidates: 0, skipped: 'OpenRouter key and D1 required' };
   const previous = await getState<RegistrySnapshot>(env, REGISTRY_KEY);
   if (validSnapshot(previous) && now.getTime() - Date.parse(previous.checkedAt) < 20 * 3600000) return { checkedAt: previous.checkedAt, activated: previous.models.filter(m => m.verifiedAt).length, candidates: previous.models.length, skipped: 'Checked within 20 hours' };
+  const deadline = Date.now() + 60000;
   const rows: any[] = [];
   let complete = false;
   for (let offset = 0; offset < 2500; offset += 500) {
-    const response = await fetch(`${BASE}/models?limit=500&offset=${offset}`, { headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY.trim()}`, Accept: 'application/json' }, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(10000) });
+    const response = await fetch(`${BASE}/models?limit=500&offset=${offset}`, { headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY.trim()}`, Accept: 'application/json' }, redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error(`Official model catalogue HTTP ${response.status}; previous registry retained`);
     const body = JSON.parse(await boundedText(response, 4000000));
     if (!Array.isArray(body.data) || !body.data.length && offset === 0) throw new Error('Empty or invalid model catalogue; previous registry retained');
@@ -92,8 +93,8 @@ export async function refreshRegistry(env: AiEnv, now = new Date()): Promise<{ c
   }
   let probes = 0;
   if (env.AI_MODEL_DISCOVERY === 'true') for (const model of candidates.filter(m => !m.verifiedAt)) {
-    if (probes++ >= 3) break;
-    const answer = await completeChat({ provider: 'compatible', baseUrl: BASE, key: env.OPENROUTER_API_KEY.trim(), model: model.model, maxTokens: '128' }, 'Connectivity test. Return only a JSON object with reply equal to ready and changes equal to an empty array.', [{ role: 'user', content: 'Return the requested JSON.' }]);
+    if (probes++ >= 3 || Date.now() >= deadline - 1000) break;
+    const answer = await completeChat({ provider: 'compatible', baseUrl: BASE, key: env.OPENROUTER_API_KEY.trim(), model: model.model, maxTokens: '128' }, 'Connectivity test. Return only a JSON object with reply equal to ready and changes equal to an empty array.', [{ role: 'user', content: 'Return the requested JSON.' }], [], Math.min(12000, deadline - Date.now()));
     if (!answer.ok) continue;
     try { const body = JSON.parse(answer.text); if (body.reply === 'ready' && Array.isArray(body.changes) && body.changes.length === 0) model.verifiedAt = now.toISOString(); } catch { /* Unusable JSON output never enables a model. */ }
   }

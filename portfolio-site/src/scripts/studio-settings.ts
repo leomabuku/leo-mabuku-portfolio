@@ -5,6 +5,7 @@
  * shown as ready if the binding it needs is present on this deployment, so the
  * page cannot claim a database exists when it does not.
  */
+import { renderAssistantPreferences } from './studio-assistant-memory';
 import { studioFetch } from './studio-api.ts';
 
 interface Overview {
@@ -71,9 +72,10 @@ export async function renderSettings(panel: HTMLElement): Promise<void> {
       </p>
     </section>
 
+    <div data-assistant-settings></div>
     <h3 style="font-size:1rem;margin:1.5rem 0 0.6rem;">Bindings and keys</h3>
     <p class="studio-muted" style="font-size:0.84rem;margin:0 0 0.6rem;">
-      Each row is a live check against this deployment, not a reminder of what should be set.
+      Rows report bindings and configuration on this deployment, not end-to-end connectivity.
       A missing optional service is described by what it costs, not by a red cross.
     </p>
     <div class="studio-list">
@@ -177,6 +179,8 @@ export async function renderSettings(panel: HTMLElement): Promise<void> {
     <button type="button" class="studio-btn secondary" id="studio-revoke-all">Sign out everywhere</button>
     <p class="studio-muted" id="studio-revoke-status" style="margin:0.5rem 0 0;font-size:0.84rem;"></p>
   `;
+
+  void renderAssistantPreferences(panel.querySelector<HTMLElement>('[data-assistant-settings]')!);
 
   panel.querySelector('#studio-create-tables')?.addEventListener('click', async (event) => {
     const button = event.currentTarget as HTMLButtonElement;
