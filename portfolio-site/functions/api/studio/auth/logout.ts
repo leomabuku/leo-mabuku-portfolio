@@ -1,11 +1,5 @@
 import type { StudioEnv } from '../_lib/session';
-import {
-  allowedStudioOrigins,
-  clearSessionCookie,
-  jsonResponse,
-  verifySession,
-  writeAuditLog,
-} from '../_lib/session';
+import { allowedStudioOrigins, clearSessionCookie, jsonResponse, verifySession, writeAuditLog } from '../_lib/session';
 import { checkMutationAllowed } from '../_lib/security';
 
 /**

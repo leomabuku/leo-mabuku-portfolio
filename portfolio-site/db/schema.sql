@@ -121,3 +121,29 @@ CREATE TABLE IF NOT EXISTS studio_state (
   value TEXT NOT NULL,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Bearer tokens for the Android app.
+--
+-- The web Studio uses a signed cookie. A native app cannot use a cookie well:
+-- it has no browser origin for the CSRF check, and it must hold the credential
+-- in the Android Keystore rather than a cookie jar. So the app receives an
+-- opaque token instead.
+--
+-- Only a SHA-256 hash of the token is stored. If the database were ever exposed,
+-- no working token could be recovered from it — the same reason passwords are
+-- hashed. `iat` is kept so "sign out everywhere" can revoke app tokens too.
+CREATE TABLE IF NOT EXISTS studio_mobile_tokens (
+  token_hash TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  issued_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  last_used_at INTEGER,
+  revoked_at INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_mobile_tokens_actor
+  ON studio_mobile_tokens (actor);
+
+CREATE INDEX IF NOT EXISTS idx_mobile_tokens_expires
+  ON studio_mobile_tokens (expires_at);

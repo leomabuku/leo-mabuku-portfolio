@@ -1,8 +1,8 @@
 import type { StudioEnv } from '../_lib/session';
-import { jsonResponse, verifySession } from '../_lib/session';
+import { jsonResponse, verifyAnySession } from '../_lib/session';
 
 export const onRequestGet: PagesFunction<StudioEnv> = async ({ request, env }) => {
-  const session = await verifySession(request, env);
+  const session = await verifyAnySession(request, env);
   if (!session) {
     return jsonResponse({
       authenticated: false,

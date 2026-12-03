@@ -1,18 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:label="Leo Studio"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.NoActionBar">
+
+        <!--
+          allowBackup is false on purpose. The token is encrypted with a Keystore
+          key that never leaves the device, so a backup would restore a token the
+          app cannot decrypt — and a backup file is one more place a credential
+          could be copied from. Signing in again costs one code.
+        -->
+
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!--
+              The browser sign-in redirects back to leo-studio://auth?token=…
+              Only this app can receive that scheme, which is why the bearer token
+              is not also put in a web page or a QR code.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="leo-studio" android:host="auth" />
             </intent-filter>
         </activity>
     </application>

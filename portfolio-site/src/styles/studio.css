@@ -1741,3 +1741,18 @@ body.studio-sheet-open { overflow: hidden; }
 @media (max-width: 520px) {
   .studio-media-grid { grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); }
 }
+
+/* The one-time code, sized to read off a screen and type on a phone. */
+.studio-mobile-code {
+  font-family: var(--st-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 1.05rem;
+  letter-spacing: 0.06em;
+  line-height: 1.6;
+  word-break: break-all;
+  padding: 0.7rem 0.8rem;
+  border: 1px dashed var(--st-border-soft);
+  border-radius: 8px;
+  margin: 0;
+  cursor: copy;
+  user-select: all;
+}

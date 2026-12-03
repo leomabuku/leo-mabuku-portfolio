@@ -1,5 +1,5 @@
 import type { StudioEnv } from '../_lib/session';
-import { guardMutation, jsonResponse, verifySession, writeAuditLog } from '../_lib/session';
+import { guardMutation, jsonResponse, unauthorizedMessage, verifyAnySession, writeAuditLog } from '../_lib/session';
 import { SCHEMA_STATEMENTS } from './_statements';
 
 /**
@@ -27,11 +27,16 @@ const TABLES = [
   'content_revisions',
   'content_releases',
   'studio_state',
+  'studio_mobile_tokens',
 ];
 
 export const onRequestGet: PagesFunction<SchemaEnv> = async ({ request, env }) => {
-  const session = await verifySession(request, env);
-  if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
+  const session = await verifyAnySession(request, env);
+  if (!session) {
+    // A phone that was signed out or has an expired token must be told which, so
+    // the app can send the user to sign-in with a reason instead of a dead screen.
+    return jsonResponse({ ok: false, error: 'unauthorized', message: unauthorizedMessage(request, env) }, 401);
+  }
 
   if (!env.STUDIO_DB) return jsonResponse({ ok: true, dbConnected: false, tables: [] });
 

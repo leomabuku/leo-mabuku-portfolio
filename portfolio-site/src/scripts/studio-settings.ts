@@ -33,6 +33,7 @@ const REQUIRED_TABLES = [
   ['content_revisions', 'Content history (rollback)'],
   ['content_releases', 'Publishing history'],
   ['studio_state', 'Session revocation'],
+  ['studio_mobile_tokens', 'Android app sign-in'],
 ] as const;
 
 export async function renderSettings(panel: HTMLElement): Promise<void> {
@@ -128,6 +129,14 @@ export async function renderSettings(panel: HTMLElement): Promise<void> {
       ).join('')}
     </div>
 
+    <h3 style="font-size:1rem;margin:2rem 0 0.6rem;">Android app</h3>
+    <p class="studio-muted" style="font-size:0.86rem;margin:0 0 0.75rem;">
+      Signing in on the phone takes one code. It works once and expires in five minutes.
+      The app never sees your GitHub password.
+    </p>
+    <button type="button" class="studio-btn" id="studio-mobile-code">Sign in a phone</button>
+    <div id="studio-mobile-result" hidden style="margin-top:0.75rem;"></div>
+
     <h3 style="font-size:1rem;margin:2rem 0 0.6rem;">Sessions</h3>
     <p class="studio-muted" style="font-size:0.86rem;margin:0 0 0.75rem;">
       Signing out everywhere ends every session on every device, including this one.
@@ -155,6 +164,39 @@ export async function renderSettings(panel: HTMLElement): Promise<void> {
     }
     if (result.ok && result.data?.ok) setTimeout(() => void renderSettings(panel), 900);
     else button.disabled = false;
+  });
+
+  panel.querySelector('#studio-mobile-code')?.addEventListener('click', async (event) => {
+    const button = event.currentTarget as HTMLButtonElement;
+    const out = panel.querySelector<HTMLElement>('#studio-mobile-result');
+    button.disabled = true;
+    const result = await studioFetch<{ code?: string; expiresInSeconds?: number }>('/api/studio/auth/token', {
+      method: 'POST',
+      body: JSON.stringify({ label: 'Android app' }),
+    });
+    button.disabled = false;
+    if (!out) return;
+
+    out.hidden = false;
+    if (result.ok && result.data?.code) {
+      // Large, monospace, selectable: the whole point is reading it off this
+      // screen and typing it on another device.
+      out.innerHTML = `
+        <p class="studio-muted" style="margin:0 0 0.4rem;font-size:0.82rem;">
+          Type this in the app within ${Math.round((result.data.expiresInSeconds ?? 300) / 60)} minutes:
+        </p>
+        <p class="studio-mobile-code" data-mobile-code>${escapeHtml(result.data.code)}</p>
+        <p class="studio-muted" style="margin:0.5rem 0 0;font-size:0.8rem;">
+          It works once. If you close this page it cannot be shown again — tap the button for a new one.
+        </p>`;
+      const codeEl = out.querySelector<HTMLElement>('[data-mobile-code]');
+      codeEl?.addEventListener('click', () => {
+        const text = codeEl.textContent ?? '';
+        void navigator.clipboard?.writeText(text).catch(() => undefined);
+      });
+    } else {
+      out.innerHTML = `<p class="studio-error" style="margin:0;font-size:0.86rem;">${escapeHtml(result.message)}</p>`;
+    }
   });
 
   panel.querySelector('#studio-revoke-all')?.addEventListener('click', async (event) => {

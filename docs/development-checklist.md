@@ -1,6 +1,6 @@
 # Leo Studio — Development Checklist
 
-Last updated: 3 December 2026
+Last updated: 3 December 2026 (Android auth live)
 
 **Rule for this document:** a goal is `Completed` only when the whole goal is
 implemented, tested, and verified against the real system. Partially finished
@@ -77,6 +77,17 @@ and SEO.
 | 4.9 | Organised storage (folders, naming) | In Progress | Names are dated and sanitised; no folders yet |
 | 4.10 | Replacement without breaking references | Not Started | |
 
+### Goal 7 evidence
+Server side is **verified**, not assumed. Against a real local D1 on a running
+server: browser minted a code → app exchanged it for a token → the token read the
+overview and reached content validation on a publish with no cookie and no
+Origin → the same code was refused on reuse → "sign out everywhere" made the
+token fail with a readable reason.
+
+The Kotlin is **not compiled**: this environment has no JDK, Gradle or Android
+SDK, and downloads are blocked. Static checks only (delimiters, imports,
+packages). The first Gradle sync is the real test, and the checklist says so.
+
 ### Goal 4 evidence
 Verified against a running server with a real local R2 bucket: upload → listed
 as unused → dry-run delete → confirmed delete. Deleting the real hero image was
@@ -87,6 +98,17 @@ Two defects were found by testing rather than by reading:
   `/api/studio/media/delete`. A mocked test could not see this; the live server did.
 - an unconfirmed delete returned HTTP 200 with `ok: false`, which a client would
   read as success.
+
+### Goal 7 evidence
+Server side is **verified**, not assumed. Against a real local D1 on a running
+server: browser minted a code → app exchanged it for a token → the token read the
+overview and reached content validation on a publish with no cookie and no
+Origin → the same code was refused on reuse → "sign out everywhere" made the
+token fail with a readable reason.
+
+The Kotlin is **not compiled**: this environment has no JDK, Gradle or Android
+SDK, and downloads are blocked. Static checks only (delimiters, imports,
+packages). The first Gradle sync is the real test, and the checklist says so.
 
 ### Goal 4 evidence
 16 tests, run against the repository's real `hero.json` and `projects.json`
@@ -123,11 +145,11 @@ notifications.
 
 | # | Task | Status |
 |---|------|--------|
-| 7.1 | Mobile auth: bearer token issuance for a native client, with expiry and revocation | Not Started |
-| 7.2 | Compose app: sign-in, session storage (EncryptedSharedPreferences / Keystore) | Not Started |
-| 7.3 | Site editor parity: read, edit, validate, publish | Not Started |
-| 7.4 | Media: list, upload, delete with the same safety rules | Not Started |
-| 7.5 | History and rollback | Not Started |
+| 7.1 | Mobile auth: bearer token issuance for a native client, with expiry and revocation | Completed | One-time code → opaque token, stored hashed in `studio_mobile_tokens`; 31 tests; verified end to end against a live server with a real D1 |
+| 7.2 | Compose app: sign-in screen and Keystore token storage | Written, not compiled | `SecureTokenStore` (AES-256-GCM, Keystore), `SignInScreen`, redirect handling |
+| 7.3 | Site editor parity: read, edit, validate, publish, undo | Written, not compiled | `EditorScreen`, `ContentTab`; publish returns revisionId and undo |
+| 7.4 | Media: list, upload, delete with the same safety rules | Partly written, not compiled | List and safe-delete client written; upload client written; no picker UI yet |
+| 7.5 | History and rollback | Partly written, not compiled | Publishing history reads; restore client written; no history detail UI |
 | 7.6 | Notifications (messages, publish status) | Not Started |
 
 ## Goal 8 — Final quality assurance
