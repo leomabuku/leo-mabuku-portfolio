@@ -176,3 +176,25 @@ CREATE INDEX IF NOT EXISTS idx_mobile_tokens_actor
 
 CREATE INDEX IF NOT EXISTS idx_mobile_tokens_expires
   ON studio_mobile_tokens (expires_at);
+
+-- ---------------------------------------------------------------------------
+-- Technical health: response-time histogram.
+--
+-- One row per day. Counts in fixed buckets, never a per-request row: the same
+-- privacy reason the visit counter has, plus the practical one that a row per
+-- request would grow without bound. Percentiles are estimated from the buckets,
+-- so the figure is "accurate to its bucket", not a claim of exactness.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS health_samples (
+  day TEXT PRIMARY KEY,
+  total INTEGER NOT NULL DEFAULT 0,
+  sum_ms INTEGER NOT NULL DEFAULT 0,
+  b_50 INTEGER NOT NULL DEFAULT 0,
+  b_100 INTEGER NOT NULL DEFAULT 0,
+  b_200 INTEGER NOT NULL DEFAULT 0,
+  b_400 INTEGER NOT NULL DEFAULT 0,
+  b_800 INTEGER NOT NULL DEFAULT 0,
+  b_1600 INTEGER NOT NULL DEFAULT 0,
+  b_3200 INTEGER NOT NULL DEFAULT 0,
+  b_over INTEGER NOT NULL DEFAULT 0
+);

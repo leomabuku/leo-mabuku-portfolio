@@ -300,11 +300,33 @@ per calendar day, which would have overstated a monthly allowance by thirty time
 | 5.3 | Per-page, per-article and per-project interest | Completed | `projects` and `articles` in the report, built from page paths plus the project index; verified live against a seeded D1 |
 | 5.4 | Google Search Console: impressions, clicks, CTR, position, queries, pages, countries, devices, sitemaps | **Built; OAuth client created, connection not yet made** | 26 tests: `api/studio/search-console`, `api/studio/google/{connect,callback}`, AES-GCM encrypted refresh token, its own Analytics tab. Leo created the Cloud project and OAuth client on 3 December; the remaining step is the message flow in §"Search Console: what is left" |
 | 5.5 | One screen that answers "what is being read, and from where" | Completed | Two screens: Web intelligence (Overview, Where from, Content, What they did) and Analytics → Recommendations; comparisons never render a percentage from a zero base; under 10 events is labelled too few to call a trend |
-| 5.6 | Technical health: uptime, response times, Core Web Vitals, broken links, sitemap health | Not Started | Coordinated with Goal 6 so monitoring is not built twice. Labels implemented / scheduled / sampled / unavailable |
+| 5.6 | Technical health: uptime, response times, Core Web Vitals, broken links, sitemap health | **Built; uptime deliberately absent** | `functions/api/studio/_lib/health.ts`, `api/studio/health`, `functions/_middleware.ts`, Health tab. 36 tests. Every reading carries a basis (`measured` / `sampled` / `scheduled` / `unavailable`); uptime reports "not measured" with the reason rather than deriving 100% from its own successful requests |
 | 5.7 | AI-powered analytics over the real report | Completed (analysis) | Analysis mode: Observation, Evidence with metric + date range + source, Interpretation, Recommendation, Expected impact, Confidence and priority; facts separated from hypotheses; findings saved as recommendations |
 | 5.8 | Repository map: searchable index refreshed on code change, files fetched on demand, staleness shown | Completed | `src/lib/repo-map.ts`, `api/studio/repo-map`; 209 files indexed at `ed5dcb1` in a live check; staleness is `null` when GitHub cannot be asked, not `false` |
 | 5.9 | Four modes: Research, Analysis, Planning, Implementation | Completed | `ai/_modes.ts`, enforced in the chat route **and** the publish route (403 `read_only_mode`). Read-only modes cannot produce a proposal that can be published |
 | 5.10 | Recommendation management: save, prioritise, dismiss with a reason, plan, implement, measure, no repeats | Completed | `api/studio/recommendations`; 23 tests. A dismissal needs a reason, a duplicate is refused by name, and measurement says "too early" until the settle window has passed |
+
+### Technical health: what is measured, and what is not
+
+| Reading | Basis | How |
+|---|---|---|
+| p50 / p95 / mean response time | scheduled | `functions/_middleware.ts` records one bucket count per page view into `health_samples`. No path, no address, no per-request row; the write is deferred with `waitUntil` so measuring never slows what it measures |
+| Core Web Vitals (LCP, INP, CLS) | sampled | Chrome UX Report API, p75 over 28 days. Needs `CRUX_API_KEY`; without it the reading says so instead of showing a placeholder score |
+| Sitemap and broken links | scheduled | Runs only when **Check now** is pressed, so opening the tab never crawls 28 pages. Reports the time it ran. URLs are re-based onto the origin under test |
+| Uptime | **unavailable** | Nothing observes the site while nobody is visiting. A Worker only runs when a request arrives, so any figure it produced would read 100% through an outage. This belongs to Goal 6's scheduler |
+
+Two false positives were found by the live check rather than by reasoning, and both
+are now tests:
+
+1. The sitemap-following logic treated a *page* URL as a child sitemap because Astro
+   names the child `sitemap-0.xml`; the first page in the list matched on its `.xml`
+   suffix. The document's own shape decides now, not a suffix.
+2. Astro writes **absolute** production URLs into the child sitemap, so checking a
+   local build crawled `leomabuku.me` instead of the server under test and reported
+   28 broken links. Paths are re-based onto the origin being checked.
+
+Unreachable is also kept distinct from broken: a Worker that cannot open a
+connection says "this Worker could not reach the internet", never "404".
 
 ### Goal 5 defects found and fixed
 
