@@ -1,5 +1,5 @@
 import type { StudioEnv } from '../_lib/session';
-import { jsonResponse, verifySession, writeAuditLog } from '../_lib/session';
+import { guardMutation, jsonResponse, verifySession, writeAuditLog } from '../_lib/session';
 
 /**
  * POST /api/studio/media/upload
@@ -91,8 +91,9 @@ function encodeBase64(bytes: Uint8Array): string {
 }
 
 export const onRequestPost: PagesFunction<MediaEnv> = async ({ request, env }) => {
-  const session = await verifySession(request, env);
-  if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
+  const guard = await guardMutation(request, env);
+  if (!guard.ok) return guard.response;
+  const session = guard.session;
 
   let body: { filename?: unknown; data?: unknown };
   try {

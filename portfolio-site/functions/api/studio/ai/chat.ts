@@ -20,7 +20,7 @@ import {
 } from './_lib';
 import { buildSystemPrompt, taskInstruction } from './_context';
 import { searchContext, webSearch } from './_search';
-import { jsonResponse, verifySession } from '../_lib/session';
+import { guardMutation, jsonResponse, verifySession } from '../_lib/session';
 
 const MAX_TRANSCRIPT_MESSAGES = 12;
 const MAX_MESSAGE_CHARS = 4000;
@@ -95,8 +95,9 @@ function keyReport(env: AiEnv) {
 }
 
 export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
-  const session = await verifySession(request, env);
-  if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
+  const guard = await guardMutation(request, env);
+  if (!guard.ok) return guard.response;
+  const session = guard.session;
 
   const ai = resolveAiWith(env);
   const available = listAvailableProviders(env);

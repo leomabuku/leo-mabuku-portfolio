@@ -1,5 +1,5 @@
 import type { StudioEnv } from '../_lib/session';
-import { jsonResponse, verifySession, writeAuditLog } from '../_lib/session';
+import { guardMutation, jsonResponse, verifySession, writeAuditLog } from '../_lib/session';
 import { diffContent, getRevision, listRecentRevisions, listRevisions } from '../_lib/history';
 
 /**
@@ -19,8 +19,9 @@ interface HistoryEnv extends StudioEnv {
 const MAX_DIFF_FIELDS = 40;
 
 export const onRequestGet: PagesFunction<HistoryEnv> = async ({ request, env }) => {
-  const session = await verifySession(request, env);
-  if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
+  const guard = await guardMutation(request, env);
+  if (!guard.ok) return guard.response;
+  const session = guard.session;
 
   const url = new URL(request.url);
   const path = url.searchParams.get('path');

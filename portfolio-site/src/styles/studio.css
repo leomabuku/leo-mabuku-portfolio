@@ -1633,3 +1633,18 @@ body.studio-sheet-open { overflow: hidden; }
   padding-top: 1.25rem;
   border-top: 1px solid var(--st-border-soft);
 }
+
+/* ---------- Settings ---------- */
+
+.studio-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--st-accent);
+  margin: 0;
+}
+.studio-undo {
+  margin-left: 0.15rem;
+  font-size: 0.78rem;
+  padding: 0.3rem 0.65rem;
+}

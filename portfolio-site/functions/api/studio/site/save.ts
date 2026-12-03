@@ -1,5 +1,5 @@
 import type { StudioEnv } from '../_lib/session';
-import { jsonResponse, verifySession, writeAuditLog } from '../_lib/session';
+import { guardMutation, jsonResponse, verifySession, writeAuditLog } from '../_lib/session';
 import { createRelease, recordRevision, stampRevisionCommit, updateRelease } from '../_lib/history';
 
 /**
@@ -161,8 +161,9 @@ function validate(path: string, content: unknown): { ok: true; text: string } | 
 }
 
 export const onRequestPut: PagesFunction<SaveEnv> = async ({ request, env }) => {
-  const session = await verifySession(request, env);
-  if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
+  const guard = await guardMutation(request, env);
+  if (!guard.ok) return guard.response;
+  const session = guard.session;
 
   let body: { path?: unknown; content?: unknown; message?: unknown };
   try {

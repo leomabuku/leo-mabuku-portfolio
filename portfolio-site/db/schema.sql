@@ -112,3 +112,12 @@ CREATE TABLE IF NOT EXISTS content_releases (
 
 CREATE INDEX IF NOT EXISTS idx_content_releases_created
   ON content_releases (created_at DESC);
+
+-- Small key/value store for Studio-wide state that is not tied to one record.
+-- Currently holds `revoked_before`, the moment before which every session is
+-- invalid, which is what makes "sign out everywhere" possible.
+CREATE TABLE IF NOT EXISTS studio_state (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

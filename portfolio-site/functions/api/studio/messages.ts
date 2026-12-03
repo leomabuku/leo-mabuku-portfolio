@@ -1,5 +1,5 @@
 import type { StudioEnv } from './_lib/session';
-import { jsonResponse, verifySession, writeAuditLog } from './_lib/session';
+import { guardMutation, jsonResponse, verifySession, writeAuditLog } from './_lib/session';
 
 export const onRequestGet: PagesFunction<StudioEnv> = async ({ request, env }) => {
   const session = await verifySession(request, env);
@@ -22,8 +22,9 @@ export const onRequestGet: PagesFunction<StudioEnv> = async ({ request, env }) =
 };
 
 export const onRequestPatch: PagesFunction<StudioEnv> = async ({ request, env }) => {
-  const session = await verifySession(request, env);
-  if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
+  const guard = await guardMutation(request, env);
+  if (!guard.ok) return guard.response;
+  const session = guard.session;
   if (!env.STUDIO_DB) return jsonResponse({ ok: false, error: 'db_not_configured' }, 503);
 
   let body: { id?: string; status?: string };

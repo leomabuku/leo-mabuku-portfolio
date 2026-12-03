@@ -10,6 +10,8 @@ import { onRequestGet as chatGet, onRequestPost as chatPost } from '../functions
 import { onRequestGet as checkGet } from '../functions/api/studio/ai/check';
 
 const SECRET = 'test-secret';
+/** Studio mutations must come from the site's own origin. */
+const ORIGIN = 'https://leomabuku.me';
 
 const sign = async (payload: string) => {
   const key = await crypto.subtle.importKey(
@@ -74,7 +76,8 @@ const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promis
 const buildRequest = async (url: string, body: unknown, login = 'leomabuku') =>
   new Request(url, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', cookie: await cookieFor(login) },
+    headers: {
+        origin: 'https://leomabuku.me', 'content-type': 'application/json', cookie: await cookieFor(login) },
     body: JSON.stringify(body),
   });
 
@@ -116,7 +119,8 @@ const jsonResponseOk = () => jsonRes({ ref: 'refs/heads/studio/test' });
 describe('POST /api/studio/ai/chat', () => {
   it('requires an owner session', async () => {
     const res = await chatPost({
-      request: new Request('https://leomabuku.me/api/studio/ai/chat', { method: 'POST', body: '{}' }),
+      request: new Request('https://leomabuku.me/api/studio/ai/chat', { method: 'POST', headers: { origin: 'https://leomabuku.me' },
+        body: '{}' }),
       env: env(),
     } as never);
     expect(res.status).toBe(401);

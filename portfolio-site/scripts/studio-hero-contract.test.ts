@@ -15,6 +15,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { onRequestPut as savePut } from '../functions/api/studio/site/save';
 
 const SECRET = 'test-secret';
+/** Studio mutations must come from the site's own origin. */
+const ORIGIN = 'https://leomabuku.me';
 
 const sign = async (payload: string) => {
   const key = await crypto.subtle.importKey(
@@ -80,7 +82,8 @@ async function save(hero: unknown) {
   const res = await savePut({
     request: new Request('https://leomabuku.me/api/studio/site/save', {
       method: 'PUT',
-      headers: { 'content-type': 'application/json', cookie: await cookieFor() },
+      headers: {
+        origin: 'https://leomabuku.me', 'content-type': 'application/json', cookie: await cookieFor() },
       body: JSON.stringify({ path: 'portfolio-site/src/data/hero.json', content: hero }),
     }),
     env: { STUDIO_SESSION_SECRET: SECRET, GITHUB_TOKEN: 'token' } as never,
@@ -157,7 +160,8 @@ describe('hero content contract', () => {
     const res = await savePut({
       request: new Request('https://leomabuku.me/api/studio/site/save', {
         method: 'PUT',
-        headers: { 'content-type': 'application/json' },
+        headers: {
+        origin: 'https://leomabuku.me', 'content-type': 'application/json' },
         body: JSON.stringify({ path: 'portfolio-site/src/data/hero.json', content: validHero }),
       }),
       env: { STUDIO_SESSION_SECRET: SECRET, GITHUB_TOKEN: 'token' } as never,

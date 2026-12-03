@@ -10,6 +10,8 @@ import { onRequestGet as manifestGet } from '../functions/api/studio/site/manife
 import { onRequestPost as trackPost } from '../functions/api/track';
 
 const SECRET = 'test-secret';
+/** Studio mutations must come from the site's own origin. */
+const ORIGIN = 'https://leomabuku.me';
 
 const sign = async (payload: string) => {
   const key = await crypto.subtle.importKey(
@@ -50,7 +52,8 @@ const put = async (body: unknown, extraEnv: Record<string, unknown> = {}) =>
   savePut({
     request: new Request('https://leomabuku.me/api/studio/site/save', {
       method: 'PUT',
-      headers: { 'content-type': 'application/json', cookie: await cookie() },
+      headers: {
+        origin: 'https://leomabuku.me', 'content-type': 'application/json', cookie: await cookie() },
       body: JSON.stringify(body),
     }),
     env: { STUDIO_SESSION_SECRET: SECRET, ...extraEnv },
@@ -85,7 +88,8 @@ describe('site manifest', () => {
 describe('site save', () => {
   it('requires an owner session', async () => {
     const res = await savePut({
-      request: new Request('https://leomabuku.me/api/studio/site/save', { method: 'PUT', body: '{}' }),
+      request: new Request('https://leomabuku.me/api/studio/site/save', { method: 'PUT', headers: { origin: 'https://leomabuku.me' },
+        body: '{}' }),
       env: { STUDIO_SESSION_SECRET: SECRET },
     } as never);
     expect(res.status).toBe(401);
@@ -190,7 +194,8 @@ describe('visit tracking', () => {
     trackPost({
       request: new Request('https://leomabuku.me/api/track', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', ...headers },
+        headers: {
+        origin: 'https://leomabuku.me', 'content-type': 'application/json', ...headers },
         body: JSON.stringify(body),
       }),
       env: trackEnv(),
@@ -202,6 +207,7 @@ describe('visit tracking', () => {
       request: new Request('https://leomabuku.me/api/track', {
         method: 'POST',
         headers: {
+        origin: 'https://leomabuku.me',
           'content-type': 'application/json',
           'cf-connecting-ip': '41.77.12.9',
           'user-agent': 'Mozilla/5.0 (iPhone) AppleWebKit Safari/604.1',
@@ -225,7 +231,8 @@ describe('visit tracking', () => {
     await trackPost({
       request: new Request('https://leomabuku.me/api/track', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: {
+        origin: 'https://leomabuku.me', 'content-type': 'application/json' },
         body: JSON.stringify({ path: '/studio/' }),
       }),
       env: trackEnv(rows),
@@ -237,7 +244,8 @@ describe('visit tracking', () => {
     const rows: unknown[][] = [];
     const request = new Request('https://leomabuku.me/api/track', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'sec-gpc': '1' },
+      headers: {
+        origin: 'https://leomabuku.me', 'content-type': 'application/json', 'sec-gpc': '1' },
       body: JSON.stringify({ path: '/' }),
     });
     Object.defineProperty(request, 'cf', { value: { country: 'ZM', city: 'Kitwe' } });
@@ -251,7 +259,8 @@ describe('visit tracking', () => {
     const res = await trackPost({
       request: new Request('https://leomabuku.me/api/track', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', origin: 'https://evil.example' },
+        headers: {
+        origin: 'https://leomabuku.me', 'content-type': 'application/json', origin: 'https://evil.example' },
         body: JSON.stringify({ path: '/' }),
       }),
       env: trackEnv(),

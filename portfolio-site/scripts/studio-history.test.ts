@@ -13,6 +13,8 @@ import { diffContent, recordRevision, summarise } from '../functions/api/studio/
 import { onRequestPost as restorePost } from '../functions/api/studio/history/restore';
 
 const SECRET = 'test-secret';
+/** Studio mutations must come from the site's own origin. */
+const ORIGIN = 'https://leomabuku.me';
 
 /* ------------------------------- session -------------------------------- */
 
@@ -282,7 +284,8 @@ async function callRestore(body: unknown, db = fakeDb(), files = {}) {
   const res = await restorePost({
     request: new Request('https://leomabuku.me/api/studio/history/restore', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: await cookieFor() },
+      headers: {
+        origin: 'https://leomabuku.me', 'content-type': 'application/json', cookie: await cookieFor() },
       body: JSON.stringify(body),
     }),
     env: { STUDIO_SESSION_SECRET: SECRET, GITHUB_TOKEN: 'token', STUDIO_DB: db } as never,
@@ -301,6 +304,7 @@ describe('POST /api/studio/history/restore', () => {
     const res = await restorePost({
       request: new Request('https://leomabuku.me/api/studio/history/restore', {
         method: 'POST',
+        headers: { origin: 'https://leomabuku.me' },
         body: JSON.stringify({ revisionId: 'x' }),
       }),
       env: { STUDIO_SESSION_SECRET: SECRET, STUDIO_DB: fakeDb() } as never,
@@ -445,7 +449,8 @@ describe('POST /api/studio/history/restore', () => {
     const res = await restorePost({
       request: new Request('https://leomabuku.me/api/studio/history/restore', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', cookie: await cookieFor() },
+        headers: {
+        origin: 'https://leomabuku.me', 'content-type': 'application/json', cookie: await cookieFor() },
         body: JSON.stringify({ revisionId: 'x' }),
       }),
       env: { STUDIO_SESSION_SECRET: SECRET, GITHUB_TOKEN: 'token' } as never,

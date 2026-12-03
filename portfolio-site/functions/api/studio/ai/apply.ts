@@ -1,6 +1,6 @@
 import type { AiEnv } from './_lib';
 import { validateProposal } from './_lib';
-import { jsonResponse, verifySession, writeAuditLog } from '../_lib/session';
+import { guardMutation, jsonResponse, verifySession, writeAuditLog } from '../_lib/session';
 
 const REPO = 'leomabuku/leo-mabuku-portfolio';
 
@@ -68,8 +68,9 @@ function preflightIssues(proposal: { changes: Array<{ path: string; content: str
  * a new note page can be added without a separate contents call.
  */
 export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
-  const session = await verifySession(request, env);
-  if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
+  const guard = await guardMutation(request, env);
+  if (!guard.ok) return guard.response;
+  const session = guard.session;
 
   const token = env.GITHUB_TOKEN?.trim();
   if (!token) {
