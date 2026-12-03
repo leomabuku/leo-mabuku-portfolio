@@ -466,3 +466,120 @@ describe('POST /api/studio/history/restore', () => {
     expect(json.error).toBe('not_found');
   });
 });
+
+/* ------------------------- undoing a new article ------------------------- */
+
+/**
+ * The undo of an article that was just created.
+ *
+ * This is the case that was broken in a way no other test could see: the release
+ * only listed the generated index, and the index was not a path the Studio would
+ * restore, so the undo refused with "not a file the Studio restores". It was found
+ * by running the real handler under Wrangler, not here — these tests exist so it
+ * cannot come back.
+ */
+describe('undoing a new article', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const INDEX = 'portfolio-site/src/content/notes/_index.generated.ts';
+  const RECORD = 'portfolio-site/src/content/notes/field-notes.json';
+  const INDEX_BEFORE = "import a from './a.json';\nexport const records = [\na,\n];\n";
+  const INDEX_AFTER =
+    "import a from './a.json';\nimport fieldNotes from './field-notes.json';\nexport const records = [\na,\nfieldNotes,\n];\n";
+
+  /** A GitHub that keeps file state, including deletes. */
+  const stateful = (files: Record<string, string>) => {
+    const calls: Array<{ url: string; method: string }> = [];
+    const mock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      calls.push({ url, method });
+
+      if (method === 'DELETE') {
+        const path = decodeURIComponent(/contents\/(.+)$/.exec(url)?.[1] ?? '');
+        delete files[path];
+        return new Response(JSON.stringify({ commit: { sha: 'delete-commit' } }), { status: 200 });
+      }
+      if (method === 'PUT') {
+        const path = decodeURIComponent(/contents\/(.+)$/.exec(url)?.[1] ?? '');
+        const body = JSON.parse(String(init?.body)) as { content: string };
+        files[path] = Buffer.from(body.content, 'base64').toString('utf8');
+        return new Response(JSON.stringify({ commit: { sha: `put-${path.length}` } }), { status: 200 });
+      }
+      // The folder listing.
+      if (/\/contents\/portfolio-site\/src\/content\/notes\?/.test(url)) {
+        const names = Object.keys(files)
+          .filter((key) => key.startsWith('portfolio-site/src/content/notes/') && key.endsWith('.json'))
+          .map((key) => ({ name: key.split('/').pop(), type: 'file' }));
+        return new Response(JSON.stringify(names), { status: 200 });
+      }
+      const path = decodeURIComponent(/contents\/([^?]+)/.exec(url)?.[1] ?? '');
+      const content = files[path];
+      if (content === undefined) return new Response('{}', { status: 404 });
+      return new Response(
+        JSON.stringify({ sha: `sha-${path.length}`, content: base64(content), encoding: 'base64' }),
+        { status: 200 }
+      );
+    });
+    return { mock, calls };
+  };
+
+  it('takes the article off the site by restoring the index it was added to', async () => {
+    const db = fakeDb();
+    const files: Record<string, string> = { [INDEX]: INDEX_AFTER, [RECORD]: '{"slug":"field-notes"}' };
+
+    /*
+     * What the create route records: one revision, of the index, and one release
+     * that names both files. The release and its revision share a commit sha —
+     * that pairing is how a rollback finds the state each file had before it, so
+     * it is the thing to reproduce here.
+     */
+    await recordRevision({ STUDIO_DB: db } as never, {
+      path: INDEX, before: INDEX_BEFORE, after: INDEX_AFTER, source: 'editor', actor: 'leomabuku',
+    });
+    db._revisions[0].commit_sha = 'commit-1';
+    const releaseId = `release-${Math.random()}`;
+    db._releases.push({
+      id: releaseId,
+      paths: JSON.stringify([INDEX, RECORD]),
+      commit_sha: 'commit-1',
+      created_at: new Date().toISOString(),
+    });
+
+    const { mock } = stateful(files);
+    vi.stubGlobal('fetch', mock);
+
+    const { res, json } = await callRestore({ releaseId }, db, files);
+
+    expect(res.status).toBe(200);
+    expect(json.ok).toBe(true);
+    // The index no longer lists the article, so it leaves the site and the feed.
+    expect(files[INDEX]).toBe(INDEX_BEFORE);
+    /*
+     * The record file stays on purpose. It may hold writing, and deleting it
+     * would throw that away to undo a listing; the response and the Studio both
+     * say so. What must be true is that the site no longer knows about it.
+     */
+    expect(files[RECORD]).toBeDefined();
+    expect(files[INDEX]).not.toContain('field-notes.json');
+  });
+
+  it('would rather refuse than overwrite a file it cannot read', async () => {
+    const db = fakeDb();
+    await recordRevision({ STUDIO_DB: db } as never, {
+      path: INDEX, before: INDEX_BEFORE, after: INDEX_AFTER, source: 'editor', actor: 'leomabuku',
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes(INDEX)) return new Response(JSON.stringify({ sha: 'sha', content: '', encoding: 'base64' }), { status: 200 });
+        return new Response('{}', { status: 404 });
+      })
+    );
+    const { res, json } = await callRestore({ revisionId: db._revisions[0].id as string }, db);
+    // An empty body with a sha is an unreadable file, not an absent one.
+    expect(res.status).toBe(502);
+    expect(json.error).toBe('github_fetch_failed');
+  });
+});

@@ -1,7 +1,8 @@
 import type { StudioEnv } from '../_lib/session';
 import { guardMutation, jsonResponse, verifySession, writeAuditLog } from '../_lib/session';
 import { createRelease, getRelease, getRevision, recordRevision, stampRevisionCommit, updateRelease } from '../_lib/history';
-import { articleSlugFromPath, validateArticle } from '../_lib/articles';
+import { articleSlugFromPath, articlePathForSlug, validateArticle } from '../_lib/articles';
+import { NOTES_INDEX_PATH, isNotesIndexPath, notesIndexSource } from '../../../../src/lib/notes-index';
 
 /**
  * POST /api/studio/history/restore
@@ -41,6 +42,43 @@ const RESTORABLE = new Set([
   'portfolio-site/src/data/hackathons.json',
   'portfolio-site/src/data/projects.json',
 ]);
+
+
+/** Every article slug the folder currently holds, or null if it cannot be read. */
+async function listArticleSlugs(headers: Record<string, string>): Promise<string[] | null> {
+  const res = await fetch(`https://api.github.com/repos/${REPO}/contents/portfolio-site/src/content/notes?ref=${BRANCH}`, {
+    headers,
+  });
+  if (!res.ok) return null;
+  const listing = (await res.json()) as Array<{ name?: string; type?: string }>;
+  return listing
+    .filter((entry) => entry.type === 'file' && typeof entry.name === 'string' && entry.name.endsWith('.json'))
+    .map((entry) => String(entry.name).replace(/\.json$/, ''));
+}
+
+/** Writes the generated index, using its current sha so it replaces rather than duplicates. */
+async function writeIndex(
+  headers: Record<string, string>,
+  text: string,
+  env: StudioEnv,
+  actor: string
+): Promise<{ ok: boolean; sha?: string }> {
+  const read = await fetch(`https://api.github.com/repos/${REPO}/contents/${NOTES_INDEX_PATH}?ref=${BRANCH}`, { headers });
+  const payload = read.ok ? ((await read.json()) as { sha?: string; content?: string }) : null;
+  const put = await fetch(`https://api.github.com/repos/${REPO}/contents/${NOTES_INDEX_PATH}`, {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify({
+      message: 'content: regenerate the article index after an undo',
+      content: toBase64(text),
+      ...(payload?.sha ? { sha: payload.sha } : {}),
+      branch: BRANCH,
+    }),
+  });
+  if (!put.ok) return { ok: false };
+  const result = (await put.json()) as { commit?: { sha?: string } };
+  return { ok: true, sha: result.commit?.sha };
+}
 
 function ghHeaders(token: string): Record<string, string> {
   return {
@@ -166,11 +204,18 @@ export const onRequestPost: PagesFunction<RestoreEnv> = async ({ request, env })
   }
 
   for (const target of targets) {
-    // An article is restorable when its path names one. Restoring is publishing,
-    // so the restored record goes through the same article validation as a save
-    // further down; an older revision that would no longer be valid is refused
-    // rather than written back.
-    if (!RESTORABLE.has(target.path) && articleSlugFromPath(target.path) === null) {
+    /*
+     * An article is restorable when its path names one, and the generated index is
+     * restorable too: it holds no writing of its own, it is derived from the files
+     * in the folder, and putting an older copy back either changes nothing (the
+     * build regenerates it) or is exactly how an article is taken off the site.
+     * Refusing it made every "undo the new article" button refuse as well.
+     *
+     * Restoring is publishing, so a restored record goes through the same article
+     * validation as a save further down; an older revision that would no longer be
+     * valid is refused rather than written back.
+     */
+    if (!RESTORABLE.has(target.path) && articleSlugFromPath(target.path) === null && !isNotesIndexPath(target.path)) {
       return jsonResponse(
         { ok: false, error: 'path_not_allowed', message: `${target.path} is not a file the Studio restores.` },
         400
@@ -249,11 +294,17 @@ export const onRequestPost: PagesFunction<RestoreEnv> = async ({ request, env })
     }
     const payload = (await res.json()) as { sha?: string; content?: string; encoding?: string };
     const current = decodeContents(payload);
-    if (current === null) {
-      // The file is missing from the repository entirely. Restoring it is a safe
-      // repair, so it proceeds, but the response says so.
-      planned.push({ path: target.path, target: target.target, current, currentSha: payload.sha ?? null });
-      continue;
+    /*
+     * A file that is really absent from the repository comes back as a 404, which
+     * is caught above. Empty content with a sha, or a payload with neither, is not
+     * an absent file — treating it as one wrote an empty file over a live one
+     * instead of refusing, so it is an error now.
+     */
+    if (payload.sha && current === null) {
+      return jsonResponse(
+        { ok: false, error: 'github_fetch_failed', message: `Could not read the current ${target.path}.` },
+        502
+      );
     }
     planned.push({ path: target.path, target: target.target, current, currentSha: payload.sha ?? null });
   }
@@ -375,6 +426,28 @@ export const onRequestPost: PagesFunction<RestoreEnv> = async ({ request, env })
     lastCommit = result.commit?.sha ?? lastCommit;
     restored.push({ path: entry.path, commit: result.commit?.sha ?? null });
     await stampRevisionCommit(env, undoRevisionId, result.commit?.sha ?? null);
+
+    // Removing an article without rewriting the index leaves the build importing
+    // a file that is no longer in the repository, which fails the build. The index
+    // is regenerated from what the folder actually holds once the delete is done.
+    if (deletes) {
+      const kept = await listArticleSlugs(headers);
+      if (kept) {
+        const indexWrite = await writeIndex(headers, notesIndexSource(kept), env, session.login);
+        if (!indexWrite.ok) {
+          return jsonResponse(
+            {
+              ok: false,
+              error: 'github_commit_failed',
+              message: `Removed ${entry.path}, but could not update the article index. The next build will fail until it is regenerated.`,
+              restored,
+            },
+            502
+          );
+        }
+        lastCommit = indexWrite.sha ?? lastCommit;
+      }
+    }
   }
 
   await updateRelease(env, localRelease, {

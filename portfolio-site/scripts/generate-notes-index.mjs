@@ -15,35 +15,28 @@
  *
  *   node scripts/generate-notes-index.mjs           rewrite the file
  *   node scripts/generate-notes-index.mjs --check   fail if it is out of date
+ *
+ * The text itself is built by `src/lib/notes-index.ts`, which the Studio's
+ * publish path imports too. One renderer, so the file a publish writes is the
+ * file this script would write.
  */
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+
+import { notesIndexSource } from '../src/lib/notes-index.ts';
 
 const NOTES_DIR = join(process.cwd(), 'src', 'content', 'notes');
 const OUT = join(NOTES_DIR, '_index.generated.ts');
 const CHECK = process.argv.includes('--check');
 
-/** Files that are not articles: the generated list itself. */
+/** Files that are not articles. */
 const RESERVED = new Set(['_index.generated.ts']);
 
 const slugs = (await readdir(NOTES_DIR))
   .filter((name) => name.endsWith('.json') && !RESERVED.has(name) && !name.startsWith('.'))
-  .map((name) => name.replace(/\.json$/, ''))
-  .sort();
+  .map((name) => name.replace(/\.json$/, ''));
 
-const contents = `/**
- * GENERATED FILE — do not edit by hand.
- *
- * Written by \`scripts/generate-notes-index.mjs\` from the files in this folder.
- * Run \`node scripts/generate-notes-index.mjs\` after adding or removing an
- * article; \`npm run notes:check\` fails the build when this is out of date.
- */
-${slugs.map((slug) => `import ${slug.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase())} from './${slug}.json';`).join('\n')}
-
-export const records = [
-${slugs.map((slug) => `  ${slug.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase())},`).join('\n')}
-];
-`;
+const contents = notesIndexSource(slugs);
 
 let existing = '';
 try {

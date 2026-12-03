@@ -1,5 +1,6 @@
 import { articles } from '../../../../src/data/notes-content';
 import type { ArticleRecord } from '../../../../src/data/notes-content';
+import { renderHeading } from '../../../../src/lib/article-hero';
 
 /**
  * Validation for an article record, shared by saving and by restoring.
@@ -46,6 +47,8 @@ const KEY_ORDER = [
   'tags',
   'index',
   'archived',
+  // Sits beside `archived` because both answer "is this on the site?".
+  'draft',
   'layout',
   'hero',
   'waypoints',
@@ -76,7 +79,11 @@ export type ArticleValidation =
   | { ok: true; text: string; slug: string; record: ArticleRecord }
   | { ok: false; issue: string };
 
-export function validateArticle(content: unknown, pathSlug: string | null, existing = articles): ArticleValidation {
+export function validateArticle(
+  content: unknown,
+  pathSlug: string | null,
+  existing = articles
+): ArticleValidation {
   if (!content || typeof content !== 'object' || Array.isArray(content)) {
     return { ok: false, issue: 'An article must be a single record.' };
   }
@@ -124,6 +131,9 @@ export function validateArticle(content: unknown, pathSlug: string | null, exist
   if (record.archived !== undefined && typeof record.archived !== 'boolean') {
     return { ok: false, issue: 'Archived is either on or off.' };
   }
+  if (record.draft !== undefined && typeof record.draft !== 'boolean') {
+    return { ok: false, issue: 'Draft is either on or off.' };
+  }
 
   const layout = record.layout as Record<string, unknown> | undefined;
   if (!layout || (layout.heroTag !== 'header' && layout.heroTag !== 'section')) {
@@ -168,14 +178,23 @@ export function validateArticle(content: unknown, pathSlug: string | null, exist
     }
   }
 
+  /*
+   * A draft may have no body: it is a record created so the writing has somewhere
+   * to go, and it is kept out of the public lists by `publishedArticles`. The
+   * moment it is not a draft, the body rules apply — a draft cannot be published
+   * empty, because publishing means clearing the flag.
+   */
+  const isDraft = record.draft === true;
   const prose = String(record.prose ?? '');
-  if (prose.trim().length < 200) {
+  if (!isDraft && prose.trim().length < 200) {
     return { ok: false, issue: 'The article body is empty or almost empty. Write the piece before publishing it.' };
   }
-  for (const tag of ['p', 'div', 'section', 'ul', 'ol', 'pre', 'code', 'h2', 'h3', 'a', 'strong', 'em', 'br', 'img']) {
-    if (tag === 'br' || tag === 'img') continue;
-    if (!tagsBalanced(prose, tag)) {
-      return { ok: false, issue: `The article body has an unclosed <${tag}> tag. Fix the markup before publishing.` };
+  if (!isDraft || prose.trim()) {
+    for (const tag of ['p', 'div', 'section', 'ul', 'ol', 'pre', 'code', 'h2', 'h3', 'a', 'strong', 'em', 'br', 'img']) {
+      if (tag === 'br' || tag === 'img') continue;
+      if (!tagsBalanced(prose, tag)) {
+        return { ok: false, issue: `The article body has an unclosed <${tag}> tag. Fix the markup before publishing.` };
+      }
     }
   }
   // A stray `{` used to be an Astro expression. It is plain text now, so the
@@ -221,5 +240,91 @@ export function validateArticle(content: unknown, pathSlug: string | null, exist
     slug,
     record: normalised as unknown as ArticleRecord,
     text: `${JSON.stringify(normalised, null, 2)}\n`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Creating a brand-new article
+// ---------------------------------------------------------------------------
+
+/** `"What 48 Hours Taught Me"` → `"what-48-hours-taught-me"`. */
+export function slugify(title: string): string {
+  return title
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    // An apostrophe joins a word rather than splitting it: "Leo's" → "leos".
+    .replace(/['\u2019]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+    .replace(/-+$/g, '');
+}
+
+/**
+ * A slug nobody has taken.
+ *
+ * The caller checks the live folder, but two tabs (or the Studio and a phone)
+ * can both be creating at the same moment, so the final check happens against
+ * GitHub immediately before the write — see `create.ts`. This function only
+ * produces a candidate and a suffix so the two never look identical.
+ */
+export function uniqueSlug(base: string, taken: Iterable<string>): string {
+  const set = new Set(taken);
+  const clean = base || 'untitled-article';
+  if (!set.has(clean)) return clean;
+  for (let n = 2; n < 1000; n += 1) {
+    const candidate = `${clean}-${n}`;
+    if (!set.has(candidate)) return candidate;
+  }
+  return `${clean}-${Date.now().toString(36)}`;
+}
+
+/**
+ * The article a first draft starts as.
+ *
+ * Deliberately not empty: a blank record fails validation in a dozen places at
+ * once, and telling someone "the body is too short, the description is too
+ * short, the headline has no h1" before they have typed anything is not help.
+ * These values are placeholders that pass, so the only thing standing between a
+ * new article and a publish is the writing itself.
+ */
+export function newArticleDraft(input: {
+  slug: string;
+  title: string;
+  published: string;
+  order: number;
+  topic?: string;
+  tags?: string[];
+}): Record<string, unknown> {
+  const title = input.title.trim();
+  /*
+   * The working title is also the headline to start from, in the house style:
+   * the first line, then the italic turn. It is a starting point, not a decision —
+   * the editor shows it as two editable lines.
+   */
+  const [lead, ...rest] = title.split(/\s*[:—-]\s*/).filter(Boolean);
+  const focus = rest.join(' ').trim();
+  return {
+    slug: input.slug,
+    title,
+    description:
+      'A short summary of the article, in one or two sentences. It is what search results and the notes index show.',
+    published: input.published,
+    readingTime: '1 min read',
+    // Not on the site until it is written and published.
+    draft: true,
+    order: input.order,
+    topic: input.topic?.trim() || 'Notes',
+    tags: input.tags ?? [],
+    layout: { heroTag: 'section', articleClass: '', showAvailabilityBanner: false },
+    hero: {
+      eyebrowRaw: '<p class="eyebrow">Notes · {published} · {readingTime}</p>',
+      headingRaw: renderHeading(focus ? `${lead}\n${focus}` : (lead ?? title)),
+      standfirstRaw: '',
+      chipsRaw: '',
+    },
+    waypoints: null,
+    prose: '',
   };
 }

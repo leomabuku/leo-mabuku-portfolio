@@ -8,6 +8,7 @@ import skillGroups from '../../../../src/data/skillGroups.json';
 import hackathons from '../../../../src/data/hackathons.json';
 import { notes } from '../../../../src/data/notes';
 import { articles } from '../../../../src/data/notes-content';
+import { heroToFields } from '../../../../src/lib/article-hero';
 
 /**
  * GET /api/studio/site/manifest
@@ -216,6 +217,13 @@ export const onRequestGet: PagesFunction = async () => {
       pages: ['/notes/<slug>/'],
       description:
         'The writing itself: one file per article. Editing one changes only that article, and every publish can be undone from History.',
+      /*
+       * The article form is drawn by `studio-article-fields.ts`, which lays it out
+       * in groups. This list still describes the record — it is what the section
+       * advertises — but the editor does not use it to choose controls for
+       * articles: a form where the headline sits in the same column as the
+       * reading time is the wrong form.
+       */
       fields: [
         { key: 'title', type: 'string', required: true },
         { key: 'description', type: 'text', required: true },
@@ -225,18 +233,15 @@ export const onRequestGet: PagesFunction = async () => {
         { key: 'tags', type: 'list', required: false },
         { key: 'order', type: 'number', required: false },
         { key: 'archived', type: 'string', required: false },
+        // Only drawn for an article that is still an unpublished draft.
+        { key: 'draft', type: 'string', required: false },
+        { key: 'heroHeading', type: 'text', required: true },
+        { key: 'heroStandfirst', type: 'text', required: false },
+        { key: 'heroChips', type: 'list', required: false },
         { key: 'layout', type: 'hidden', required: true },
         { key: 'hero', type: 'hidden', required: true },
         { key: 'waypoints', type: 'hidden', required: false },
         { key: 'prose', type: 'text', required: true },
-        /*
-         * Editing the archived copy is optional and can wait until Leo wants to
-         * tune how the piece reads in the index. A blank box keeps the article's
-         * own title and description, which is the honest default: the listing
-         * should not silently differ from the page.
-         */
-        { key: 'indexTitle', type: 'string', required: false },
-        { key: 'indexDek', type: 'text', required: false },
         /*
          * SEO overrides. Blank means "use the article's own title and
          * description", which is what every article does today.
@@ -251,7 +256,9 @@ export const onRequestGet: PagesFunction = async () => {
         // save changes one article and nothing else.
         path: `portfolio-site/src/content/notes/${article.slug}.json`,
         title: article.title.replace(/\s\|\sLeo Mabuku$/, ''),
-        subtitle: `${article.published} · ${article.readingTime} · ${article.topic}${article.archived ? ' · archived' : ''}`,
+        subtitle: `${article.published} · ${article.readingTime} · ${article.topic}${
+          article.draft ? ' · draft, not on the site' : article.archived ? ' · archived' : ''
+        }`,
         fields: {
           title: article.title,
           description: article.description,
@@ -264,6 +271,7 @@ export const onRequestGet: PagesFunction = async () => {
           // "the reading order must be a number".
           order: article.order,
           archived: Boolean(article.archived),
+          draft: Boolean(article.draft),
           /*
            * The hero and the layout are part of the record, and publishing sends
            * the record back. They are not drawn as form controls — the hero is a
@@ -274,8 +282,29 @@ export const onRequestGet: PagesFunction = async () => {
           hero: article.hero,
           waypoints: article.waypoints,
           prose: article.prose,
-          indexTitle: article.index?.title ?? '',
-          indexDek: article.index?.dek ?? '',
+          /*
+           * The hero, as the writer typed it.
+           *
+           * The stored hero is markup; the form is text. These three fields are
+           * the markup read back into what a person would write, and the editor
+           * turns them into markup again on publish. Doing it here means there is
+           * one reading of a hero, in `src/lib/article-hero.ts`, used by the form
+           * as well as by the article pages.
+           */
+          ...(() => {
+            const heroFields = heroToFields(article.hero);
+            // The form's names, not the helper's: the prefixed keys are what the
+            // editor reads, and a near-miss here shows a blank headline for an
+            // article that has one.
+            return {
+              heroHeading: heroFields.heading,
+              heroStandfirst: heroFields.standfirst,
+              heroChips: heroFields.chips,
+            };
+          })(),
+          // The listing headline and summary are derived in `src/data/notes.ts`
+          // from the article's own copy, so they are not offered as separate
+          // boxes: two places to retitle one piece is a way to have them disagree.
           seoTitle: article.seo?.title ?? '',
           seoDescription: article.seo?.description ?? '',
           seoImage: article.seo?.image ?? '',

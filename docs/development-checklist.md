@@ -1,6 +1,6 @@
 # Leo Studio — Development Checklist
 
-Last updated: 3 December 2026 (articles are data; article editor and SEO shipped)
+Last updated: 3 December 2026 (an article can be created in Studio end to end; Goal 3 complete)
 
 **Rule for this document:** a goal is `Completed` only when the whole goal is
 implemented, tested, and verified against the real system. Partially finished
@@ -46,7 +46,7 @@ work stays `In Progress`. Nothing here is marked complete because code exists.
 
 ## Goal 3 — Complete content management
 
-**Status: In Progress** (scoped by Leo's decision, 3 December 2026)
+**Status: Completed** (3 December 2026; navigation and footer editing deferred by Leo's decision and tracked separately as 3.7)
 
 Decision: navigation and footer stay hardcoded for now. Editable nav and footer
 are a separate, later, carefully tested change. Priority is the article editor
@@ -60,6 +60,7 @@ and SEO.
 | 3.4 | Page-level SEO: title, description, social image per article | Completed | `seo` group on the record feeds `BaseLayout`; validated (site-relative social image, no traversal). Per-article `og:type=article` |
 | 3.5 | Structured data review for articles and case studies | Completed | `BlogPosting` for articles and `SoftwareSourceCode` for case studies are now their own JSON-LD nodes. Both used to be spread into the site-wide `Person` node, which told search engines the *person* was called "From an Idea to TongaLang" |
 | 3.6 | Articles appear in the Studio's Notes tab as a real list | Completed | `content.ts` reads the article records; 8 notes, 8 projects on a live server |
+| 3.8 | Create a brand-new article in Studio, end to end | Completed | New-article dialog → `POST /api/studio/notes/create` → the editor opens the new record as a draft → write, preview, publish → it appears on `/notes/`, in the feed, in the sitemap and with `BlogPosting` structured data. Verified on a running Worker with a real local D1: created → indexed → published → **28 pages built with the article present** → undone → back to 27 |
 | 3.7 | Editable navigation and footer | Deferred by decision | |
 
 ### Goal 3 verification, in detail
@@ -103,6 +104,66 @@ Three rules are now enforced where the damage would happen: a publish writes one
 record to one file; the hero and layout travel with the record so an edit cannot
 erase them; and the reading order is editorially fixed by `order`, not re-sorted
 by date at each call site.
+
+### Goal 3 verification: creating an article
+
+Creating an article is the one task where "the API returned 200" means almost
+nothing. Two files have to change together — `notes/<slug>.json` and the
+generated index that imports it — and the article then has to be absent from the
+site while it is unwritten and present the moment it is published. So it was run,
+not read:
+
+1. **Signature.** `scripts/studio-notes-create.test.ts` (22 tests) against the real
+   handler: both files in **one** Git tree so they land in one commit; the index
+   byte-identical to what `npm run notes:index` produces, which is what
+   `notes:check` compares in CI; `force: false` on the ref move, so a branch that
+   moved underneath is reported rather than overwritten; a title already in use
+   gets `-2`; a failed index read creates **no** blob at all; a title with no
+   letters or numbers is refused *before* the token check, so a bad title never
+   reads as a misconfiguration.
+2. **Round trip.** `scripts/article-hero.test.ts` parses and re-renders the hero of
+   all eight published articles: byte-identical for 8/8. Without that, opening an
+   article and pressing Publish would rewrite live markup for no reason.
+3. **The whole flow in a browser DOM** (`studio-article-editor.test.ts`, 19 tests):
+   New article → type a title → the address updates as it is typed → create →
+   the dialog closes and that article is the one open → write → publish → the
+   payload goes to that article's own file, with the typed hero rendered as
+   markup → undo is offered.
+4. **The real runtime.** The built Functions bundle was run under Wrangler with a
+   real local D1, and GitHub was stood in for at the HTTP level so the handler
+   made its real calls. Created a draft → built the site → **the article was
+   absent from `/notes/`, from `rss.xml`, from the sitemap and had no page** →
+   published it → **28 pages built, the article present in all four places with
+   its hero and `BlogPosting`** → undid the release → back to 27 pages and out of
+   the index.
+
+That live run found four defects the 459 unit tests could not:
+
+1. **Undo refused every new article.** The release named the index, and the index
+   was not in the set of paths a restore accepts — so the button History offered
+   always answered "not a file the Studio restores". The index is now restorable,
+   deliberately: it holds no writing of its own and restoring an older copy is
+   exactly how an article leaves the site.
+2. **A creation could never be rolled back as a release.** The release named the
+   new record, whose state *before* the release does not exist; a rollback of a
+   multi-file release stops at the first file it cannot resolve. The release now
+   names only files that have a "before".
+3. **An unreadable file was treated as an absent one.** Restore read "no content"
+   as "this file did not exist", so a failed read could have written an empty file
+   over a live one. That is now a 502.
+4. **A new article would have gone live with placeholder copy.** Creation has to
+   commit something, and `publishedArticles` filtered only on `archived`, so a
+   shell with a placeholder summary would have appeared on `/notes/` and in the
+   feed as soon as Cloudflare deployed. A created article is now `draft: true`:
+   no page, no index entry, no feed item, no sitemap entry. Publishing means
+   clearing that flag, and clearing it re-runs every body rule — an empty article
+   cannot be published.
+
+Two smaller ones, both caught by the new tests rather than by the live run: the
+*Body* fieldset rendered with no control in it (the body is its own group, so the
+lookup never found it), and clearing the eyebrow on publish — the stored eyebrow
+was spread *before* the rebuilt hero, so the generic template overwrote it and the
+topic silently left the eyebrow of every article that named one.
 
 ## Goal 4 — Media management
 
@@ -161,10 +222,17 @@ confirmed, and the confirmation names the page that will break.
 
 ## Goal 5 — Website intelligence
 
-**Status: Not Started**
+**Status: In Progress** — the next active goal, started 3 December 2026.
 
-Current state: first-party visit tracking and a Visitors tab. Missing: traffic
-sources, referrers, per-page and per-project interest, Search Console.
+Current state: first-party visit tracking (`visit_events`) and a Visitors tab.
+
+| # | Task | Status |
+|---|------|--------|
+| 5.1 | Keep collecting first-party visits, and keep them readable | Existing | `visit_events`; `studio-visitors` |
+| 5.2 | Traffic sources and referrers, grouped by what they mean | Not Started | |
+| 5.3 | Per-page and per-project interest, from the same events | Not Started | |
+| 5.4 | Google Search Console: verify the property, then read queries and positions | Not Started | Needs Leo to authorise the property; the site already serves a sitemap and canonical URLs |
+| 5.5 | One screen that answers "what is being read, and from where" | Not Started | |
 
 ## Goal 6 — Professional operations
 
