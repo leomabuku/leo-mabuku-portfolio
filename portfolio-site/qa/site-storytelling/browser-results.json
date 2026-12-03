@@ -1,0 +1,537 @@
+{
+  "checks": [
+    {
+      "route": "/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/about/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/resume/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/contact/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/playground/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/experience/leo-m-suppliers/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/privacy/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/terms/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/offline/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/404",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/tongalang/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/smartwater-zambia/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/subtrack-bh/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/cbu-find/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/zamtrivia/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/serc-mini-os/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/lifeharmonytracker/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/portfolio-website/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/from-an-idea-to-tongalang/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/greencode-48-hours/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/leo-studio-capabilities/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/smart-water-geographic-insights/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/smart-water-zambia-architecture/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/the-half-you-cannot-see/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/tongalang-beginner-ide/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/tongalang-interpreter-internals/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/tongalang-language-design/",
+      "width": 1440,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/about/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/resume/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/contact/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/playground/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/experience/leo-m-suppliers/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/privacy/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/terms/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/offline/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/404",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/tongalang/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/smartwater-zambia/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/subtrack-bh/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/cbu-find/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/zamtrivia/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/serc-mini-os/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/lifeharmonytracker/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/portfolio-website/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/from-an-idea-to-tongalang/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/greencode-48-hours/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/leo-studio-capabilities/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/smart-water-geographic-insights/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/smart-water-zambia-architecture/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/the-half-you-cannot-see/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/tongalang-beginner-ide/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/tongalang-interpreter-internals/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/tongalang-language-design/",
+      "width": 390,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/about/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/resume/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/contact/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/playground/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/experience/leo-m-suppliers/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/privacy/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/terms/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/offline/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/404",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/tongalang/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/smartwater-zambia/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/subtrack-bh/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/cbu-find/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/zamtrivia/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/serc-mini-os/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/lifeharmonytracker/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/work/portfolio-website/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/from-an-idea-to-tongalang/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/greencode-48-hours/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/leo-studio-capabilities/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/smart-water-geographic-insights/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/smart-water-zambia-architecture/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/the-half-you-cannot-see/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/tongalang-beginner-ide/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/tongalang-interpreter-internals/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    },
+    {
+      "route": "/notes/tongalang-language-design/",
+      "width": 320,
+      "axeViolations": 0,
+      "overflow": false
+    }
+  ],
+  "interactions": [
+    "All project chapter links clear both sticky bars",
+    "All project media loaded; image viewer opens/closes and restores focus",
+    "TongaLang video source and controls",
+    "Showcase arrow keys and thumbnail swapping",
+    "Work filters",
+    "Actual browser interpreter produced 84",
+    "Mobile Tab focus, viewer Enter/Escape and menu navigation",
+    "Reduced and no-preference motion rendering"
+  ],
+  "pageErrors": []
+}

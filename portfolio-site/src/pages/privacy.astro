@@ -10,52 +10,42 @@ const updated = '3 December 2026';
 
 <BaseLayout
   title="Privacy | Leo Mabuku"
-  description="What leomabuku.me records, what it deliberately does not record, and how to have your data removed. No cookies, no IP addresses, no advertising trackers."
+  description="I explain what I record on this portfolio, why I keep visitor analytics limited, how I handle messages and how to ask about your data."
 >
   <section class="page-hero" data-motion>
     <p class="eyebrow">Privacy · Plain language</p>
-    <h1>What this site<br /><em>records about you.</em></h1>
-    <p>Short version: a visit is counted, never a person. No cookies, no IP addresses stored, nothing sold, nothing shared with advertisers. Last updated {updated}.</p>
+    <h1>What I record.<br /><em>And why I keep it limited.</em></h1>
+    <p>I use limited visit and action records to understand which work people find useful. I do not use an analytics tracking cookie or store raw IP addresses in visitor analytics. I do not sell visitor data or share it with advertisers. Last updated {updated}.</p>
   </section>
 
   <section class="legal" data-motion>
     <div class="legal-block">
       <h2>Visits</h2>
       <p>
-        Each page view is counted so I can see which work is worth writing about. The record holds the
+        I count page views and named actions, such as source-link clicks, so I can understand how people explore my work. The visitor record holds the
         page path, the day, the referring site, the country, region and city your network resolves to, your
-        timezone, your network operator, your device family, your browser family, and whether the visit was
-        a return visit within the same day.
+        timezone, your network operator, your device family, your browser family, and a daily visitor hash. Named actions may also include a target, such as a project slug or document path. Campaign source, medium and campaign labels can be retained when supplied.
       </p>
       <p>
         A "unique visitor" here means one distinguishable combination per day: a
-        <strong>salted hash of network address and browser, which changes at midnight</strong>. It cannot be
-        reversed, and it does not link today's visit to tomorrow's. It is not a count of people — one person
-        on two networks counts twice, and a household on one network counts once. There is no cookie, no
-        tracking pixel, no device fingerprint, and the raw user-agent string is discarded once the browser
-        family has been read from it.
+        <strong>salted hash of network address and browser, which changes at midnight UTC</strong>. I use it to estimate distinguishable visitors within a day, not identify a person across days. One person on different networks or browsers can count more than once, and shared request characteristics can group visits together. The tracker sets no tracking cookie. I process the IP address and user-agent string to derive the hash and broad browser/device categories, but do not store their raw values in visitor analytics.
       </p>
       <p>
-        <strong>Your IP address is never stored.</strong> Cloudflare resolves the country, region and city
-        from the request itself, and the address is not written to the database.
+        <strong>Your raw IP address is never stored in visitor analytics.</strong> Cloudflare resolves the country, region and city
+        from the request itself, and I do not write the raw address to the visitor-events table. This statement is about visitor analytics, not the separate security logs for my private Studio.
       </p>
       <p>
-        If your browser sends Global Privacy Control or Do Not Track, the visit is counted with no geography
-        at all.
+        When the tracker recognises Global Privacy Control, it omits geography from the record. The visit, broad device/browser categories and daily hash can still be recorded.
       </p>
     </div>
 
     <div class="legal-block">
       <h2>Messages</h2>
       <p>
-        The contact form sends your name, address, subject and message through Resend, an email delivery
-        service, to my inbox. That is the only place the message is stored. Your email address is used as
-        the reply-to address so that replying in Gmail reaches you.
+        I use Resend to deliver your name, email address, subject and message to my inbox. After successful delivery, the endpoint also attempts to save a copy in my private Studio database when that database is bound. I use your email as the reply-to address so I can reply to you directly.
       </p>
       <p>
-        To stop the form being used to flood my inbox, a limiter allows five messages an hour from one
-        source. It keys on a <strong>hash of the network address, discarded within the hour</strong> — it
-        never sees or stores your email address for that purpose.
+        When its optional storage binding is configured, the contact limiter allows five messages an hour from one source. It keys on a <strong>hash of the network address, with the counter retained for up to two hours</strong>. I do not use your email address for that purpose.
       </p>
       <p>
         Cloudflare Turnstile may be used to check that a message comes from a person. It runs on Cloudflare's
@@ -67,25 +57,24 @@ const updated = '3 December 2026';
     <div class="legal-block">
       <h2>The Studio</h2>
       <p>
-        <code>/studio</code> is my own control centre and is not public. It is protected by a GitHub sign-in,
-        and the session is a signed cookie that expires. Only the account owner can open it.
+        I use <code>/studio</code> as a private editing workspace. GitHub sign-in is restricted to my approved account, with an expiring signed session cookie and server-side checks on protected actions. Studio sign-in attempts and actions have separate security logs; those can include a request address for sign-in throttling.
       </p>
       <p>
-        The Studio reads Google Search Console and site analytics for this domain. Search Console numbers are
+        I can connect Studio to Google Search Console and read site analytics for this domain. Search Console numbers are
         measured by Google and are shown separately from this site's own visit counts, because the two
-        measure different things and will never match.
+        measure different things and should not be combined into one total.
       </p>
     </div>
 
     <div class="legal-block">
-      <h2>What this site does not do</h2>
+      <h2>The limits I have chosen</h2>
       <ul>
         <li>No advertising or profiling cookies.</li>
-        <li>No third-party analytics such as Google Analytics.</li>
-        <li>No selling, renting or sharing of visitor data.</li>
-        <li>No storing of IP addresses, full user-agent strings or cross-site identifiers.</li>
-        <li>No studio traffic is counted at all — my own control centre never records a visit.</li>
-        <li>No tracking of signed-in identity — there is no reader account to track.</li>
+        <li>No third-party analytics from Google Analytics. The layout has an optional Cloudflare Web Analytics integration, enabled only when its public token is configured; I have not treated its deployment state as independently verified here.</li>
+        <li>I do not sell or rent visitor data or share it with advertisers. Hosting and delivery providers process data to provide their services.</li>
+        <li>No storing of raw IP addresses or full user-agent strings in the visitor-events table, and no lasting cross-day visitor identifier from this tracker.</li>
+        <li>No Studio traffic is included in visitor analytics: my own control centre never records a visit through that tracker.</li>
+        <li>No reader sign-in identity in visitor analytics. There is no public reader account.</li>
       </ul>
     </div>
 
@@ -97,16 +86,14 @@ const updated = '3 December 2026';
         Write to <a href={`mailto:${profile.email}`}>{profile.email}</a> and say what you would like removed.
       </p>
       <p>
-        Turning on Global Privacy Control or Do Not Track in your browser, or blocking the single analytics
-        request this site makes, removes the geography from your visit entirely.
+        Global Privacy Control suppresses geography in recognised tracker requests. Blocking the first-party analytics request prevents that request from reaching the tracker. It does not stop the hosting provider from receiving the request needed to serve the page.
       </p>
     </div>
 
     <div class="legal-block">
       <h2>Who runs this</h2>
       <p>
-        This site is run by {profile.name}, {profile.location}. Hosting is by Cloudflare, and email delivery
-        by Resend. Both process data on my behalf and under their own policies. The site is served from
+        I’m {profile.name}. My location and availability: {profile.location}. I use Cloudflare for hosting and Resend for email delivery. Both providers process data on my behalf and under their own policies. The site is served from
         Cloudflare's network, so Cloudflare sees the network request in the ordinary course of serving a web
         page, as any host does.
       </p>

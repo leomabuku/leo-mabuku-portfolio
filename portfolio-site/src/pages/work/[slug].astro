@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import AvailabilityBanner from '../../components/AvailabilityBanner.astro';
+import CaseStudyNarrative from '../../components/CaseStudyNarrative.astro';
 import { projects, hackathons, type Project } from '../../data/site';
 
 export function getStaticPaths() {
@@ -38,7 +39,7 @@ const formattedUpdatedOn = project.updatedOn
   ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${project.updatedOn}T00:00:00`))
   : null;
 
-const sections = [
+const sections: Array<{ id: string; label: string }> = project.narrative?.sections ?? [
   { id: 'context', label: 'Context' },
   { id: 'contribution', label: 'Contribution' },
   { id: 'capabilities', label: 'What it does' },
@@ -54,12 +55,13 @@ const sections = [
 const num = (id: string) => String(sections.findIndex((section) => section.id === id) + 1).padStart(2, '0');
 ---
 <BaseLayout title={`${project.name} Case Study | Leo Mabuku`} description={project.shortDescription} image={project.media?.[0]?.src} nodeSchema={projectSchema}>
-  <article class="case-study" data-project-slug={project.slug}>
+  <article class:list={['case-study', { 'case-study--narrative': project.narrative }]} data-project-slug={project.slug}>
     <header class="case-hero section-shell">
       <a class="back-link" href="/work/"><i class="ph ph-arrow-left" aria-hidden="true"></i> Back to work</a>
       <div class="case-title" data-motion>
         <p class="eyebrow">{project.type}</p>
         <h1 transition:name={`project-title-${project.slug}`}>{project.name}</h1>
+        {project.narrative && <p class="narrative-premise">{project.narrative.premise}</p>}
         <p>{project.shortDescription}</p>
         {project.slug === 'tongalang' && (
           <p class="eyebrow project-creator">Created by <a href="/about/">Leo Mabuku</a> · Zambia</p>
@@ -76,7 +78,7 @@ const num = (id: string) => String(sections.findIndex((section) => section.id ==
         <figure class="case-cover" data-motion transition:name={`project-visual-${project.slug}`}>
           <img src={project.cover} alt={project.coverAlt} />
           <span class="case-cover-scan" aria-hidden="true"></span>
-          <figcaption>{project.media?.length ? 'From the current build.' : 'Project cover.'}</figcaption>
+          <figcaption>{project.narrative ? `My role: ${project.role}.` : project.media?.length ? 'From the current build.' : 'Project cover.'}</figcaption>
         </figure>
       ) : (
         <div class="case-cover case-cover--system" aria-label={`${project.name} system overview`} data-motion transition:name={`project-visual-${project.slug}`}>
@@ -91,7 +93,7 @@ const num = (id: string) => String(sections.findIndex((section) => section.id ==
         <div><dt>Year</dt><dd>{project.year}</dd></div>
         <div><dt>Stack</dt><dd>{project.technologies.join(' · ')}</dd></div>
       </dl>
-      {project.updatedOn && (
+      {project.updatedOn && !project.narrative && (
         <div class="project-update" data-motion>
           <p class="eyebrow">Latest project update</p>
           <div><time datetime={project.updatedOn}>{formattedUpdatedOn}</time><p>{project.updateSummary}</p></div>
@@ -108,6 +110,13 @@ const num = (id: string) => String(sections.findIndex((section) => section.id ==
       ))}
     </nav>
 
+    {project.narrative ? <>
+      <CaseStudyNarrative project={project} />
+      {hackathon && <aside class="project-acknowledgement section-shell" aria-label="Built with my team">
+        <p>{hackathon.acknowledgement}</p>
+        <a class="text-link" href="/about/#hackathons">My team’s GreenCode story and certificates ↗</a>
+      </aside>}
+    </> : (<>
     <section id="context" class="case-section section-shell" data-case-section data-motion>
       <div><p class="eyebrow">{num('context')} · Context</p><h2>The problem</h2></div>
       <div>
@@ -260,6 +269,14 @@ const num = (id: string) => String(sections.findIndex((section) => section.id ==
         )}
       </div>
     </section>
+
+    </>)}
+
+    {project.narrative && project.updatedOn && (
+      <div class="project-update section-shell">
+        <p>Project update <time datetime={project.updatedOn}>{formattedUpdatedOn}</time>. {project.updateSummary}</p>
+      </div>
+    )}
 
     <section class="case-links section-shell" data-motion>
       <div>

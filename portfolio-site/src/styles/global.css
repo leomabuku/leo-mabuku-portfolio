@@ -3556,3 +3556,9 @@ html.lightbox-open {
     max-width: min(56rem, 100%);
   }
 }
+
+/* The showcase introduces each story in paragraphs, not an audit checklist. */
+.showcase-story { gap: 0.9rem; }
+.showcase-story p { margin: 0; font-size: 0.95rem; line-height: 1.75; }
+.project-acknowledgement { padding-block: 2rem; border-bottom: 1px solid var(--line); }
+.project-acknowledgement p { max-width: 75ch; color: var(--text-dim); }

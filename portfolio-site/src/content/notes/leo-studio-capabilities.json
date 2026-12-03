@@ -1,9 +1,9 @@
 {
   "slug": "leo-studio-capabilities",
   "title": "Leo Studio: what it can edit, and what it refuses | Leo Mabuku",
-  "description": "A short walkthrough of Leo Studio, the private control centre behind this site: what it edits, how every change is reviewed before it is published, and the rules it will not break.",
+  "description": "I built Leo Studio so I could maintain this portfolio without treating every update as a new development task. This is how I edit, review and publish from it.",
   "published": "2 December 2026",
-  "readingTime": "5 min read",
+  "readingTime": "2 min read",
   "order": 8,
   "topic": "Building",
   "tags": [
@@ -13,7 +13,7 @@
   ],
   "index": {
     "title": "Leo Studio: Capabilities Overview",
-    "dek": "What Leo Studio can edit, generate and manage on this portfolio, and the rules it follows before anything is published."
+    "dek": "I built Leo Studio so I could maintain this portfolio without treating every update as a new development task. This is how I edit, review and publish from it."
   },
   "layout": {
     "articleClass": "",
@@ -22,10 +22,10 @@
   },
   "hero": {
     "eyebrowRaw": "<p class=\"eyebrow\">Notes · {published} · {readingTime}</p>",
-    "headingRaw": "<h1>Leo Studio:<br><em>what it can edit.</em></h1>",
-    "standfirstRaw": "<p>This site has a private control centre behind it, and I use it from my phone. Here is what it is allowed to touch, and why nothing reaches the live site without a review.</p>",
+    "headingRaw": "<h1>I needed a place<br><em>to keep the site current.</em></h1>",
+    "standfirstRaw": "<p>I wanted updating my work to be easier than rebuilding a page by hand. Studio gives me a place to edit content, and a separate path for reviewing AI suggestions.</p>",
     "chipsRaw": "<div class=\"page-hero-status\" aria-hidden=\"true\"><span>Edit</span><span>Review</span><span>Publish</span></div>"
   },
   "waypoints": null,
-  "prose": "\n      <h2>Two ways in</h2>\n      <p>There is a <strong>Site Editor</strong> for structured changes: profile fields, projects, experience, education, certifications, skill groups and hackathons. Each section has a form, a live card showing the wording the way the public site renders it, and a Preview button before anything is published.</p>\n      <p>Then there is the <strong>Assistant</strong>, which takes a plain-language request. It reads the real content files, drafts the exact file contents, and shows both a preview card and the raw text so I can check the wording in context. It proposes; it never publishes on its own.</p>\n\n      <h2>What it will not do</h2>\n      <p>The assistant is deliberately narrow. It can only write the content files the site validates: <code>profile.json</code>, <code>projects.json</code>, <code>experience.json</code>, <code>education.json</code>, <code>certifications.json</code>, <code>skillGroups.json</code>, <code>hackathons.json</code>, the note index and a note article page. Configuration, workflow files, images and anything outside that list are rejected before a network call is made.</p>\n      <p>It also cannot invent facts. Every claim about employers, dates, clients, metrics or grades has to come from the data already in the repository. That rule exists because a portfolio is only worth reading if it is true.</p>\n\n      <h2>How publishing works</h2>\n      <p>Every approved change becomes a branch and a pull request on GitHub, never a direct push to the live branch. That gives one more review step, a build that validates the data before it can reach visitors, and an easy way to undo a mistake by closing the pull request.</p>\n      <p>Several language models sit behind the assistant, and it fails over between them. When one is throttled or out of its free allowance the next one takes the request, and the panel says which model actually answered. If a model ever returns malformed data, the build catches it rather than the visitor.</p>\n      "
+  "prose": "<p>I built this portfolio to share work, but that also left me with work to maintain. Availability changes, projects move forward and a note needs another edit. I wanted a private workspace for those small changes, not another reason to leave the site untouched.</p>\n<h2>The edits I already know I want to make</h2>\n<p>I use the Site Editor for structured content: my profile, homepage hero, projects, experience, education, certifications, skills and hackathons. Articles have their own records too. The form lets me work on the content while keeping the public page structure in place.</p>\n<p>My manual saves create commits on master, which triggers a new site build. History lets me compare and restore revisions. That is a shorter publishing path than an AI proposal, and it makes validation on master important. A saved change still needs to survive the build.</p>\n<h2>When I want help thinking through a change</h2>\n<p>I added the assistant for questions and proposed edits. It uses a repository map to select a limited set of relevant files at a named commit. That gives it more useful context than a pasted description of the site, but I still need to check what it says and notice when context is missing.</p>\n<p>Research, Analysis and Planning are read-only in the chat workflow. The server strips proposed changes from those replies and refuses apply requests marked with those modes. Implementation can prepare a proposal. The validator permits selected structured data files and article JSON records, not configuration, secrets or arbitrary repository code. Article pages and the index are generated rather than editable outputs.</p>\n<h2>A suggestion is not the same as permission</h2>\n<p>I ask the assistant to preserve facts, but that instruction is not proof it will do so. I review the proposed wording and files. Studio shows the published page beside the before-and-after text; the frame does not already contain the proposed edit.</p>\n<p>When I approve an AI proposal, the apply route creates a branch and asks GitHub to open a pull request. A branch build gives me the changed page to inspect before merge. It does not update the live branch by itself. That is the distinction I wanted to keep: help preparing a change, without quietly handing over the decision to publish it.</p>\n<p>I have written more about why I made those choices in the <a href=\"/work/portfolio-website/\">portfolio case study</a>.</p>"
 }

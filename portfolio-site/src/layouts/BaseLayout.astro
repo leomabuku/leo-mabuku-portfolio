@@ -6,7 +6,7 @@ import CommandPalette from '../components/CommandPalette.astro';
 import { profile, whatsappUrl } from '../data/site';
 const {
   title = `${profile.name} | Software Developer and Computer Science Graduate`,
-  description = 'Portfolio of Leo Mabuku, a Computer Science graduate and software developer building web, Android, IoT and systems projects in Zambia.',
+  description = 'I’m Leo Mabuku, a Computer Science graduate in Zambia. I build Android, web, IoT and systems software, and write about the decisions behind my work.',
   image = '/og.png',
   schema = {},
   /** Page-specific structured data, emitted as its own node. */
@@ -104,7 +104,7 @@ const personSchema = {
     </header>
     <main id="main" data-route={path}><slot /></main>
     <footer class="site-footer" data-motion>
-      <div><p class="eyebrow">Let’s connect</p><h2>Build something<br/><em>useful</em> together.</h2><p class="footer-note">{profile.status}. Available for internships, graduate roles, freelance builds and technical collaborations.</p></div>
+      <div><p class="eyebrow">Let’s connect</p><h2>Let’s build something<br/><em>useful</em> together.</h2><p class="footer-note">{profile.availability}</p></div>
       <div class="footer-links">
         <a href={`mailto:${profile.email}`}><i class="ph ph-envelope-simple" aria-hidden="true"></i><span>Email<small>{profile.email}</small></span></a>
         <a href={profile.github} target="_blank" rel="noreferrer"><i class="ph ph-github-logo" aria-hidden="true"></i><span>GitHub<small>github.com/leomabuku</small></span></a>

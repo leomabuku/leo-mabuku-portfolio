@@ -5,12 +5,12 @@ import HackathonRecord from '../components/HackathonRecord.astro';
 import HackathonEvidence from '../components/HackathonEvidence.astro';
 import SuppliersPhoto from '../components/SuppliersPhoto.astro';
 import { qualities, hackathons } from '../data/site';
-const focus = ['Completing the CodeAlpha IoT internship (Oct–Nov 2026)', 'Turning shipped projects into a first professional role', 'Extending TongaLang and SubTrack BH', 'Operating and improving the Starlink internet service', 'Taking SmartWater Zambia toward a field pilot', 'Deepening networking and IoT practice']
+const focus = ['I’m looking for my first professional software role.', 'I want to keep improving TongaLang’s learning experience.', 'I’m developing SubTrack around the internet service I operate.', 'I want to take SmartWater Zambia toward a field pilot.', 'I’m deepening my networking and IoT practice.']
 ---
 <BaseLayout title="About Leo Mabuku | Developer and Entrepreneur" description="Leo Mabuku’s path from entrepreneurship into Computer Science, software development and practical technology products.">
-  <section class="page-hero about-hero" data-motion data-scene="about"><p class="eyebrow">About Leo · Three connected chapters</p><h1>Developer’s discipline.<br/><em>Entrepreneur’s perspective.</em></h1><p>My path into technology has been shaped by both entrepreneurship and formal Computer Science education.</p><div class="page-hero-status" aria-hidden="true"><span>Operate</span><span>Learn</span><span>Build</span></div></section>
+  <section class="page-hero about-hero" data-motion data-scene="about"><p class="eyebrow">My story · Business, study and software</p><h1>I learned to run a shop.<br/><em>Then I learned to build software.</em></h1><p>My route into software has not happened only behind a keyboard. I’ve sold products, managed a shop, studied Computer Science and built tools for a business I still run.</p><div class="page-hero-status" aria-hidden="true"><span>Operate</span><span>Learn</span><span>Build</span></div></section>
   <section class="story section-shell" data-scene="journey">
-    <div class="story-summary" data-motion><p class="eyebrow">The short version</p><p class="story-lede">Computer Science graduate working toward systems software, and building a business of my own along the way.</p><span class="story-signal" aria-hidden="true"></span></div>
+    <div class="story-summary" data-motion><p class="eyebrow">The short version</p><p class="story-lede">I’m a Computer Science graduate in Kitwe. I bring the patience of working through code and the responsibility of having customers depend on something I run.</p><span class="story-signal" aria-hidden="true"></span></div>
     <div class="prose story-timeline" data-motion>
       <h2 data-story-step="01">Business came first.</h2>
       <p>After finishing high school in November 2021, I returned to the cupcake field selling I had tried during the pandemic. By February 2022, I was selling fleece blankets and duvets. My father helped source products from Botswana, while my mother and sister supported field sales.</p>
@@ -20,23 +20,23 @@ const focus = ['Completing the CodeAlpha IoT internship (Oct–Nov 2026)', 'Turn
       <h2 data-story-step="02">Computer Science connected the pieces.</h2>
       <p>I began a Bachelor of Science in Computer Science at The Copperbelt University through a special academic calendar on 8 May 2023. After completing the accelerated first-year calendar in December, the cohort joined the mainstream academic calendar in January 2024.</p>
       <p>Software became the place where the analytical and the practical met. I finished the degree in 2025, and my work now runs from programming languages and Android apps to IoT telemetry, an operating-system exercise and tools I built because a job needed them.</p>
-      <p>TongaLang explores how Tonga-based syntax can reduce introductory learning friction. SubTrack BH came directly from running an active Starlink internet service with 37 paying subscribers. CBU-FIND applies Android and cloud services to a practical campus problem.</p>
+      <p>With TongaLang, I explored whether familiar vocabulary could give beginners a different starting point. With SubTrack BH, I built around the 37-subscriber internet service I operate. CBU-FIND gave me another problem to follow through: getting a lost item from a report back to its owner.</p>
       <h2 data-story-step="03">How I build.</h2>
-      <p>Since 20 October 2026 I have also been completing an Internet of Things internship with CodeAlpha, working through applied sensor, prototyping and reporting tasks. The <a class="text-link" href="/documents/CodeAlpha-Internship-Offer-Letter.pdf" target="_blank" rel="noreferrer">offer letter is published here</a>.</p>
+      <p>I joined CodeAlpha’s Internet of Things internship track, scheduled from 20 October to 20 November 2026, around applied sensor, prototyping and reporting tasks. The <a class="text-link" href="/documents/CodeAlpha-Internship-Offer-Letter.pdf" target="_blank" rel="noreferrer">offer letter is published here</a>.</p>
       <p>My process starts with research and documentation. I break the problem into features and relationships, create a working core, test failure paths and then refine the experience. When a project requires unfamiliar technology, I learn it in context and apply it directly.</p>
     </div>
   </section>
   <section class="suppliers-preview section-shell" aria-labelledby="suppliers-preview-title">
-    <div data-motion><p class="eyebrow">Business experience / 2022–2026</p><h2 id="suppliers-preview-title">An empty room.<br/><em>A business of my own.</em></h2><p>From field sales to a Livingstone store: the photographs and responsibilities behind Leo M. Suppliers.</p><a class="button" href="/experience/leo-m-suppliers/">Read the business story ↗</a></div>
+    <div data-motion><p class="eyebrow">Business experience / 2022–2026</p><h2 id="suppliers-preview-title">An empty room.<br/><em>A business of my own.</em></h2><p>I started with field sales, then opened a store in Livingstone. These photographs help me tell the story of the work behind it.</p><a class="button" href="/experience/leo-m-suppliers/">Read the business story ↗</a></div>
     <div data-motion><SuppliersPhoto photo="shop-sign" /></div>
   </section>
   <section class="hackathon-section section-shell" id="hackathons" data-scene="recognition">
-    <div class="section-heading" data-motion><p class="eyebrow">Hackathons &amp; awards</p><h2>Prototypes built<br/><em>under pressure.</em></h2><p>Forty-eight hours, a real brief and a working demo to defend at the end of it.</p></div>
+    <div class="section-heading" data-motion><p class="eyebrow">Hackathons &amp; awards</p><h2>I had 48 hours.<br/><em>And a team to build with.</em></h2><p>At GreenCode, I had to narrow an idea, connect the parts and explain what we had actually built. I came away with a prototype and a clearer sense of what still needed work.</p></div>
     <div class="timeline" data-motion-stagger>{hackathons.map((item) => <HackathonRecord hackathon={item} />)}</div>
     <div data-motion>{hackathons.map((item) => <HackathonEvidence hackathon={item} />)}</div>
   </section>
-  <section class="qualities section-shell" data-scene="qualities"><div class="section-heading" data-motion><p class="eyebrow">Core qualities</p><h2>What I bring to<br/><em>the work.</em></h2></div><div class="quality-grid" data-motion-stagger>{qualities.map(([title, text], index) => <article><span>{String(index + 1).padStart(2, '0')}</span><h3>{title}</h3><p>{text}</p></article>)}</div></section>
-  <section class="current-focus section-shell" data-motion data-scene="focus"><div><p class="eyebrow">Currently focused on</p><h2>Building capability<br/><em>that compounds.</em></h2></div><ul data-motion-stagger>{focus.map((item) => <li><i class="ph ph-arrow-up-right" aria-hidden="true"></i>{item}</li>)}</ul></section>
+  <section class="qualities section-shell" data-scene="qualities"><div class="section-heading" data-motion><p class="eyebrow">What experience has taught me</p><h2>What I bring to<br/><em>the work.</em></h2></div><div class="quality-grid" data-motion-stagger>{qualities.map(([title, text], index) => <article><span>{String(index + 1).padStart(2, '0')}</span><h3>{title}</h3><p>{text}</p></article>)}</div></section>
+  <section class="current-focus section-shell" data-motion data-scene="focus"><div><p class="eyebrow">Currently focused on</p><h2>Where I want<br/><em>to go next.</em></h2></div><ul data-motion-stagger>{focus.map((item) => <li><i class="ph ph-arrow-up-right" aria-hidden="true"></i>{item}</li>)}</ul></section>
   <AvailabilityBanner />
 </BaseLayout>
 <style>
