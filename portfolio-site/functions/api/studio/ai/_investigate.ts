@@ -1,3 +1,4 @@
+import { currentMap } from './_live';
 /**
  * What the assistant reads before it answers.
  *
@@ -72,6 +73,7 @@ export interface InvestigateInput {
   env: StudioEnv;
   /** The caller's session cookie, forwarded to the analytics route. */
   cookie: string | null;
+  authorization?: string | null;
   origin: string;
   /** Injectable for tests. */
   fetchImpl?: typeof fetch;
@@ -172,8 +174,11 @@ export async function investigate(input: InvestigateInput): Promise<Investigatio
   let staleReason: string | null = null;
   let usedMap = false;
 
-  const { map, problem } = await readStoredMap(input.env);
-  if (problem) problems.push(problem);
+  const stored = await readStoredMap(input.env);
+  const { map, problem } = await currentMap(input.env, stored.map, fetchImpl);
+  if (problem) { problems.push(problem); stale = true; staleReason = problem; }
+  else if (map) stale = false;
+  if (!map && stored.problem) problems.push(stored.problem);
 
   if (map && Array.isArray(map.files)) {
     usedMap = true;
@@ -184,11 +189,11 @@ export async function investigate(input: InvestigateInput): Promise<Investigatio
     if (shortlist.length === 0) {
       problems.push('The repository map had no file matching this question, so nothing was read from GitHub.');
     }
-    for (const file of shortlist) {
+    await Promise.all(shortlist.map(async (file) => {
       const text = await readFileAtCommit(file.path, map.commit, input.env.GITHUB_TOKEN, fetchImpl);
       if (text === null) {
         problems.push(`${file.path} could not be read from GitHub at ${map.commit.slice(0, 7)}.`);
-        continue;
+        return;
       }
       files.push({
         path: file.path,
@@ -196,7 +201,7 @@ export async function investigate(input: InvestigateInput): Promise<Investigatio
         text: text.length > MAX_FILE_CHARS ? text.slice(0, MAX_FILE_CHARS) : text,
         truncated: text.length > MAX_FILE_CHARS,
       });
-    }
+    }));
   }
 
   let recommendations: KnownRecommendation[] = [];
@@ -226,11 +231,11 @@ export async function investigate(input: InvestigateInput): Promise<Investigatio
   let analyticsDays: number | null = null;
   let searchConsole: unknown | null = null;
 
-  if (input.wantsData && input.cookie) {
+  if (input.wantsData && (input.cookie || input.authorization)) {
     analyticsDays = input.days ?? windowFor(input.question);
     try {
       const request = new Request(`${input.origin}/api/studio/analytics?days=${analyticsDays}`, {
-        headers: { cookie: input.cookie },
+        headers: { ...(input.cookie ? { cookie: input.cookie } : {}), ...(input.authorization ? { authorization: input.authorization } : {}) },
       });
       const res = await analyticsGet({ request, env: input.env } as never);
       if (res.ok) {
@@ -250,7 +255,7 @@ export async function investigate(input: InvestigateInput): Promise<Investigatio
     try {
       const res = await searchConsoleGet({
         request: new Request(`${input.origin}/api/studio/search-console?days=${analyticsDays ?? 28}`, {
-          headers: input.cookie ? { cookie: input.cookie } : {},
+          headers: { ...(input.cookie ? { cookie: input.cookie } : {}), ...(input.authorization ? { authorization: input.authorization } : {}) },
         }),
         env: input.env,
       } as never);
@@ -340,6 +345,10 @@ export function describeInvestigation(investigation: Investigation): {
   usedMap: boolean;
   analytics: { days: number } | null;
   problems: string[];
+  stale: boolean | null;
+  checkedAt: string;
+  recommendationsConsidered: number;
+  searchConsole: boolean;
 } {
   return {
     files: investigation.files.map((file) => ({ path: file.path, why: file.why, truncated: file.truncated })),
@@ -347,6 +356,8 @@ export function describeInvestigation(investigation: Investigation): {
     usedMap: investigation.usedMap,
     analytics: investigation.analyticsDays === null ? null : { days: investigation.analyticsDays },
     problems: investigation.problems,
+    stale: investigation.stale,
+    checkedAt: new Date().toISOString(),
     recommendationsConsidered: investigation.recommendations.filter((item) => item.status !== 'open').length,
     searchConsole: Boolean(investigation.searchConsole),
   };

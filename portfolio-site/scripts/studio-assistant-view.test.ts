@@ -79,7 +79,10 @@ function stubServer(body: unknown = answer()) {
 }
 
 const text = () => panel.textContent ?? '';
-const modeButton = (id: string) => panel.querySelector<HTMLButtonElement>(`[data-mode="${id}"]`);
+const modeButton = (id: string) => ({
+  click: () => { const select = panel.querySelector<HTMLSelectElement>('[data-assistant-mode]')!; select.value = id; select.dispatchEvent(new Event('change', { bubbles: true })); },
+  getAttribute: (_name: string) => String(panel.querySelector<HTMLSelectElement>('[data-assistant-mode]')?.value === id),
+});
 
 async function mount() {
   const assistant = createAssistant();
@@ -109,19 +112,19 @@ afterEach(() => {
 });
 
 describe('the four modes', () => {
-  it('draws the modes the server reports, and starts in Implementation', async () => {
+  it('draws Auto plus the server modes and starts in Auto', async () => {
     stubServer();
     await mount();
-    const buttons = [...panel.querySelectorAll<HTMLButtonElement>('[data-mode]')].map((b) => b.dataset.mode);
-    expect(buttons).toEqual(['research', 'analysis', 'planning', 'implement']);
-    expect(modeButton('implement')?.getAttribute('aria-selected')).toBe('true');
+    const buttons = [...panel.querySelectorAll<HTMLOptionElement>('[data-assistant-mode] option')].map(b => b.value);
+    expect(buttons).toEqual(['auto', 'research', 'analysis', 'planning', 'implement']);
+    expect(modeButton('auto')?.getAttribute('aria-selected')).toBe('true');
   });
 
   it('says out loud that a read-only mode is enforced by the server', async () => {
     stubServer();
     await mount();
     modeButton('research')!.click();
-    expect(text()).toContain('cannot change anything');
+    expect(text().toLowerCase()).toContain('cannot change anything');
     expect(text()).toContain('refused by the server');
   });
 
@@ -137,7 +140,7 @@ describe('the four modes', () => {
     stubServer();
     await mount();
     modeButton('planning')!.click();
-    expect(localStorage.getItem('studio-ai-mode')).toBe('planning');
+    expect(localStorage.getItem('studio-ai-mode-v2')).toBe('planning');
 
     panel.replaceChildren();
     await mount();
@@ -148,7 +151,7 @@ describe('the four modes', () => {
     stubServer();
     await mount();
     const input = panel.querySelector<HTMLTextAreaElement>('[data-assistant-input]')!;
-    expect(input.placeholder).toContain('Ask for a change');
+    expect(input.placeholder).toContain('Auto will choose');
 
     modeButton('research')!.click();
     expect(input.placeholder).toContain('Ask a question');
@@ -228,92 +231,13 @@ describe('what an answer was built on', () => {
   });
 });
 
-describe('the repository map line', () => {
-  it('says the map is current, and at which commit', async () => {
-    stubServer();
-    await mount();
-    await vi.waitFor(() => {
-      if (!(panel.textContent ?? '').includes('Repository map is current')) throw new Error('not yet');
-    });
-    expect(text()).toContain('abcdef1');
-    expect(text()).toContain('54 files');
-  });
-
-  it('offers a rebuild when master has moved', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        if (url.includes('/api/studio/ai/chat') && (!init || init.method !== 'POST')) return new Response(JSON.stringify(status));
-        if (url.includes('/api/studio/repo-map')) {
-          return new Response(
-            JSON.stringify({
-              ok: true,
-              built: true,
-              commit: 'aaa1111222',
-              head: 'bbb3333444',
-              stale: true,
-              staleReason: 'Master has moved since this map was built (aaa1111 → bbb3333).',
-              counts: { endpoint: 40 },
-            })
-          );
-        }
-        return new Response(JSON.stringify({ ok: true }));
-      })
-    );
-    await mount();
-    await vi.waitFor(() => {
-      if (!(panel.textContent ?? '').includes('out of date')) throw new Error('not yet');
-    });
-    expect(panel.querySelector('[data-map-build]')).toBeTruthy();
-  });
-
-  it('offers to build one when none exists, instead of staying silent', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        if (url.includes('/api/studio/ai/chat') && (!init || init.method !== 'POST')) return new Response(JSON.stringify(status));
-        if (url.includes('/api/studio/repo-map')) {
-          return new Response(JSON.stringify({ ok: true, built: false, message: 'No repository map has been built yet.' }));
-        }
-        return new Response(JSON.stringify({ ok: true }));
-      })
-    );
-    await mount();
-    await vi.waitFor(() => {
-      if (!(panel.textContent ?? '').includes('No repository map yet')) throw new Error('not yet');
-    });
-    expect(text()).toContain('Build it');
-  });
-
-  it('does not claim the map is current when GitHub could not be checked', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        if (url.includes('/api/studio/ai/chat') && (!init || init.method !== 'POST')) return new Response(JSON.stringify(status));
-        if (url.includes('/api/studio/repo-map')) {
-          return new Response(
-            JSON.stringify({
-              ok: true,
-              built: true,
-              commit: 'aaa1111222',
-              head: null,
-              stale: null,
-              staleReason: 'GitHub could not be reached, so this map cannot be compared with master.',
-              counts: { endpoint: 40 },
-            })
-          );
-        }
-        return new Response(JSON.stringify({ ok: true }));
-      })
-    );
-    await mount();
-    await vi.waitFor(() => {
-      if (!(panel.textContent ?? '').includes('Could not check master')) throw new Error('not yet');
-    });
-    expect(text()).not.toContain('is current at');
+describe('automatic source checks', () => {
+  it('does not require a map button before sending a message', async () => {
+    stubServer(); await mount();
+    expect(text()).toContain('checked automatically with each message');
+    expect(panel.querySelector('[data-map-build]')).toBeNull();
+    await ask('what changed on the site?'); expect(sent.length).toBe(1);
+    expect(typeof sent[0].sessionId).toBe('string');
   });
 });
 

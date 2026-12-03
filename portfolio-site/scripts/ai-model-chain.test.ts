@@ -265,7 +265,7 @@ describe('the added providers', () => {
     // The count is written under the current month, so it does not reset at
     // midnight and restart the 1,000-call allowance every day. Auto never reaches
     // an opt-in model, so the chain is seeded with the spec directly.
-    const spec = usableModels(env({ COHERE_API_KEY: 'k' })).find((entry) => entry.id === 'cohere-command-a')!;
+    const spec = usableModels(env({ COHERE_API_KEY: 'k' })).find((entry) => entry.id === 'cohere-command-a-plus')!;
     await runChain(
       env({ COHERE_API_KEY: 'k', STUDIO_CACHE: cache }),
       { order: [spec] },
@@ -277,7 +277,7 @@ describe('the added providers', () => {
   });
 
   it('reports the window with the quota, so the panel does not say "today" for a month', async () => {
-    const spec = usableModels(env({ COHERE_API_KEY: 'k' })).find((entry) => entry.id === 'cohere-command-a')!;
+    const spec = usableModels(env({ COHERE_API_KEY: 'k' })).find((entry) => entry.id === 'cohere-command-a-plus')!;
     const snapshot = await readQuota(env({ COHERE_API_KEY: 'k' }), spec);
     expect(snapshot.quotaWindow).toBe('month');
     const daily = usableModels(env({ GROQ_API_KEY: 'g' })).find((entry) => entry.id?.startsWith('groq-'))!;

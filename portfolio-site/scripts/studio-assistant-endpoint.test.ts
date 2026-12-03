@@ -83,7 +83,7 @@ const buildRequest = async (url: string, body: unknown, login = 'leomabuku') =>
 
 const callChat = async (body: unknown, overrides: Record<string, unknown> = {}) =>
   chatPost({
-    request: await buildRequest('https://leomabuku.me/api/studio/ai/chat', body),
+    request: await buildRequest('https://leomabuku.me/api/studio/ai/chat', { ...(overrides.AI_PROVIDER === undefined && overrides.AI_API_KEY === undefined && ('AI_PROVIDER' in overrides || 'AI_API_KEY' in overrides) && !overrides.ANTHROPIC_API_KEY ? {} : { provider: overrides.AI_PROVIDER ?? (overrides.ANTHROPIC_API_KEY ? 'anthropic' : 'openai') }), ...(body as Record<string, unknown>) }),
     env: env(overrides),
   } as never);
 
@@ -289,6 +289,7 @@ describe('compatible providers that reject response_format', () => {
   it('retries without JSON mode and still parses the answer', async () => {
     const bodies: string[] = [];
     stubFetch((url, init) => {
+      if (!url.includes('/chat/completions')) return jsonRes({}, 500);
       bodies.push(String(init?.body ?? ''));
       void url;
       if (bodies.length === 1) return jsonRes({ error: { message: 'response_format is not supported' } }, 400);
@@ -311,7 +312,7 @@ describe('GET /api/studio/ai/check', () => {
   it('reports the model that answered', async () => {
     stubFetch(() => jsonRes({ content: [{ type: 'text', text: '{"ok":true}' }] }));
     const res = await checkGet({
-      request: new Request('https://leomabuku.me/api/studio/ai/check', {
+      request: new Request('https://leomabuku.me/api/studio/ai/check?provider=anthropic', {
         headers: { cookie: await cookieFor() },
       }),
       env: env({ AI_API_KEY: undefined, AI_PROVIDER: undefined, ANTHROPIC_API_KEY: 'sk-ant-test' }),
@@ -325,7 +326,7 @@ describe('GET /api/studio/ai/check', () => {
   it('surfaces the provider error instead of a bare failure', async () => {
     stubFetch(() => jsonRes({ error: { message: 'invalid x-api-key' } }, 401));
     const res = await checkGet({
-      request: new Request('https://leomabuku.me/api/studio/ai/check', {
+      request: new Request('https://leomabuku.me/api/studio/ai/check?provider=anthropic', {
         headers: { cookie: await cookieFor() },
       }),
       env: env({ AI_API_KEY: undefined, AI_PROVIDER: undefined, ANTHROPIC_API_KEY: 'bad' }),
@@ -337,7 +338,7 @@ describe('GET /api/studio/ai/check', () => {
 
   it('says plainly when nothing is configured', async () => {
     const res = await checkGet({
-      request: new Request('https://leomabuku.me/api/studio/ai/check', {
+      request: new Request('https://leomabuku.me/api/studio/ai/check?provider=anthropic', {
         headers: { cookie: await cookieFor() },
       }),
       env: env({ AI_API_KEY: undefined, AI_PROVIDER: undefined }),
@@ -384,6 +385,7 @@ describe('per-request provider switching', () => {
     const seen: string[] = [];
     let first = true;
     stubFetch((url, init) => {
+      if (!url.includes('/chat/completions')) return jsonRes({}, 500);
       const model = (JSON.parse(String(init?.body ?? '{}')) as { model?: string }).model ?? '';
       seen.push(model);
       if (first) {
@@ -483,18 +485,18 @@ describe('modes', () => {
     expect(data.notice).toContain('read-only mode');
   });
 
-  it('keeps a proposal in Implementation mode, which is still the default', async () => {
+  it('routes a direct edit to Implementation automatically', async () => {
     stubModel(modelReply);
-    const res = await callChat({ messages: [{ role: 'user', content: 'refresh my status line' }] }, { STUDIO_DB: undefined });
+    const res = await callChat({ messages: [{ role: 'user', content: 'update my status line' }] }, { STUDIO_DB: undefined });
     const data = (await res.json()) as { proposal: { changes: unknown[] } | null; mode: { id: string } };
     expect(data.mode.id).toBe('implement');
     expect(data.proposal?.changes).toHaveLength(1);
   });
 
-  it('treats a missing or unknown mode as Implementation', async () => {
+  it('routes missing or unknown modes automatically for a direct edit', async () => {
     stubModel(modelReply);
     for (const mode of [undefined, 'YOLO']) {
-      const res = await callChat({ mode, messages: [{ role: 'user', content: 'refresh my status line' }] }, { STUDIO_DB: undefined });
+      const res = await callChat({ mode, messages: [{ role: 'user', content: 'update my status line' }] }, { STUDIO_DB: undefined });
       const data = (await res.json()) as { mode: { id: string }; proposal: unknown };
       expect(data.mode.id).toBe('implement');
       expect(data.proposal).not.toBeNull();
@@ -519,7 +521,7 @@ describe('modes', () => {
       { STUDIO_DB: undefined }
     );
     const data = (await res.json()) as { notice: string | null };
-    expect(data.notice).toBeNull();
+    expect(data.notice).not.toContain('Switch to Implementation');
   });
 
   it('reports that no repository map exists instead of answering as if it had read the code', async () => {

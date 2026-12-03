@@ -130,14 +130,14 @@ describe('DELETE /api/studio/media', () => {
     expect(store.deleted).toEqual([]);
   });
 
-  it('deletes it anyway when that is confirmed, and says what broke', async () => {
+  it('refuses referenced media even when deletion is confirmed', async () => {
     const store = bucket(['whatever.png']);
     const res = await remove({ url: heroData.portrait, confirm: true }, { STUDIO_MEDIA: store });
-    expect(res.status).toBe(200);
-    const data = (await res.json()) as { ok: boolean; message: string };
-    expect(data.ok).toBe(true);
-    expect(data.message).toContain('missing image');
-    expect(store.deleted.length).toBe(1);
+    expect(res.status).toBe(409);
+    const data = (await res.json()) as { ok: boolean; error: string };
+    expect(data.ok).toBe(false);
+    expect(data.error).toBe('in_use');
+    expect(store.deleted).toEqual([]);
   });
 
   it('never deletes without an explicit confirmation', async () => {

@@ -1,3 +1,5 @@
+import { renderAssistantMarkdown, downloadArtifact, type TextArtifact } from './studio-markdown';
+import { bindAssistantMemory } from './studio-assistant-memory';
 /**
  * Leo Studio assistant panel.
  * Talks to /api/studio/ai/* and renders a chat transcript plus a reviewable
@@ -23,6 +25,7 @@ interface ModelOption {
   model: string;
   free: boolean;
   optIn?: boolean;
+  expiresAt?: string;
   used: number;
   dailyQuota: number | null;
   /** Day unless the provider caps per calendar month (Cohere's trial key). */
@@ -83,6 +86,12 @@ interface ChatEntry {
   /** Something the server wants Leo to know about this answer, e.g. a mode clash. */
   notice?: string | null;
   mode?: string;
+  routing?: { reason: string };
+  artifacts?: TextArtifact[];
+  imageRequest?: { prompt: string } | null;
+  generatedImage?: { url: string; name: string };
+  live?: Array<{ url: string; checkedAt: string; ok: boolean; error?: string }>;
+  toolReads?: Array<{ type: string; target: string; page?: { ok: boolean; checkedAt: string } }>;
   /** Structured recommendations from an analysis, ready to be saved. */
   findings?: Array<{ title: string; evidence?: string; impact?: string; confidence?: string; source?: string }>;
   /** Set once they have been saved, so the button does not invite a duplicate. */
@@ -91,7 +100,7 @@ interface ChatEntry {
   findingsSkipped?: string;
 }
 
-const MODE_KEY = 'studio-ai-mode';
+const MODE_KEY = 'studio-ai-mode-v2';
 
 const MODE_FALLBACK: ModeOption[] = [
   { id: 'research', label: 'Research', blurb: 'Read the repository and answer. Cannot change anything.', canChange: false },
@@ -125,7 +134,7 @@ const SUGGESTIONS = [
   'Change my status line to "Building SmartWater Zambia" and keep everything else.',
   'Tighten the intro paragraph so it reads more like an engineer and less like a CV.',
   'Add a note page about what I learned shipping the TongaLang installer.',
-  'Update the SmartWater project summary to mention the rural pilot testing.',
+  'Review the SmartWater case study and distinguish the physical sensor from simulated tanks.',
 ];
 
 function escapeHtml(str: string): string {
@@ -233,6 +242,9 @@ export interface AssistantHandle {
 
 export function createAssistant(): AssistantHandle {
   const entries: ChatEntry[] = [];
+  let sessionId: string = crypto.randomUUID();
+  let taskId: string | undefined;
+  let library: { refresh(): Promise<void> } | null = null;
   let busy = false;
   /** Staged files for the next message. */
   let pending: Attachment[] = [];
@@ -254,7 +266,7 @@ export function createAssistant(): AssistantHandle {
     workersAi?: { bound: boolean; name: string | null };
   } = { configured: false, provider: null, model: null, canPublish: false };
 
-  const SELECTION_KEY = 'studio-ai-selection';
+  const SELECTION_KEY = 'studio-ai-selection-v2';
   const FAILED_KEY = 'studio-ai-failed';
   const FAILED_TTL = 30 * 60 * 1000;
 
@@ -326,20 +338,20 @@ export function createAssistant(): AssistantHandle {
   let mode = (() => {
     try {
       const stored = localStorage.getItem(MODE_KEY);
-      return MODE_FALLBACK.some((entry) => entry.id === stored) ? String(stored) : 'implement';
+      return MODE_FALLBACK.some((entry) => entry.id === stored) ? String(stored) : 'auto';
     } catch {
-      return 'implement';
+      return 'auto';
     }
   })();
 
   let modes: ModeOption[] = MODE_FALLBACK;
 
   function modeSpec(): ModeOption {
-    return modes.find((entry) => entry.id === mode) ?? MODE_FALLBACK[3];
+    return modes.find((entry) => entry.id === mode) ?? { id: 'auto', label: 'Auto', blurb: 'Auto selects the mode and best eligible free model for each request. Publishing always needs your approval.', canChange: false };
   }
 
   function setMode(next: string) {
-    if (!modes.some((entry) => entry.id === next)) return;
+    if (next !== 'auto' && !modes.some((entry) => entry.id === next)) return;
     mode = next;
     try {
       localStorage.setItem(MODE_KEY, mode);
@@ -566,14 +578,12 @@ export function createAssistant(): AssistantHandle {
     const hint = container.querySelector<HTMLElement>('[data-assistant-mode-hint]');
     const input = container.querySelector<HTMLTextAreaElement>('[data-assistant-input]');
     if (!bar) return;
-    bar.innerHTML = modes
-      .map(
-        (entry) =>
-          `<button type="button" role="tab" data-mode="${escapeHtml(entry.id)}" aria-selected="${entry.id === mode}" title="${escapeHtml(
-            entry.blurb
-          )}">${escapeHtml(entry.label)}</button>`
-      )
-      .join('');
+    bar.innerHTML = `<label><span class="studio-muted">Mode</span><select data-assistant-mode aria-label="Assistant mode"><option value="auto" ${mode === 'auto' ? 'selected' : ''}>Auto</option>${modes.map(entry => `<option value="${escapeHtml(entry.id)}" ${mode === entry.id ? 'selected' : ''}>${escapeHtml(entry.label)}</option>`).join('')}</select></label>`;
+    bar.querySelector<HTMLSelectElement>('[data-assistant-mode]')!.disabled = busy;
+    bar.querySelector<HTMLSelectElement>('[data-assistant-mode]')!.onchange = event => {
+      if (busy) return;
+      setMode((event.target as HTMLSelectElement).value); renderModeBar(container);
+    };
     if (hint) {
       const spec = modeSpec();
       hint.textContent = spec.canChange
@@ -581,7 +591,7 @@ export function createAssistant(): AssistantHandle {
         : `${spec.blurb} Changes are refused by the server, not just by the prompt.`;
     }
     if (input) {
-      input.placeholder = modeSpec().canChange
+      input.placeholder = mode === 'auto' ? 'Ask, plan or describe a change. Auto will choose the mode and model.' : modeSpec().canChange
         ? 'Ask for a change, for example: rewrite the SmartWater summary in one clearer sentence.'
         : 'Ask a question, for example: where does the contact form send submissions?';
     }
@@ -612,7 +622,13 @@ export function createAssistant(): AssistantHandle {
         return `
           <div class="studio-msg assistant">
             <div class="studio-msg-body">
-              ${entry.content ? `<p>${escapeHtml(entry.content)}</p>` : ''}
+              ${entry.content ? `<div class="studio-markdown">${renderAssistantMarkdown(entry.content)}</div>` : ''}
+              ${entry.mode ? `<p class="studio-answered-by">${escapeHtml(entry.mode)}${entry.routing ? ` · ${escapeHtml(entry.routing.reason)}` : ''}</p>` : ''}
+              ${(entry.live ?? []).map(page => `<p class="studio-source-read">${page.ok ? 'Checked' : 'Could not read'} ${escapeHtml(page.url)} · ${escapeHtml(page.checkedAt)}${page.error ? ' · ' + escapeHtml(page.error) : ''}</p>`).join('')}
+              ${(entry.toolReads ?? []).map(read => `<p class="studio-source-read">${escapeHtml(read.type)}: ${escapeHtml(read.target)}${read.page && !read.page.ok ? ' (read failed)' : ''}</p>`).join('')}
+              ${(entry.artifacts ?? []).map((a, ai) => `<button type="button" class="studio-btn secondary" data-artifact="${index}:${ai}">Download ${escapeHtml(a.name)} (${escapeHtml(a.format)})</button>`).join('')}
+              ${entry.imageRequest ? `<div class="studio-image-request"><p>Image brief: ${escapeHtml(entry.imageRequest.prompt)}</p><button type="button" class="studio-btn secondary" data-generate-image="${index}">Generate image with Workers AI</button><small>Uses your Workers AI allocation. If your account allows paid overage, charges may apply. Generated media is not placed on a page.</small><p role="status" data-image-status="${index}"></p></div>` : ''}
+              ${entry.generatedImage ? `<figure><img class="studio-generated-image" src="${escapeHtml(entry.generatedImage.url)}" alt="AI-generated image from the requested brief"/><figcaption>AI-generated · <a href="${escapeHtml(entry.generatedImage.url)}" download="${escapeHtml(entry.generatedImage.name)}">Download image</a></figcaption></figure>` : ''}
               ${entry.answeredBy ? `<p class="studio-answered-by"><i class="ph ph-cpu" aria-hidden="true"></i> ${escapeHtml(entry.answeredBy)}${entry.fellBack ? ' · answered after switching from a model that did not respond' : ''}</p>` : ''}
               ${
                 entry.searched
@@ -732,7 +748,7 @@ export function createAssistant(): AssistantHandle {
       body: JSON.stringify({
         provider: selection.provider ?? undefined,
         model: selection.model ?? undefined,
-        mode,
+        mode, sessionId, taskId,
         messages: entries
           .filter((e) => !e.applied)
           .slice(-10)
@@ -748,10 +764,6 @@ export function createAssistant(): AssistantHandle {
           ok: boolean;
           reply?: string;
           proposal?: Proposal | null;
-  /** Menu items the answer ends with, offered rather than performed. */
-  suggestions?: Array<{ label: string; detail: string; impact: 'high' | 'medium' | 'low' }>;
-  /** The real page this change affects, so the preview shows the site, not a diff. */
-  preview?: { route: string; fields: Array<{ label: string; before: string; after: string }> } | null;
           message?: string;
           hint?: string | null;
           error?: string;
@@ -761,6 +773,7 @@ export function createAssistant(): AssistantHandle {
           fellBack?: boolean;
           search?: { ran: boolean; query: string; results: number; error?: string } | null;
           mode?: { id: string; label: string; canChange: boolean };
+          routing?: ChatEntry['routing']; artifacts?: TextArtifact[]; imageRequest?: ChatEntry['imageRequest']; live?: ChatEntry['live']; toolReads?: ChatEntry['toolReads'];
           evidence?: Evidence;
           notice?: string | null;
           findings?: ChatEntry['findings'];
@@ -798,6 +811,7 @@ export function createAssistant(): AssistantHandle {
       suggestions: data.suggestions ?? [],
       preview: data.preview ?? null,
       mode: data.mode?.id ?? mode,
+      routing: data.routing, artifacts: data.artifacts ?? [], imageRequest: data.imageRequest, live: data.live, toolReads: data.toolReads,
     });
     void container;
   }
@@ -820,7 +834,8 @@ export function createAssistant(): AssistantHandle {
       await postChat(container);
     } finally {
       busy = false;
-      render(container);
+      render(container); renderModeBar(container); renderPicker(container);
+      void library?.refresh();
     }
   }
 
@@ -831,7 +846,7 @@ export function createAssistant(): AssistantHandle {
     if (thinking) {
       transcript.insertAdjacentHTML(
         'beforeend',
-        `<div class="studio-msg assistant"><div class="studio-msg-body studio-thinking"><span></span><span></span><span></span> Drafting the files…</div></div>`
+        `<div class="studio-msg assistant"><div class="studio-msg-body studio-thinking"><span></span><span></span><span></span> Checking sources and preparing the answer…</div></div>`
       );
     }
     transcript.scrollTop = transcript.scrollHeight;
@@ -885,6 +900,25 @@ export function createAssistant(): AssistantHandle {
   }
 
   function bind(container: HTMLElement) {
+    container.querySelectorAll<HTMLButtonElement>('[data-artifact]').forEach(button => {
+      button.onclick = async () => { const [i, j] = button.dataset.artifact!.split(':').map(Number); const artifact = entries[i]?.artifacts?.[j]; if (!artifact) return; button.disabled = true; const label = button.textContent; button.textContent = 'Preparing document…'; try { await downloadArtifact(artifact); button.textContent = label; } catch (e) { button.textContent = (e as Error).message; } finally { button.disabled = false; } };
+    });
+    container.querySelectorAll<HTMLButtonElement>('[data-generate-image]').forEach(button => {
+      button.onclick = async () => {
+        const index = Number(button.dataset.generateImage); const entry = entries[index];
+        if (!entry?.imageRequest || busy) return;
+        const status = container.querySelector<HTMLElement>(`[data-image-status="${index}"]`);
+        button.disabled = true; if (status) status.textContent = 'Generating an image…';
+        try {
+          const response = await fetch('/api/studio/ai/images', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: entry.imageRequest.prompt, sessionId }) });
+          const image = await response.json();
+          if (!response.ok || !image.ok) throw new Error(image.message ?? 'Image generation failed.');
+          entry.generatedImage = { url: image.url ?? `data:image/jpeg;base64,${image.data}`, name: image.name };
+          entry.imageRequest = null; render(container);
+        } catch (error) { if (status) status.textContent = (error as Error).message; button.disabled = false; }
+      };
+    });
+
     const input = container.querySelector<HTMLTextAreaElement>('[data-assistant-input]');
     const sendBtn = container.querySelector<HTMLButtonElement>('[data-assistant-send]');
     if (input && sendBtn) {
@@ -940,7 +974,7 @@ export function createAssistant(): AssistantHandle {
           headers: { 'Content-Type': 'application/json' },
           // The mode travels with the proposal so the publish route can refuse a
           // read-only one. It defaults to Implementation for older tabs.
-          body: JSON.stringify({ proposal: entry.proposal, mode }),
+          body: JSON.stringify({ proposal: entry.proposal, mode: entry.mode ?? (mode === 'auto' ? 'research' : mode) }),
         });
         const data = (await res.json().catch(() => null)) as
           | { ok: boolean; prUrl?: string | null; prNumber?: number | null; files?: string[]; message?: string; error?: string }
@@ -980,24 +1014,27 @@ export function createAssistant(): AssistantHandle {
     const meter = container.querySelector<HTMLElement>('[data-assistant-quota]');
     if (!wrap || !select) return;
 
-    const models = status.models ?? [];
+    const models = (status.models ?? []).filter(m => !m.expiresAt || Date.parse(m.expiresAt) > Date.now());
     if (models.length === 0) {
+      selection = { provider: null, model: null }; saveSelection(selection);
       wrap.hidden = true;
       return;
     }
     wrap.hidden = false;
 
+    select.disabled = busy;
     const chosen = selection.model;
     const failed = readFailed();
     const chosenExists = Boolean(chosen && models.some((m) => m.id === chosen || m.model === chosen));
+    if (chosen && !chosenExists) { selection = { provider: null, model: null }; saveSelection(selection); }
     select.innerHTML =
-      `<option value="" ${chosenExists ? '' : 'selected'}>Auto · free models first, then failover</option>` +
+      `<option value="" ${chosenExists ? '' : 'selected'}>Auto · best free fit</option>` +
       models
         .map(
           (model) =>
             `<option value="${escapeHtml(model.id)}" ${chosenExists && (model.id === chosen || model.model === chosen) ? 'selected' : ''}>${escapeHtml(
               model.label
-            )} · ${model.free ? 'free' : 'paid'}${model.optIn ? ' · pick only, never auto' : ''}${
+            )} · ${model.free ? 'free' : 'paid'}${model.expiresAt ? ' · retires ' + escapeHtml(model.expiresAt.slice(0, 10)) : ''}${model.optIn ? ' · pick only, never auto' : ''}${
               model.exhausted ? ' · out of quota' : ''
             }${
               failed[model.id] ? ' · failed recently' : ''
@@ -1008,8 +1045,8 @@ export function createAssistant(): AssistantHandle {
     const active = models.find((m) => m.id === chosen || m.model === chosen);
     if (meter) {
       if (!active) {
-        const free = models.filter((m) => m.free && !m.exhausted).length;
-        meter.textContent = `${models.length} models available · ${free} free ready · switches automatically if one fails`;
+        const free = models.filter((m) => m.free && !m.optIn && !m.exhausted).length;
+        meter.textContent = `${models.length} models available · ${free} eligible free-tier models · Auto never adds paid-only models`;
         meter.classList.remove('warn');
       } else {
         const pct =
@@ -1018,7 +1055,7 @@ export function createAssistant(): AssistantHandle {
         meter.innerHTML = `
           <span class="studio-quota-bar" aria-hidden="true"><span style="width:${pct ?? 0}%"></span></span>
           <span>${escapeHtml(active.label)} · ${escapeHtml(quotaLabel(active))}${
-            pct !== null ? ` · ${pct}% of the daily allowance used` : ''
+            pct !== null ? ` · ${pct}% of the local ${active.quotaWindow === 'month' ? 'monthly' : 'daily'} call allowance used` : ''
           }</span>
           ${
             failure
@@ -1039,7 +1076,7 @@ export function createAssistant(): AssistantHandle {
         const chosenModel = picked ? models.find((m) => m.id === picked) : null;
         statusEl.textContent = chosenModel
           ? `Using ${chosenModel.label}. If it fails or runs out, the next model takes over.`
-          : 'Auto: free models first, with automatic failover.';
+          : 'Auto selects a capable free model for the request, with free-only failover.';
       }
     };
   }
@@ -1053,13 +1090,7 @@ export function createAssistant(): AssistantHandle {
             <p class="studio-muted" style="margin:0.25rem 0 0;font-size:0.86rem;" data-assistant-status>Checking model connection…</p>
             <p class="studio-muted" style="margin:0.35rem 0 0;font-size:0.8rem;" data-map-status></p>
             <p class="studio-keys-warn" data-assistant-keys hidden></p>
-          <div class="studio-model-picker" data-assistant-picker hidden>
-            <label>
-              <span class="studio-muted">Model</span>
-              <select data-assistant-model aria-label="AI model"></select>
-            </label>
-            <p class="studio-quota" data-assistant-quota></p>
-          </div>
+
           </div>
           <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
             <button type="button" class="studio-btn secondary" data-assistant-check title="Send a one-line test prompt to the configured model">
@@ -1070,8 +1101,7 @@ export function createAssistant(): AssistantHandle {
             </button>
           </div>
         </header>
-        <div class="studio-mode-bar" data-assistant-modes role="tablist" aria-label="What the assistant is allowed to do"></div>
-        <p class="studio-mode-hint" data-assistant-mode-hint></p>
+        <div data-assistant-memory></div>
         <div class="studio-assistant-transcript" data-assistant-transcript aria-live="polite"></div>
         <div class="studio-attachment-tray" data-assistant-tray hidden></div>
         <form class="studio-assistant-composer" data-assistant-form>
@@ -1091,10 +1121,16 @@ export function createAssistant(): AssistantHandle {
             placeholder="Ask for a change, for example: rewrite the SmartWater summary in one clearer sentence."
             aria-label="Message the site assistant"
           ></textarea>
+          <div class="studio-composer-pickers">
+            <div class="studio-model-picker" data-assistant-picker hidden><label><span class="studio-muted">Model</span><select data-assistant-model aria-label="AI model"></select></label></div>
+            <div class="studio-mode-bar" data-assistant-modes></div>
+          </div>
           <button type="submit" class="studio-btn" data-assistant-send>
             <i class="ph ph-paper-plane-tilt" aria-hidden="true"></i><span>Send</span>
           </button>
         </form>
+        <p class="studio-mode-hint" data-assistant-mode-hint></p>
+        <p class="studio-quota" data-assistant-quota></p>
       </div>
     `;
 
@@ -1262,7 +1298,10 @@ export function createAssistant(): AssistantHandle {
     });
 
     reset?.addEventListener('click', () => {
-      entries.length = 0;
+      if (busy) return;
+      entries.length = 0; sessionId = crypto.randomUUID(); taskId = undefined;
+      selection = { provider: null, model: null }; setMode('auto');
+      saveSelection(selection); renderModeBar(container); renderPicker(container);
       render(container);
       input?.focus();
     });
@@ -1283,7 +1322,7 @@ export function createAssistant(): AssistantHandle {
             'No AI model available. Add a Workers AI binding, or one of GROQ_API_KEY, GEMINI_API_KEY, MISTRAL_API_KEY, OPENROUTER_API_KEY, NVIDIA_API_KEY, SAMBANOVA_API_KEY, COHERE_API_KEY in Cloudflare Pages, then redeploy.'
           );
         } else {
-          parts.push(freeCount > 0 ? `${freeCount} free model${freeCount === 1 ? '' : 's'} ready` : 'Models configured');
+          parts.push(freeCount > 0 ? `${freeCount} free-tier model${freeCount === 1 ? '' : 's'} configured (availability checked on use)` : 'Models configured');
           parts.push(
             detected.length > 0 ? `keys found: ${detected.join(', ')}` : 'no provider keys found, Workers AI only'
           );
@@ -1298,7 +1337,7 @@ export function createAssistant(): AssistantHandle {
         const reported = (data as { modes?: ModeOption[] }).modes ?? [];
         const known = reported.filter((entry) => MODE_FALLBACK.some((fallback) => fallback.id === entry.id));
         if (known.length > 0) modes = known;
-        if (!modes.some((entry) => entry.id === mode)) setMode('implement');
+        if (mode !== 'auto' && !modes.some((entry) => entry.id === mode)) setMode('auto');
         renderModeBar(container);
       }
 
@@ -1314,7 +1353,19 @@ export function createAssistant(): AssistantHandle {
     } catch {
       if (statusEl) statusEl.textContent = 'Could not reach the assistant API.';
     }
-    void refreshMapStatus(container);
+    const mapStatus = container.querySelector<HTMLElement>('[data-map-status]');
+    if (mapStatus) mapStatus.textContent = 'GitHub head and the published portfolio are checked automatically with each message. Sources show their check time.';
+    library = bindAssistantMemory(container, chat => {
+      entries.length = 0; sessionId = chat.id; taskId = chat.taskId;
+      entries.push(...(chat.messages ?? []).map(m => ({ role: m.role, content: m.content, answeredBy: m.label, mode: m.mode, artifacts: m.artifacts, imageRequest: m.imageRequest, generatedImage: m.generatedImage })));
+      render(container);
+    }, () => busy);
+    void library.refresh();
+    void fetch('/api/studio/ai/context').then(r => r.json()).then(data => {
+      if (!mapStatus || !data.ok || !data.evidence) return;
+      const at = data.evidence.checkedAt ?? '';
+      mapStatus.textContent = `Automatic source check ${at}: GitHub ${data.evidence.commit?.slice(0, 7) ?? 'unavailable'}${data.evidence.stale ? ' (freshness not confirmed)' : ''}; published portfolio ${data.live?.[0]?.ok ? 'read' : 'unavailable'}. Checked again for every message.`;
+    }).catch(() => { if (mapStatus) mapStatus.textContent = 'Automatic source check unavailable. Each message retries and reports any gaps.'; });
 
     bind(container);
     container.querySelector<HTMLTextAreaElement>('[data-assistant-input]')?.focus();

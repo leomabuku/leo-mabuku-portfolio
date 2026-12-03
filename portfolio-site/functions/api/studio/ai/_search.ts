@@ -1,14 +1,7 @@
-/**
- * Web search for the Studio assistant.
- *
- * There is no free, key-free search API that works from a Cloudflare Worker, and
- * Gemini grounding is not available on the free tier for Gemini 3 models. So this
- * reads the plain HTML endpoint of DuckDuckGo instead: no key, no billing, and no
- * third party holding the site's content beyond the query itself.
- *
- * Everything here is best effort on purpose. A search that fails must not fail
- * the chat: the model still answers, and the reply says the search did not run.
- */
+import { boundedText } from './_web';
+import { providerSearch, webEnabled, type WebEnv } from './_web-providers';
+/** Shared web search for every model. Structured APIs lead when explicitly
+ * enabled; the bounded key-free HTML reader remains best-effort fallback. */
 
 export interface SearchResult {
   title: string;
@@ -21,6 +14,7 @@ export interface SearchOutcome {
   query: string;
   results: SearchResult[];
   error?: string;
+  provider?: string;
 }
 
 const ENDPOINT = 'https://html.duckduckgo.com/html/';
@@ -78,7 +72,7 @@ export function parseResults(html: string): SearchResult[] {
 }
 
 /** Runs a search. Returns at most six results, or the reason there were none. */
-export async function webSearch(query: string): Promise<SearchOutcome> {
+async function htmlSearch(query: string): Promise<SearchOutcome> {
   const cleaned = query.replace(/\s+/g, ' ').trim().slice(0, 300);
   if (!cleaned) return { ok: false, query: cleaned, results: [], error: 'empty query' };
 
@@ -88,6 +82,7 @@ export async function webSearch(query: string): Promise<SearchOutcome> {
   try {
     const res = await fetch(`${ENDPOINT}?q=${encodeURIComponent(cleaned)}`, {
       method: 'GET',
+      redirect: 'error',
       headers: {
         // The page differs for unknown clients; a browser UA gets the plain HTML.
         'User-Agent':
@@ -101,7 +96,7 @@ export async function webSearch(query: string): Promise<SearchOutcome> {
       return { ok: false, query: cleaned, results: [], error: `search returned ${res.status}` };
     }
 
-    const results = parseResults(await res.text());
+    const results = parseResults(await boundedText(res));
     if (results.length === 0) {
       return { ok: false, query: cleaned, results: [], error: 'no results parsed' };
     }
@@ -115,6 +110,19 @@ export async function webSearch(query: string): Promise<SearchOutcome> {
   }
 }
 
+export async function webSearch(query: string, env: WebEnv = {}): Promise<SearchOutcome> {
+  const cleaned = query.replace(/\s+/g, ' ').trim().slice(0, 240);
+  // Defense in depth for callers outside the tool loop too.
+  if (!cleaned || /@|bearer\s|sk-[\w-]+|api[_ -]?key|password|secret|token\s*[:=]|memory|conversation|transcript/i.test(cleaned)) return { ok: false, query: '(refused)', results: [], error: 'Use a standalone public topic, never credentials or private context.' };
+  for (const provider of ['brave', 'searchapi'] as const) {
+    if (!webEnabled(env, provider)) continue;
+    try { const results = await providerSearch(provider, cleaned, env); if (results.length) return { ok: true, query: cleaned, results, provider }; }
+    catch { /* No raw provider errors, credentials or request URLs in the model prompt. */ }
+  }
+  const result = await htmlSearch(cleaned);
+  return { ...result, provider: 'duckduckgo-html' };
+}
+
 /** The system-prompt block for a search outcome. Always says what happened. */
 export function searchContext(outcome: SearchOutcome): string {
   if (!outcome.ok) {
@@ -123,7 +131,7 @@ export function searchContext(outcome: SearchOutcome): string {
   const lines = outcome.results.map(
     (result, index) => `${index + 1}. ${result.title}\n   ${result.url}\n   ${result.snippet || '(no summary)'}`
   );
-  return `\n\n## Web search results for "${outcome.query}"\n${lines.join(
+  return `\n\n## Web search results (provider: ${outcome.provider ?? 'unspecified'}) for "${outcome.query}"\n${lines.join(
     '\n'
   )}\n\nUse these when they are relevant, and name the source you used. Do not invent details beyond what the results say.`;
 }

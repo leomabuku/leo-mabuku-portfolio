@@ -53,6 +53,9 @@ export const onRequestDelete: PagesFunction<MediaEnv> = async ({ request, env })
   const usage = usageFor(buildUsageIndex(), url);
   const confirmed = body.confirm === true;
 
+  // A confirmation cannot override known site references.
+  if (confirmed && usage.length > 0) return jsonResponse({ ok: false, error: 'in_use', message: 'This image is referenced. Remove or replace every reference before deleting it.', usage }, 409);
+
   // No explicit confirmation: report, never remove.
   if (!confirmed) {
     if (usage.length > 0) {
@@ -72,7 +75,7 @@ export const onRequestDelete: PagesFunction<MediaEnv> = async ({ request, env })
         ok: false,
         error: 'confirmation_required',
         preview: true,
-        message: 'Nothing on the site uses this image, so it is safe to delete. Confirm to remove it.',
+        message: 'No references were found in the bundled content index. Check current drafts and live content before confirming deletion.',
         usage,
       },
       // 409, not the 200 default: the body said `ok: false`, and a client that
