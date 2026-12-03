@@ -12,7 +12,7 @@
  *   CONTACT_TO                                Inbox that receives the message.
  *   TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY  Cloudflare Turnstile. Set both or neither.
  * Optional KV binding:
- *   CONTACT_KV                                Rate-limit counters. Without it there is no rate limit.
+ *   CONTACT_KV                                Rate-limit counters. Without it there is no limit here.
  */
 
 type KVStore = {
@@ -200,6 +200,10 @@ const rateLimitKey = async (ip: string, windowStart: number) => {
 
 const withinRateLimit = async (env: Env, ip: string | null) => {
   const store = env.CONTACT_KV;
+  // No binding means no counter, and there is no honest way to invent one: a
+  // per-isolate counter would reset with every cold start and read as a limit
+  // while behaving like none. The Studio says so in Settings rather than showing a
+  // green tick for a limit that is not running.
   if (!store || !ip) return true;
   const now = Math.floor(Date.now() / 1000);
   const windowStart = now - (now % RATE_LIMIT.windowSeconds);

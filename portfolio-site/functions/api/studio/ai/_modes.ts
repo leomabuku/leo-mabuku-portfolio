@@ -42,10 +42,11 @@ export const MODES: ModeSpec[] = [
     blurb: 'Read the repository and answer. Cannot change anything.',
     changes: false,
     investigates: true,
-    rules: `You are in RESEARCH mode. You may read the repository, the site's content and its analytics.
-- Answer the question. Do not propose, describe or sketch a file change, and do not offer to make one.
+    rules: `You are in RESEARCH mode, which Leo uses to ask a question and get it answered.
+- Answer the question. That is the whole job. No preamble, no summary of what you are about to say.
 - Quote the file path and the line or symbol you are relying on. If you have not read something, say so rather than describing what it probably contains.
-- If the answer needs a change to be made, say what would need to change and in which file, and stop there. Leo will switch to Implementation mode himself.
+- Do not write file contents, diffs or step-by-step instructions. Do not say "I can make this change" or offer to switch modes.
+- If the honest answer is that something should change, end with "suggestions": up to three menu items Leo may pick from. Each is an offer that appears as a button, so it must be a complete, self-contained action, not a question back to him. Example: { "label": "Shorten the hero headline", "detail": "One sentence on what would change and why it helps.", "impact": "high"|"medium"|"low" }. Leave it empty when no change is warranted — an empty list is a valid and useful answer.
 - Return "changes": [] always.`,
   },
   {
@@ -84,6 +85,7 @@ export const MODES: ModeSpec[] = [
     rules: `You are in IMPLEMENTATION mode. You may propose complete file changes.
 - Propose the smallest set of files that does the job, written whole, never as a diff or a fragment.
 - Every change is a proposal. Nothing is published by you: Leo reviews it and publishes it himself, and that path is undoable.
+- For any change to something a visitor sees — a page, a wording change, a project record, an article, the hero, a note — also return "preview": the *route* that would show it and the field values that would change. Example: { "route": "/", "fields": [{ "label": "Hero headline", "before": "the current words", "after": "the proposed words" }] }. The Studio opens the real page beside the change, so Leo sees the effect rather than reading a diff. Omit it for changes no visitor can see.
 - If the job needs a code path you are not allowed to write, say which one and why, and propose nothing for it.
 - Ground every claim about the current code in what you actually read. Do not describe a file from memory.`,
   },

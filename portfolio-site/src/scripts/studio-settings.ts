@@ -9,6 +9,12 @@ import { studioFetch } from './studio-api.ts';
 
 interface Overview {
   integrations?: {
+    d1?: boolean;
+    resend?: boolean;
+    turnstile?: boolean;
+    kvRateLimit?: boolean;
+    kvNote?: string;
+    githubOAuth?: boolean;
     githubPublishing?: {
       configured: boolean;
       valid: boolean;
@@ -64,6 +70,32 @@ export async function renderSettings(panel: HTMLElement): Promise<void> {
         only this account can use the Studio
       </p>
     </section>
+
+    <h3 style="font-size:1rem;margin:1.5rem 0 0.6rem;">Bindings and keys</h3>
+    <p class="studio-muted" style="font-size:0.84rem;margin:0 0 0.6rem;">
+      Each row is a live check against this deployment, not a reminder of what should be set.
+      A missing optional service is described by what it costs, not by a red cross.
+    </p>
+    <div class="studio-list">
+      ${[
+        ['D1 database (STUDIO_DB)', overview.data?.integrations?.d1, 'Messages, visits, history. Without it nothing is recorded; publishing still works.'],
+        ['Resend (RESEND_API_KEY)', overview.data?.integrations?.resend, 'Delivers the contact form to your inbox.'],
+        ['Turnstile', overview.data?.integrations?.turnstile, 'Stops bots using the contact form.'],
+        ['KV rate limiting (CONTACT_KV)', overview.data?.integrations?.kvRateLimit, overview.data?.integrations?.kvNote ?? ''],
+        ['GitHub OAuth', overview.data?.integrations?.githubOAuth, 'Only your approved GitHub account can sign in.'],
+      ]
+        .map(
+          ([label, on, note]) => `
+          <div class="studio-row">
+            <div>
+              <strong>${escapeHtml(String(label))}</strong>
+              ${note ? `<p class="studio-muted" style="margin:0.2rem 0 0;font-size:0.82rem;">${escapeHtml(String(note))}</p>` : ''}
+            </div>
+            <span class="studio-badge ${on ? 'ok' : ''}">${on ? 'Connected' : 'Not configured'}</span>
+          </div>`
+        )
+        .join('')}
+    </div>
 
     <h3 style="font-size:1rem;margin:1.5rem 0 0.6rem;">Publishing to GitHub</h3>
     ${

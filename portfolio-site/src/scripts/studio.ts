@@ -1,12 +1,32 @@
+interface OverviewAction {
+  id: string;
+  severity: 'high' | 'medium' | 'low';
+  title: string;
+  detail: string;
+  href: string;
+  action: string;
+}
+
 interface OverviewResponse {
   ok: boolean;
   user: { login: string; name: string; avatarUrl: string };
-  stats: { unreadMessages: number; totalMessages: number };
+  stats: {
+    unreadMessages: number;
+    totalMessages: number;
+    analytics: { views: number; visitors: number; days: number; period: string } | null;
+    openRecommendations: number;
+    drafts: number;
+    lastRelease: string | null;
+    phonesSignedIn: number;
+  };
+  actions: OverviewAction[];
+  recent: Array<{ action: string; target: string; detail: string | null; at: string }>;
   integrations: {
     d1: boolean;
     resend: boolean;
     turnstile: boolean;
     kvRateLimit: boolean;
+    kvNote?: string;
     githubOAuth: boolean;
   };
 }
