@@ -65,12 +65,27 @@ export const onRequestPost: PagesFunction<SchemaEnv> = async ({ request, env }) 
     );
   }
 
+  /*
+   * D1 has no `ADD COLUMN IF NOT EXISTS`, so a migration that adds a column fails
+   * on the second run with "duplicate column name". That is the expected outcome
+   * of re-running, not a problem: the column is there, which is what the statement
+   * wanted. Every other error is still reported.
+   */
+  const isAlreadyApplied = (message: string) =>
+    /duplicate column name|already exists/i.test(message);
+
   const failures: Array<{ statement: string; error: string }> = [];
+  let alreadyApplied = 0;
   for (const statement of SCHEMA_STATEMENTS) {
     try {
       await env.STUDIO_DB.prepare(statement).run();
     } catch (error) {
-      failures.push({ statement: statement.slice(0, 80), error: (error as Error).message.slice(0, 200) });
+      const message = (error as Error).message;
+      if (isAlreadyApplied(message)) {
+        alreadyApplied += 1;
+        continue;
+      }
+      failures.push({ statement: statement.slice(0, 80), error: message.slice(0, 200) });
     }
   }
 
@@ -78,7 +93,8 @@ export const onRequestPost: PagesFunction<SchemaEnv> = async ({ request, env }) 
 
   return jsonResponse({
     ok: failures.length === 0,
-    applied: SCHEMA_STATEMENTS.length - failures.length,
+    applied: SCHEMA_STATEMENTS.length - failures.length - alreadyApplied,
+    alreadyApplied,
     failures,
   });
 };

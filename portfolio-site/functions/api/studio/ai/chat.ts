@@ -20,6 +20,8 @@ import {
 } from './_lib';
 import { buildSystemPrompt, taskInstruction } from './_context';
 import { searchContext, webSearch } from './_search';
+import { describeInvestigation, evidencePrompt, investigate, wantsAnalytics, windowFor } from './_investigate';
+import { isMode, modeAllowsChanges, modeMismatch, modeRules, MODES, type Mode } from './_modes';
 import { guardMutation, jsonResponse, unauthorizedMessage, verifyAnySession } from '../_lib/session';
 
 const MAX_TRANSCRIPT_MESSAGES = 12;
@@ -110,6 +112,9 @@ export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
     model: ai?.model ?? null,
     chainLength,
     keys: keyReport(env),
+    // The panel draws its mode picker from this, so the list the client shows and
+    // the list the server enforces cannot drift apart.
+    modes: MODES.map((entry) => ({ id: entry.id, label: entry.label, blurb: entry.blurb, canChange: entry.changes })),
     available,
     models: await Promise.all(
       usableModels(env).map(async (spec) => {
@@ -145,6 +150,8 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
     provider?: unknown;
     model?: unknown;
     attachments?: unknown;
+    mode?: unknown;
+    days?: unknown;
   };
   let body: Body;
   try {
@@ -152,6 +159,12 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
   } catch {
     return jsonResponse({ ok: false, error: 'invalid_json' }, 400);
   }
+
+  // Which of the four jobs this is. An unknown or missing mode is Implementation,
+  // which is what the panel did before modes existed, so nothing that worked
+  // before is silently downgraded to read-only.
+  const mode: Mode = isMode(body.mode) ? body.mode : 'implement';
+  const days = typeof body.days === 'number' && [7, 30, 90, 365].includes(body.days) ? body.days : undefined;
 
   // Optional per-request provider/model switch for the Studio picker.
   const override = {
@@ -284,7 +297,22 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
   if (wantsWebSearch(cleaned)) {
     searched = await webSearch(cleaned[cleaned.length - 1].content.slice(0, 240));
   }
-  const system = buildSystemPrompt() + (searched ? searchContext(searched) : '');
+  // Evidence before prose. The map narrows the question to a handful of paths and
+  // the analytics report is read only when the question is about measurement, so
+  // a question about wording does not pay for a data query.
+  const investigation = await investigate({
+    question: cleaned[cleaned.length - 1].content.slice(0, 400),
+    wantsData: wantsAnalytics(cleaned[cleaned.length - 1].content),
+    days: days ?? (wantsAnalytics(cleaned[cleaned.length - 1].content) ? windowFor(cleaned[cleaned.length - 1].content) : undefined),
+    env,
+    cookie: request.headers.get('cookie'),
+    origin: new URL(request.url).origin,
+  });
+  const system =
+    buildSystemPrompt() +
+    modeRules(mode) +
+    evidencePrompt(investigation) +
+    (searched ? searchContext(searched) : '');
 
   // Match the model to the job. A new note page needs a frontier-class model;
   // a status line does not. Without this, a small model was asked to write a
@@ -348,6 +376,22 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
     );
   }
 
+  // The mode is enforced here, not only described in the prompt. A model that
+  // returns Implementation-shaped JSON in Research mode gets its changes dropped
+  // and is told why, so no proposal exists that could be published later.
+  // `changes: []` is not a proposal. A truthy empty array used to be treated as
+  // one, which made a read-only mode report that it had discarded changes the
+  // model never made.
+  const rawProposal =
+    Array.isArray(parsed.changes) && parsed.changes.length > 0 ? parsed : null;
+  const proposal = modeAllowsChanges(mode) ? rawProposal : null;
+  const droppedChanges =
+    !modeAllowsChanges(mode) && rawProposal
+      ? 'The model proposed file changes in a read-only mode. They were discarded.'
+      : null;
+
+  const mismatch = modeMismatch(mode, cleaned[cleaned.length - 1].content);
+
   return jsonResponse({
     ok: true,
     provider: chosen.provider,
@@ -355,10 +399,28 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
     label: chosen.label ?? chosen.model,
     fellBack: outcome.attempts.length > 0,
     task: { kind: task.kind, label: task.label },
+    mode: { id: mode, label: MODES.find((entry) => entry.id === mode)?.label ?? mode, canChange: modeAllowsChanges(mode) },
+    // Structured findings, so the panel can offer to save them instead of making
+    // Leo retype a paragraph into a form.
+    findings: Array.isArray(parsed.findings)
+      ? (parsed.findings as unknown[])
+          .filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object')
+          .slice(0, 12)
+          .filter((entry) => typeof entry.title === 'string' && String(entry.title).trim().length > 3)
+          .map((entry) => ({
+            title: String(entry.title).trim().slice(0, 240),
+            evidence: typeof entry.evidence === 'string' ? entry.evidence.slice(0, 1200) : undefined,
+            impact: entry.impact === 'high' || entry.impact === 'low' ? entry.impact : 'medium',
+            confidence: entry.confidence === 'high' || entry.confidence === 'low' ? entry.confidence : 'medium',
+            source: 'analysis',
+          }))
+      : [],
+    evidence: describeInvestigation(investigation),
+    notice: [droppedChanges, mismatch].filter(Boolean).join(' ') || null,
     search: searched
       ? { ran: searched.ok, query: searched.query, results: searched.ok ? searched.results.length : 0, error: searched.error }
       : null,
     reply: typeof parsed.reply === 'string' ? parsed.reply : '',
-    proposal: parsed.changes ? parsed : null,
+    proposal,
   });
 };

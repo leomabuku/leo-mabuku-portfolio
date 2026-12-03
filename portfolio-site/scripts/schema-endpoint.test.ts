@@ -62,8 +62,30 @@ describe('schema statements', () => {
     }
   });
 
+  /*
+   * Two kinds of statement are safe to re-run, for different reasons:
+   * - `CREATE ... IF NOT EXISTS` is a no-op the second time;
+   * - `ALTER TABLE ... ADD COLUMN` has no such clause in D1, so the runner treats
+   *   "duplicate column name" as already applied. Anything else must be one of
+   *   these two shapes, or a second run would fail in production.
+   */
   it('is safe to run twice', () => {
-    expect(SCHEMA_STATEMENTS.every((s) => /IF NOT EXISTS/.test(s))).toBe(true);
+    for (const statement of SCHEMA_STATEMENTS) {
+      const idempotent = /IF NOT EXISTS/i.test(statement) || /^ALTER TABLE \w+ ADD COLUMN/i.test(statement);
+      expect(idempotent, statement.slice(0, 90)).toBe(true);
+    }
+  });
+
+  it('adds the event columns as a migration, not by editing the original create', () => {
+    // A CREATE TABLE that already contains the column would not add it to a table
+    // that exists in production, which is where the visits already are.
+    const eventColumns = ['event', 'target', 'source', 'utm_source', 'utm_medium', 'utm_campaign'];
+    for (const column of eventColumns) {
+      const added = SCHEMA_STATEMENTS.some((s) =>
+        new RegExp(`^ALTER TABLE visit_events ADD COLUMN ${column}\\b`, 'i').test(s)
+      );
+      expect(added, column).toBe(true);
+    }
   });
 });
 

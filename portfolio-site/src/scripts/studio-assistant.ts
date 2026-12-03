@@ -38,6 +38,26 @@ interface Attachment {
   previewUrl?: string;
 }
 
+/**
+ * The four jobs the assistant can be asked to do. The server decides what each
+ * one may do; this list only names them for the picker.
+ */
+interface ModeOption {
+  id: string;
+  label: string;
+  blurb: string;
+  canChange: boolean;
+}
+
+/** What the answer was built on, so a reply cannot look grounded when it is not. */
+interface Evidence {
+  files: Array<{ path: string; why: string; truncated: boolean }>;
+  commit: string | null;
+  usedMap: boolean;
+  analytics: { days: number } | null;
+  problems: string[];
+}
+
 interface ChatEntry {
   role: 'user' | 'assistant';
   content: string;
@@ -52,7 +72,27 @@ interface ChatEntry {
   attachments?: Attachment[];
   /** What the optional web lookup did, so a failed search is never silent. */
   searched?: { ran: boolean; query: string; results: number; error?: string } | null;
+  /** Where the answer came from. */
+  evidence?: Evidence | null;
+  /** Something the server wants Leo to know about this answer, e.g. a mode clash. */
+  notice?: string | null;
+  mode?: string;
+  /** Structured recommendations from an analysis, ready to be saved. */
+  findings?: Array<{ title: string; evidence?: string; impact?: string; confidence?: string; source?: string }>;
+  /** Set once they have been saved, so the button does not invite a duplicate. */
+  findingsSaved?: number;
+  /** What the recommendation store refused, kept with the answer rather than a toast. */
+  findingsSkipped?: string;
 }
+
+const MODE_KEY = 'studio-ai-mode';
+
+const MODE_FALLBACK: ModeOption[] = [
+  { id: 'research', label: 'Research', blurb: 'Read the repository and answer. Cannot change anything.', canChange: false },
+  { id: 'analysis', label: 'Analysis', blurb: 'Read the data and the code, explain what it means. Cannot change anything.', canChange: false },
+  { id: 'planning', label: 'Planning', blurb: 'Work out the steps and the risks. Cannot change anything.', canChange: false },
+  { id: 'implement', label: 'Implementation', blurb: 'Propose file changes for you to review and publish.', canChange: true },
+];
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -276,6 +316,102 @@ export function createAssistant(): AssistantHandle {
   // Remembered across reloads so a provider choice sticks.
   let selection = readSelection();
 
+  /** The job this conversation is doing. Implementation by default, as before. */
+  let mode = (() => {
+    try {
+      const stored = localStorage.getItem(MODE_KEY);
+      return MODE_FALLBACK.some((entry) => entry.id === stored) ? String(stored) : 'implement';
+    } catch {
+      return 'implement';
+    }
+  })();
+
+  let modes: ModeOption[] = MODE_FALLBACK;
+
+  function modeSpec(): ModeOption {
+    return modes.find((entry) => entry.id === mode) ?? MODE_FALLBACK[3];
+  }
+
+  function setMode(next: string) {
+    if (!modes.some((entry) => entry.id === next)) return;
+    mode = next;
+    try {
+      localStorage.setItem(MODE_KEY, mode);
+    } catch {
+      /* storage disabled: the choice just does not persist */
+    }
+  }
+
+  /**
+   * Findings, as rows that can be kept.
+   *
+   * The findings come back structured so they can be saved as recommendations
+   * rather than retyped from prose. Saving is the only action here, and it is
+   * explicit: an analysis never writes to the recommendation list on its own.
+   */
+  function renderFindings(entry: ChatEntry, index: number): string {
+    const findings = entry.findings ?? [];
+    if (findings.length === 0) return '';
+    if (entry.findingsSaved !== undefined) {
+      return `<p class="studio-muted" style="margin:0.6rem 0 0;font-size:0.82rem;">Saved ${entry.findingsSaved} recommendation${
+        entry.findingsSaved === 1 ? '' : 's'
+      } to the Recommendations tab in Analytics.${entry.findingsSkipped ? ` ${escapeHtml(entry.findingsSkipped)}` : ''}</p>`;
+    }
+    return `
+      <div class="studio-findings" data-findings="${index}">
+        <p class="studio-eyebrow" style="margin:0 0 0.4rem;">Recommendations from this analysis</p>
+        <ol style="margin:0;padding-left:1.2rem;font-size:0.86rem;">
+          ${findings
+            .map(
+              (finding) =>
+                `<li style="margin-bottom:0.3rem;">${escapeHtml(finding.title)}${
+                  finding.evidence ? `<span class="studio-muted"> ${escapeHtml(finding.evidence)}</span>` : ''
+                } <span class="studio-badge">${escapeHtml(finding.impact ?? 'medium')} impact</span></li>`
+            )
+            .join('')}
+        </ol>
+        <button type="button" class="studio-btn secondary" data-save-findings="${index}" style="margin-top:0.6rem;font-size:0.78rem;padding:0.3rem 0.6rem;">
+          Keep these as recommendations
+        </button>
+        <span class="studio-muted" data-findings-status="${index}" style="font-size:0.78rem;margin-left:0.5rem;"></span>
+      </div>`;
+  }
+
+  /** How the answer was grounded, as one quiet line plus any gaps. */
+  function renderEvidence(entry: ChatEntry): string {
+    const evidence = entry.evidence;
+    if (!evidence) return '';
+    const bits: string[] = [];
+    if (evidence.files.length > 0) {
+      bits.push(
+        `Read ${evidence.files.length} file${evidence.files.length === 1 ? '' : 's'}${evidence.commit ? ` at ${escapeHtml(evidence.commit.slice(0, 7))}` : ''}`
+      );
+    } else if (evidence.usedMap) {
+      bits.push('Read no files');
+    }
+    if (evidence.analytics) bits.push(`Leo Studio analytics, last ${evidence.analytics.days} days`);
+    const problems = evidence.problems.length
+      ? `<p class="studio-evidence-gap">${evidence.problems.map((problem) => escapeHtml(problem)).join(' ')}</p>`
+      : '';
+    const fileList = evidence.files.length
+      ? `<ul class="studio-evidence-files">${evidence.files
+          .map(
+            (file) =>
+              `<li><code>${escapeHtml(file.path)}</code>${file.why ? ` <span class="studio-muted">${escapeHtml(file.why)}</span>` : ''}${
+                file.truncated ? ' <span class="studio-badge">truncated</span>' : ''
+              }</li>`
+          )
+          .join('')}</ul>`
+      : '';
+    if (bits.length === 0 && !problems) return '';
+    return `
+      <details class="studio-evidence">
+        <summary><i class="ph ph-magnifying-glass" aria-hidden="true"></i> ${escapeHtml(bits.join(' · ') || 'What was read')}</summary>
+        ${fileList}
+        ${problems}
+      </details>`;
+  }
+
   function renderProposal(entry: ChatEntry, index: number): string {
     const proposal = entry.proposal;
     if (!proposal) return '';
@@ -346,13 +482,116 @@ export function createAssistant(): AssistantHandle {
       </div>`;
   }
 
+  /**
+   * Whether the repository map is present, and whether it still matches master.
+   *
+   * The assistant reads files through this map, so a stale or absent map changes
+   * what an answer is worth. It says so here rather than in a settings page nobody
+   * opens, and offers the rebuild next to the warning.
+   */
+  async function refreshMapStatus(container: HTMLElement) {
+    const target = container.querySelector<HTMLElement>('[data-map-status]');
+    if (!target) return;
+    target.textContent = 'Checking the repository map…';
+    try {
+      const res = await fetch('/api/studio/repo-map');
+      const data = (await res.json().catch(() => null)) as
+        | {
+            ok: boolean;
+            built?: boolean;
+            message?: string;
+            commit?: string;
+            head?: string | null;
+            stale?: boolean | null;
+            staleReason?: string | null;
+            counts?: Record<string, number>;
+            read?: number | null;
+          }
+        | null;
+      if (!data?.ok) {
+        target.textContent = 'The repository map could not be checked, so answers about the code may be limited.';
+        return;
+      }
+      if (!data.built) {
+        target.innerHTML = `No repository map yet, so answers about the code are limited. <button type="button" class="studio-btn secondary" data-map-build style="font-size:0.76rem;padding:0.2rem 0.5rem;">Build it</button>`;
+        target.querySelector<HTMLButtonElement>('[data-map-build]')?.addEventListener('click', () => void buildMap(container));
+        return;
+      }
+      const total = Object.values(data.counts ?? {}).reduce((sum, count) => sum + count, 0);
+      const head = data.commit ? data.commit.slice(0, 7) : 'unknown';
+      if (data.stale === true) {
+        target.innerHTML = `Repository map is out of date: built at <code>${escapeHtml(head)}</code>, master is at <code>${escapeHtml(
+          (data.head ?? '').slice(0, 7)
+        )}</code>. ${escapeHtml(data.staleReason ?? '')} <button type="button" class="studio-btn secondary" data-map-build style="font-size:0.76rem;padding:0.2rem 0.5rem;">Rebuild</button>`;
+        target.querySelector<HTMLButtonElement>('[data-map-build]')?.addEventListener('click', () => void buildMap(container));
+        return;
+      }
+      if (data.stale === null) {
+        target.textContent = `Repository map built at ${head} (${total} files). Could not check master, so it is not known whether this is current.`;
+        return;
+      }
+      target.textContent = `Repository map is current at ${head} (${total} files).`;
+    } catch {
+      target.textContent = 'The repository map could not be checked, so answers about the code may be limited.';
+    }
+  }
+
+  async function buildMap(container: HTMLElement) {
+    const target = container.querySelector<HTMLElement>('[data-map-status]');
+    if (target) target.textContent = 'Reading the file list and source from GitHub… this takes a moment.';
+    try {
+      const res = await fetch('/api/studio/repo-map', { method: 'POST' });
+      const data = (await res.json().catch(() => null)) as { ok?: boolean; message?: string; read?: number } | null;
+      if (!res.ok || !data?.ok) {
+        if (target) target.textContent = data?.message || 'The map could not be built.';
+        return;
+      }
+      addNotice(container, `Repository map built from ${data.read ?? 0} source files.`, 'ok');
+    } catch {
+      if (target) target.textContent = 'The map could not be built: the request failed.';
+      return;
+    }
+    await refreshMapStatus(container);
+  }
+
+  /** The four modes, with the note that matters: what the current one may not do. */
+  function renderModeBar(container: HTMLElement) {
+    const bar = container.querySelector<HTMLElement>('[data-assistant-modes]');
+    const hint = container.querySelector<HTMLElement>('[data-assistant-mode-hint]');
+    const input = container.querySelector<HTMLTextAreaElement>('[data-assistant-input]');
+    if (!bar) return;
+    bar.innerHTML = modes
+      .map(
+        (entry) =>
+          `<button type="button" role="tab" data-mode="${escapeHtml(entry.id)}" aria-selected="${entry.id === mode}" title="${escapeHtml(
+            entry.blurb
+          )}">${escapeHtml(entry.label)}</button>`
+      )
+      .join('');
+    if (hint) {
+      const spec = modeSpec();
+      hint.textContent = spec.canChange
+        ? spec.blurb
+        : `${spec.blurb} Changes are refused by the server, not just by the prompt.`;
+    }
+    if (input) {
+      input.placeholder = modeSpec().canChange
+        ? 'Ask for a change, for example: rewrite the SmartWater summary in one clearer sentence.'
+        : 'Ask a question, for example: where does the contact form send submissions?';
+    }
+  }
+
   function renderChat(): string {
     if (entries.length === 0) {
       return `
         <div class="studio-assistant-empty">
           <p class="studio-eyebrow">Leo Studio Assistant</p>
-          <h3>Tell me what to change on the site.</h3>
-          <p class="studio-muted">Describe the edit in plain language. I read the real project and note data, draft the exact files, and show you every line before anything reaches GitHub.</p>
+          <h3>${modeSpec().canChange ? 'Tell me what to change on the site.' : 'Ask me about the site.'}</h3>
+          <p class="studio-muted">${
+            modeSpec().canChange
+              ? 'Describe the edit in plain language. I read the real project and note data, draft the exact files, and show you every line before anything reaches GitHub.'
+              : 'I read the repository and the analytics and answer from what I find. Nothing can be changed in this mode, so nothing can be published by accident.'
+          }</p>
           <div class="studio-suggestions">
             ${SUGGESTIONS.map((s) => `<button type="button" data-suggestion="${escapeHtml(s)}">${escapeHtml(s)}</button>`).join('')}
           </div>
@@ -379,6 +618,13 @@ export function createAssistant(): AssistantHandle {
                   : ''
               }
               ${entry.error ? `<div class="studio-alert"><p class="studio-error" style="margin:0;">${escapeHtml(entry.error)}</p>${entry.hint ? `<p class="studio-muted" style="margin:0.5rem 0 0;font-size:0.84rem;">${escapeHtml(entry.hint)}</p>` : ''}</div>` : ''}
+              ${
+                entry.notice
+                  ? `<p class="studio-notice is-info" style="margin:0.6rem 0 0;">${escapeHtml(entry.notice)}</p>`
+                  : ''
+              }
+              ${renderEvidence(entry)}
+              ${renderFindings(entry, index)}
               ${renderProposal(entry, index)}
             </div>
           </div>`;
@@ -405,6 +651,7 @@ export function createAssistant(): AssistantHandle {
       body: JSON.stringify({
         provider: selection.provider ?? undefined,
         model: selection.model ?? undefined,
+        mode,
         messages: entries
           .filter((e) => !e.applied)
           .slice(-10)
@@ -428,6 +675,10 @@ export function createAssistant(): AssistantHandle {
           label?: string;
           fellBack?: boolean;
           search?: { ran: boolean; query: string; results: number; error?: string } | null;
+          mode?: { id: string; label: string; canChange: boolean };
+          evidence?: Evidence;
+          notice?: string | null;
+          findings?: ChatEntry['findings'];
         }
       | null;
 
@@ -454,6 +705,10 @@ export function createAssistant(): AssistantHandle {
       fellBack: Boolean(data.fellBack),
       proposal: data.proposal ?? null,
       searched: data.search ?? null,
+      evidence: data.evidence ?? null,
+      notice: data.notice ?? null,
+      findings: data.findings ?? [],
+      mode: data.mode?.id ?? mode,
     });
     void container;
   }
@@ -492,6 +747,52 @@ export function createAssistant(): AssistantHandle {
     }
     transcript.scrollTop = transcript.scrollHeight;
     bind(container);
+    bindFindings(container);
+  }
+
+  /**
+   * Keeping an analysis's findings.
+   *
+   * It posts to the recommendations route and reports what was kept and what was
+   * skipped, because "already implemented" is exactly the duplicate the brief says
+   * not to produce again.
+   */
+  function bindFindings(container: HTMLElement) {
+    for (const btn of container.querySelectorAll<HTMLButtonElement>('[data-save-findings]')) {
+      btn.addEventListener('click', async () => {
+        const index = Number(btn.dataset.saveFindings);
+        const entry = entries[index];
+        const findings = entry?.findings ?? [];
+        if (!findings.length) return;
+        const statusEl = container.querySelector<HTMLElement>(`[data-findings-status="${index}"]`);
+        btn.disabled = true;
+        if (statusEl) statusEl.textContent = 'Saving…';
+        try {
+          const res = await fetch('/api/studio/recommendations', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ operation: 'add', items: findings }),
+          });
+          const data = (await res.json().catch(() => null)) as
+            | { ok: boolean; added?: unknown[]; skipped?: Array<{ title: string; why: string }>; message?: string }
+            | null;
+          if (!res.ok || !data?.ok) {
+            if (statusEl) statusEl.textContent = data?.message ?? 'Could not save them.';
+            btn.disabled = false;
+            return;
+          }
+          entry.findingsSaved = data.added?.length ?? 0;
+          const skipped = data.skipped ?? [];
+          entry.findingsSkipped =
+            skipped.length > 0 ? `${skipped.length} already decided: ${skipped.map((item) => item.why).join(', ')}.` : undefined;
+          render(container);
+          addNotice(container, `Kept ${data.added?.length ?? 0} recommendation(s). They are in Analytics → Recommendations.`, 'ok');
+        } catch {
+          if (statusEl) statusEl.textContent = 'Could not save them: the request failed.';
+          btn.disabled = false;
+        }
+      });
+    }
   }
 
   function bind(container: HTMLElement) {
@@ -520,7 +821,9 @@ export function createAssistant(): AssistantHandle {
         const res = await fetch('/api/studio/ai/apply', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ proposal: entry.proposal }),
+          // The mode travels with the proposal so the publish route can refuse a
+          // read-only one. It defaults to Implementation for older tabs.
+          body: JSON.stringify({ proposal: entry.proposal, mode }),
         });
         const data = (await res.json().catch(() => null)) as
           | { ok: boolean; prUrl?: string | null; prNumber?: number | null; files?: string[]; message?: string; error?: string }
@@ -629,6 +932,7 @@ export function createAssistant(): AssistantHandle {
           <div>
             <h2 style="margin:0;">Assistant</h2>
             <p class="studio-muted" style="margin:0.25rem 0 0;font-size:0.86rem;" data-assistant-status>Checking model connection…</p>
+            <p class="studio-muted" style="margin:0.35rem 0 0;font-size:0.8rem;" data-map-status></p>
             <p class="studio-keys-warn" data-assistant-keys hidden></p>
           <div class="studio-model-picker" data-assistant-picker hidden>
             <label>
@@ -647,6 +951,8 @@ export function createAssistant(): AssistantHandle {
             </button>
           </div>
         </header>
+        <div class="studio-mode-bar" data-assistant-modes role="tablist" aria-label="What the assistant is allowed to do"></div>
+        <p class="studio-mode-hint" data-assistant-mode-hint></p>
         <div class="studio-assistant-transcript" data-assistant-transcript aria-live="polite"></div>
         <div class="studio-attachment-tray" data-assistant-tray hidden></div>
         <form class="studio-assistant-composer" data-assistant-form>
@@ -677,6 +983,25 @@ export function createAssistant(): AssistantHandle {
     const form = container.querySelector<HTMLFormElement>('[data-assistant-form]');
     const input = container.querySelector<HTMLTextAreaElement>('[data-assistant-input]');
     const reset = container.querySelector<HTMLButtonElement>('[data-assistant-reset]');
+
+    // Switching modes must not redraw the transcript: a half-written message and
+    // the scroll position belong to Leo, not to the picker.
+    renderModeBar(container);
+
+    container.querySelector<HTMLElement>('[data-assistant-modes]')?.addEventListener('click', (event) => {
+      const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-mode]');
+      const next = button?.dataset.mode;
+      if (!next) return;
+      setMode(next);
+      renderModeBar(container);
+      addNotice(
+        container,
+        modeSpec().canChange
+          ? `${modeSpec().label} mode: I can propose changes for you to review.`
+          : `${modeSpec().label} mode: I can read and answer, and cannot change anything.`,
+        'info'
+      );
+    });
 
     render(container);
 
@@ -850,7 +1175,15 @@ export function createAssistant(): AssistantHandle {
 
         // A near-miss variable name is the most common reason a key looks added
         // but never gets used, so it is stated plainly rather than hinted at.
-        const warn = container.querySelector<HTMLElement>('[data-assistant-keys]');
+        if (Array.isArray((data as { modes?: ModeOption[] }).modes)) {
+        const reported = (data as { modes?: ModeOption[] }).modes ?? [];
+        const known = reported.filter((entry) => MODE_FALLBACK.some((fallback) => fallback.id === entry.id));
+        if (known.length > 0) modes = known;
+        if (!modes.some((entry) => entry.id === mode)) setMode('implement');
+        renderModeBar(container);
+      }
+
+      const warn = container.querySelector<HTMLElement>('[data-assistant-keys]');
         if (warn) {
           warn.hidden = suspicious.length === 0 && (data.keys?.present?.length ?? 0) > 0;
           warn.textContent =
@@ -862,6 +1195,8 @@ export function createAssistant(): AssistantHandle {
     } catch {
       if (statusEl) statusEl.textContent = 'Could not reach the assistant API.';
     }
+    void refreshMapStatus(container);
+
     bind(container);
     container.querySelector<HTMLTextAreaElement>('[data-assistant-input]')?.focus();
   }

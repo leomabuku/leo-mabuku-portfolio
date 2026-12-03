@@ -220,19 +220,38 @@ packages). The first Gradle sync is the real test, and the checklist says so.
 rather than fixtures. Deleting the hero image is refused with 409 unless
 confirmed, and the confirmation names the page that will break.
 
-## Goal 5 — Website intelligence
+## Goal 5 — Website and portfolio intelligence
 
-**Status: In Progress** — the next active goal, started 3 December 2026.
+**Status: In Progress** — expanded 2 December 2026 into a Web Intelligence centre
+plus Portfolio Intelligence (a repository-aware assistant), on Leo's instruction.
 
-Current state: first-party visit tracking (`visit_events`) and a Visitors tab.
+| # | Task | Status | Evidence |
+|---|------|--------|----------|
+| 5.1 | Keep collecting first-party visits, and keep them readable | Completed | `visit_events` with a 6-column migration; `db/schema.sql` regenerated; 8 event types and 7 acquisition sources in `src/lib/events.ts` |
+| 5.2 | Traffic sources and referrers, grouped by what they mean | Completed | `classifySource` + `platformFor`, normalised host; **no referrer is `unknown`, never `direct`**; `api/studio/analytics` returns `acquisition` and `referrers` |
+| 5.3 | Per-page, per-article and per-project interest | Completed | `projects` and `articles` in the report, built from page paths plus the project index; verified live against a seeded D1 |
+| 5.4 | Google Search Console: impressions, clicks, CTR, position, queries, pages, countries, devices, sitemaps | **Blocked** | Needs Leo to authorise the `leomabuku.me` property: a Google Cloud project, an OAuth client and secret, `GOOGLE_OAUTH_CLIENT_ID`/`SECRET` in Cloudflare, and one browser authorisation to store the refresh token. Nothing is faked in its absence |
+| 5.5 | One screen that answers "what is being read, and from where" | Completed | Two screens: Web intelligence (Overview, Where from, Content, What they did) and Analytics → Recommendations; comparisons never render a percentage from a zero base; under 10 events is labelled too few to call a trend |
+| 5.6 | Technical health: uptime, response times, Core Web Vitals, broken links, sitemap health | Not Started | Coordinated with Goal 6 so monitoring is not built twice. Labels implemented / scheduled / sampled / unavailable |
+| 5.7 | AI-powered analytics over the real report | Completed (analysis) | Analysis mode: Observation, Evidence with metric + date range + source, Interpretation, Recommendation, Expected impact, Confidence and priority; facts separated from hypotheses; findings saved as recommendations |
+| 5.8 | Repository map: searchable index refreshed on code change, files fetched on demand, staleness shown | Completed | `src/lib/repo-map.ts`, `api/studio/repo-map`; 209 files indexed at `ed5dcb1` in a live check; staleness is `null` when GitHub cannot be asked, not `false` |
+| 5.9 | Four modes: Research, Analysis, Planning, Implementation | Completed | `ai/_modes.ts`, enforced in the chat route **and** the publish route (403 `read_only_mode`). Read-only modes cannot produce a proposal that can be published |
+| 5.10 | Recommendation management: save, prioritise, dismiss with a reason, plan, implement, measure, no repeats | Completed | `api/studio/recommendations`; 23 tests. A dismissal needs a reason, a duplicate is refused by name, and measurement says "too early" until the settle window has passed |
 
-| # | Task | Status |
-|---|------|--------|
-| 5.1 | Keep collecting first-party visits, and keep them readable | Existing | `visit_events`; `studio-visitors` |
-| 5.2 | Traffic sources and referrers, grouped by what they mean | Not Started | |
-| 5.3 | Per-page and per-project interest, from the same events | Not Started | |
-| 5.4 | Google Search Console: verify the property, then read queries and positions | Not Started | Needs Leo to authorise the property; the site already serves a sitemap and canonical URLs |
-| 5.5 | One screen that answers "what is being read, and from where" | Not Started | |
+### Goal 5 defects found and fixed
+
+Three pre-existing faults surfaced while doing 5.2 and 5.3, all of which produced
+wrong numbers rather than missing ones:
+
+1. The schema runner could only create, so an existing `visit_events` table never
+   gained the new columns. It now applies `ALTER TABLE ... ADD COLUMN` and still
+   reports `alreadyApplied` for statements that were already true.
+2. The analytics query excluded only `page_view`, so `project_view` and
+   `article_view` appeared under "what they did" as though opening a page were a
+   deliberate action. `ACTION_FILTER` excludes all three page-load types.
+3. `changePercent` returned 100 for any first measurement, because the previous
+   period was computed as the current one. The previous window is now a
+   non-overlapping earlier window, and a zero base returns `null`.
 
 ## Goal 6 — Professional operations
 

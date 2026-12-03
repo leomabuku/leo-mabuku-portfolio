@@ -1,5 +1,6 @@
 import type { AiEnv } from './_lib';
 import { validateProposal } from './_lib';
+import { isMode, modeAllowsChanges, type Mode } from './_modes';
 import { guardMutation, jsonResponse, verifySession, writeAuditLog } from '../_lib/session';
 
 const REPO = 'leomabuku/leo-mabuku-portfolio';
@@ -32,25 +33,44 @@ function byteLength(content: string): number {
 }
 
 /**
- * Extra, repo-aware checks that a single file cannot answer on its own: a new
- * note page must be listed in the index, and its hrefs must line up.
+ * Extra, repo-aware checks that a single file cannot answer on its own.
+ *
+ * What this used to do — require a new note page to be listed in
+ * `src/data/notes.ts` — described a layout the site no longer has. Articles are
+ * records, the page is one route, and the index is generated, so the old rule
+ * asked for a file that cannot hold the list and would have refused every article
+ * proposal as "would break the build". It checked paths that do not exist, which
+ * is worse than not checking: it looks like verification.
+ *
+ * What is worth checking across files, now:
+ * - an article record's slug must match the file it is written to, or the page
+ *   URL and the record disagree (the save path checks this too, but a proposal
+ *   should fail before it is published, not after);
+ * - two proposed records must not claim the same slug.
  */
 function preflightIssues(proposal: { changes: Array<{ path: string; content: string }> }): string[] {
   const issues: string[] = [];
-  const notePages = proposal.changes.filter((change) => /src\/pages\/notes\/.+\.astro$/.test(change.path));
-  const notesIndex = proposal.changes.find((change) => change.path.endsWith('src/data/notes.ts'));
 
-  if (notePages.length > 0 && !notesIndex) {
-    issues.push('A new note page needs an entry in src/data/notes.ts in the same proposal, otherwise it never appears on /notes/.');
-  }
+  const articleRecords = proposal.changes.filter((change) =>
+    /src\/content\/notes\/[a-z0-9-]+\.json$/.test(change.path)
+  );
 
-  if (notesIndex) {
-    for (const page of notePages) {
-      const slug = page.path.split('/').pop()?.replace(/\.astro$/, '') ?? '';
-      if (slug && !notesIndex.content.includes(`/notes/${slug}/`)) {
-        issues.push(`${page.path} is not linked from notes.ts as /notes/${slug}/.`);
-      }
+  const seen = new Set<string>();
+  for (const record of articleRecords) {
+    const fileSlug = record.path.split('/').pop()?.replace(/\.json$/, '') ?? '';
+    if (fileSlug === '_index.generated') continue;
+    let parsed: { slug?: unknown } | null = null;
+    try {
+      parsed = JSON.parse(record.content) as { slug?: unknown };
+    } catch {
+      issues.push(`${record.path} is not valid JSON.`);
+      continue;
     }
+    if (parsed && typeof parsed.slug === 'string' && parsed.slug !== fileSlug) {
+      issues.push(`${record.path} is named ${fileSlug}.json but its slug is "${parsed.slug}". They must match.`);
+    }
+    if (seen.has(fileSlug)) issues.push(`Two proposed articles both want the address /notes/${fileSlug}/.`);
+    seen.add(fileSlug);
   }
 
   return issues;
@@ -72,19 +92,34 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
   if (!guard.ok) return guard.response;
   const session = guard.session;
 
+  let body: { proposal?: unknown; mode?: unknown };
+  try {
+    body = (await request.json()) as { proposal?: unknown; mode?: unknown };
+  } catch {
+    return jsonResponse({ ok: false, error: 'invalid_json' }, 400);
+  }
+
+  // The second line of the mode guarantee. The chat route already drops changes
+  // made in a read-only mode, but a proposal can arrive here from a stale tab or a
+  // hand-rolled request, and this is the route that actually reaches GitHub.
+  const mode: Mode = isMode(body.mode) ? body.mode : 'implement';
+  if (!modeAllowsChanges(mode)) {
+    return jsonResponse(
+      {
+        ok: false,
+        error: 'read_only_mode',
+        message: `Publishing is not available in ${mode} mode. Switch to Implementation and ask for the change again.`,
+      },
+      403
+    );
+  }
+
   const token = env.GITHUB_TOKEN?.trim();
   if (!token) {
     return jsonResponse(
       { ok: false, error: 'not_configured', message: 'GITHUB_TOKEN is not configured in Cloudflare Pages.' },
       503
     );
-  }
-
-  let body: { proposal?: unknown };
-  try {
-    body = (await request.json()) as { proposal?: unknown };
-  } catch {
-    return jsonResponse({ ok: false, error: 'invalid_json' }, 400);
   }
 
   const { proposal, issue } = validateProposal(body.proposal);

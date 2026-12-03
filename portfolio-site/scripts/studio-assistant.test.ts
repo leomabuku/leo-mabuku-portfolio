@@ -145,47 +145,79 @@ describe('validateProposal', () => {
     expect(result.issue).toContain('github');
   });
 
-  it('refuses a notes index that loses its interface or its keys', () => {
-    const looseIndex = `export const notes = [\n  {\n    title: "A note"\n  }\n];\n`;
-    const result = validateProposal(
-      proposal([{ path: 'portfolio-site/src/data/notes.ts', content: looseIndex }])
+  /*
+   * Articles are records now. These three tests used to describe a note as an
+   * `.astro` page plus an entry in `src/data/notes.ts`; that layout is gone, and a
+   * validator that still described it would have approved changes to files that no
+   * longer decide what the site shows.
+   */
+  const articleRecord = (overrides: Record<string, unknown> = {}) =>
+    JSON.stringify(
+      {
+        slug: 'a-new-note',
+        title: 'A new note | Leo Mabuku',
+        description: 'A short summary of the article, in one or two sentences that say what it is about.',
+        published: '2 December 2026',
+        readingTime: '3 min read',
+        order: 9,
+        topic: 'Building',
+        tags: ['water'],
+        layout: { heroTag: 'section', articleClass: '', showAvailabilityBanner: false },
+        hero: {
+          eyebrowRaw: '<p class="eyebrow">Notes · {published} · {readingTime}</p>',
+          headingRaw: '<h1>A new note</h1>',
+          standfirstRaw: '<p>A standfirst.</p>',
+          chipsRaw: '',
+        },
+        waypoints: null,
+        prose: `<p>${'A paragraph of real writing. '.repeat(12)}</p>`,
+        ...overrides,
+      },
+      null,
+      2
     );
-    expect(result.proposal).toBeNull();
-    expect(result.issue).toContain('NoteItem');
-  });
 
-  it('refuses a note page that imports a layout that does not exist', () => {
-    // The Groq draft imported components/NoteLayout.astro, which was invented,
-    // and the production build failed on it after the pull request was merged.
-    const page = `---\nimport NoteLayout from '../../components/NoteLayout.astro';\n---\n<NoteLayout title="x"><div class="prose">Hi</div></NoteLayout>\n`;
-    const result = validateProposal(proposal([{ path: 'portfolio-site/src/pages/notes/invented.astro', content: page }]));
-    expect(result.proposal).toBeNull();
-    expect(result.issue).toContain('existing layout');
-  });
-
-  it('accepts a new note page plus its index entry', () => {
-    const page = `---\nimport BaseLayout from '../../layouts/BaseLayout.astro';\n---\n<BaseLayout title="A note"><h1>A note</h1><div class="prose">Hello.</div></BaseLayout>\n`;
-    const notesIndex = `export interface NoteItem {\n  title: string;\n  href: string;\n  date: string;\n  readingTime: string;\n  dek: string;\n  topic: string;\n  tags: string[];\n}\n\nexport const notes: NoteItem[] = [\n  {\n    title: 'A note',\n    href: '/notes/a-new-note/',\n    date: '2 December 2026',\n    readingTime: '3 min read',\n    dek: 'A short note.',\n    topic: 'Building',\n    tags: [],\n  },\n];\n`;
+  it('accepts a new article record', () => {
     const result = validateProposal(
-      proposal([
-        { path: 'portfolio-site/src/pages/notes/a-new-note.astro', content: page },
-        { path: 'portfolio-site/src/data/notes.ts', content: notesIndex },
-      ])
+      proposal([{ path: 'portfolio-site/src/content/notes/a-new-note.json', content: articleRecord() }])
     );
     expect(result.issue).toBeNull();
-    expect(result.proposal?.changes).toHaveLength(2);
+    expect(result.proposal?.changes).toHaveLength(1);
   });
 
-  it('rejects note pages that load remote scripts', () => {
-    const page = `---\n---\n<script src="https://evil.example/x.js"></script>\n`;
-    const result = validateProposal(proposal([{ path: 'portfolio-site/src/pages/notes/bad.astro', content: page }]));
+  it('refuses an article record that would fail the editor, with the editor\'s own words', () => {
+    // No <h1> in the hero: the same rule the publish path enforces.
+    const noHeading = articleRecord({ hero: { eyebrowRaw: '', headingRaw: '<p>oops</p>', standfirstRaw: '', chipsRaw: '' } });
+    const result = validateProposal(
+      proposal([{ path: 'portfolio-site/src/content/notes/a-new-note.json', content: noHeading }])
+    );
     expect(result.proposal).toBeNull();
+    expect(result.issue).toContain('h1');
+  });
+
+  it('refuses an article body that is still empty', () => {
+    const result = validateProposal(
+      proposal([{ path: 'portfolio-site/src/content/notes/a-new-note.json', content: articleRecord({ prose: '' }) }])
+    );
+    expect(result.proposal).toBeNull();
+    expect(String(result.issue).toLowerCase()).toContain('body');
+  });
+
+  it('refuses the generated article index and the page routes as write targets', () => {
+    for (const path of [
+      'portfolio-site/src/content/notes/_index.generated.ts',
+      'portfolio-site/src/pages/notes/a-new-note.astro',
+      'portfolio-site/src/data/notes.ts',
+    ]) {
+      const result = validateProposal(proposal([{ path, content: 'anything' }]));
+      expect(result.proposal, path).toBeNull();
+    }
   });
 
   it('enforces a file and count budget', () => {
     const many = Array.from({ length: 5 }, (_, i) => ({
-      path: `portfolio-site/src/pages/notes/page-${i}.astro`,
-      content: '---\n---\n<p>hi</p>\n',
+      path: `portfolio-site/src/content/notes/page-${i}.json`,
+      content: articleRecord({ slug: `page-${i}` }),
     }));
     expect(validateProposal(proposal(many)).issue).toContain('more than');
     expect(validateProposal(proposal([{ path: 'portfolio-site/src/data/profile.json', content: '' }])).proposal).toBeNull();

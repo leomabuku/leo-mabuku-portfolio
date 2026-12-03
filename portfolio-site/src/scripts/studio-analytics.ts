@@ -1,6 +1,13 @@
 /**
- * Visitor analytics for Leo Studio.
- * Renders aggregate-only reports: no IP addresses, no visitor identifiers.
+ * Web intelligence for Leo Studio.
+ *
+ * Aggregate-only: no IP addresses, no visitor identifiers, no individual rows.
+ *
+ * The screen is built around one question, "what changed, and what should I do
+ * about it", so it is ordered as: the numbers and their comparison, then where
+ * people came from, then what they looked at, then what they did. Definitions and
+ * caveats travel with the numbers rather than being left to a footnote, because a
+ * count without its meaning is how a report starts lying.
  */
 
 interface TrendPoint {
@@ -14,12 +21,44 @@ interface CountRow {
   visitors?: number;
 }
 
+interface Change {
+  previous: number;
+  current: number;
+  /** Null when the previous period had nothing: a change from zero says nothing. */
+  changePercent: number | null;
+}
+
+interface ProjectRow {
+  slug: string;
+  views: number;
+  visitors: number;
+  githubClicks: number;
+  demoClicks: number;
+  externalClicks: number;
+}
+
+interface ArticleRow {
+  slug: string;
+  views: number;
+  visitors: number;
+  githubClicks: number;
+  externalClicks: number;
+}
+
 interface AnalyticsResponse {
   ok: boolean;
   dbConnected?: boolean;
   days?: number;
   message?: string;
-  totals?: { views: number; visitors: number; unreadMessages: number };
+  period?: { days: number; current: { from: string; to: string }; previous: { from: string; to: string } };
+  totals?: { views: number; dailyUniqueVisitors: number; unreadMessages: number };
+  comparison?: { views: Change; visitors: Change };
+  events?: Record<string, number>;
+  actions?: Array<{ target: string } & Record<string, unknown>>;
+  projects?: ProjectRow[];
+  articles?: ArticleRow[];
+  acquisition?: Array<{ source: string; views: number }>;
+  definitions?: Record<string, string>;
   trend?: TrendPoint[];
   countries?: Array<CountRow & { country: string }>;
   cities?: Array<{ city: string; region: string | null; country: string | null; views: number }>;
@@ -30,6 +69,51 @@ interface AnalyticsResponse {
 }
 
 const RANGES = [7, 30, 90, 365] as const;
+
+/** How each acquisition source is named on screen. */
+const SOURCE_LABELS: Record<string, string> = {
+  search: 'Search engines',
+  social: 'Social platforms',
+  referral: 'Other websites',
+  campaign: 'Campaign links',
+  internal: 'From another page here',
+  direct: 'Direct',
+  unknown: 'Unknown referrer',
+  unlabelled: 'Not classified',
+};
+
+/**
+ * A comparison, in words.
+ *
+ * Below ten measured events the percentage is shown but marked as noise, because
+ * "down 50%" over two visits is true arithmetic and useless advice.
+ */
+function changeLabel(change: Change | undefined): string {
+  if (!change) return '';
+  const { previous, current, changePercent } = change;
+  if (changePercent === null) {
+    return previous === 0 && current === 0
+      ? 'no visits in either period'
+      : `${current} now, up from none in the period before`;
+  }
+  const direction = changePercent > 0 ? 'up' : changePercent < 0 ? 'down' : 'level';
+  const small = previous < 10 && current < 10;
+  const text = direction === 'level' ? 'level with the period before' : `${direction} ${Math.abs(changePercent)}% on the period before`;
+  return small ? `${text} (too few visits to call a trend)` : text;
+}
+
+/** Actions, as a sentence, for a row that has no chart. */
+function actionSummary(counts: Record<string, number>): string {
+  const parts = [
+    ['github_click', 'GitHub'],
+    ['demo_click', 'demo'],
+    ['external_link_click', 'outbound'],
+  ] as const;
+  const shown = parts
+    .map(([key, label]) => (counts[key] ? `${counts[key]} ${label}` : null))
+    .filter(Boolean);
+  return shown.length ? shown.join(' · ') : '';
+}
 
 function escapeHtml(str: string): string {
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -158,78 +242,511 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
       return;
     }
 
-    const totals = data.totals ?? { views: 0, visitors: 0, unreadMessages: 0 };
+    const totals = data.totals ?? { views: 0, dailyUniqueVisitors: 0, unreadMessages: 0 };
     const trend = data.trend ?? [];
+    const events = data.events ?? {};
+    const projects = data.projects ?? [];
+    const articles = data.articles ?? [];
+    const acquisition = data.acquisition ?? [];
+    const definitions = data.definitions ?? {};
+
+    /** A count, with the definition beside it where the wording is not obvious. */
+    const metric = (label: string, value: number | string, definition?: string) => `
+      <div class="studio-card" ${definition ? `title="${escapeHtml(definition)}"` : ''}>
+        <div class="label">${escapeHtml(label)}</div>
+        <div class="value">${value}</div>
+        ${definition ? `<div class="studio-muted" style="font-size:0.72rem;line-height:1.35;margin-top:0.35rem;">${escapeHtml(definition)}</div>` : ''}
+      </div>`;
+
+    /*
+     * Actions, grouped by what they were about.
+     *
+     * A project link and an article link are the same `github_click` event with a
+     * different target, so the table reads as one column of things and a set of
+     * action counts, which is how the question is actually asked.
+     */
+    const actionRows = (data.actions ?? []).slice(0, 12);
+
+    const projectTable = projects.length
+      ? `<div class="studio-bars">${projects
+          .slice(0, 12)
+          .map(
+            (row) => `
+          <div class="studio-bar-row">
+            <div class="studio-bar-label">
+              <a href="/studio/?section=editor" class="studio-plain-link">${escapeHtml(row.slug)}</a>
+              <span class="studio-muted" style="font-size:0.78rem;">${actionSummary({
+                github_click: row.githubClicks,
+                demo_click: row.demoClicks,
+                external_link_click: row.externalClicks,
+              })}</span>
+            </div>
+            <div class="studio-bar-track"><span style="width:${Math.max(
+              3,
+              Math.round((row.views / Math.max(...projects.map((p) => p.views), 1)) * 100)
+            )}%"></span></div>
+            <div class="studio-bar-value">${row.views}</div>
+          </div>`
+          )
+          .join('')}</div>
+        <p class="studio-muted" style="font-size:0.8rem;margin-top:0.6rem;">${escapeHtml(
+          definitions.project_views ?? ''
+        )}</p>`
+      : '<p class="studio-muted">No project page has been viewed in this range yet.</p>';
+
+    const articleTable = articles.length
+      ? `<div class="studio-bars">${articles
+          .slice(0, 12)
+          .map(
+            (row) => `
+          <div class="studio-bar-row">
+            <div class="studio-bar-label">
+              <span>${escapeHtml(row.slug)}</span>
+              <span class="studio-muted" style="font-size:0.78rem;">${actionSummary({
+                github_click: row.githubClicks,
+                external_link_click: row.externalClicks,
+              })}</span>
+            </div>
+            <div class="studio-bar-track"><span style="width:${Math.max(
+              3,
+              Math.round((row.views / Math.max(...articles.map((a) => a.views), 1)) * 100)
+            )}%"></span></div>
+            <div class="studio-bar-value">${row.views}</div>
+          </div>`
+          )
+          .join('')}</div>
+        <p class="studio-muted" style="font-size:0.8rem;margin-top:0.6rem;">${escapeHtml(
+          definitions.article_views ?? ''
+        )}</p>`
+      : '<p class="studio-muted">No article has been read in this range yet.</p>';
+
+    const acquisitionTable = table(
+      acquisition.map((row) => ({
+        label: SOURCE_LABELS[row.source] ?? row.source,
+        views: row.views,
+        extra: definitions[`source_${row.source}`] ? undefined : undefined,
+      })),
+      'No acquisition data yet.'
+    );
+
+    const actionTable = actionRows.length
+      ? `<div class="studio-bars">${actionRows
+          .map(
+            (row) => `
+          <div class="studio-bar-row">
+            <div class="studio-bar-label"><span>${escapeHtml(String(row.target))}</span></div>
+            <div class="studio-bar-track"><span style="width:${Math.max(
+              3,
+              Math.round(
+                ((Object.values(row).reduce<number>((sum, v) => sum + (typeof v === 'number' ? v : 0), 0) as number) /
+                  Math.max(
+                    1,
+                    ...actionRows.map((r) =>
+                      Object.values(r).reduce<number>((sum, v) => sum + (typeof v === 'number' ? v : 0), 0)
+                    )
+                  )) *
+                  100
+              )
+            )}%"></span></div>
+            <div class="studio-bar-value">${Object.entries(row)
+              .filter(([key, value]) => key !== 'target' && typeof value === 'number' && value > 0)
+              .map(([key, value]) => `<span title="${escapeHtml(key)}">${value}</span>`)
+              .join(' ')}</div>
+          </div>`
+          )
+          .join('')}</div>`
+      : '<p class="studio-muted">No clicks on project links, demos, the CV or outbound links in this range yet. These appear once a reader clicks one.</p>';
+
+    /*
+     * Three views of the same data, because one long page of tables is unreadable
+     * on a phone and the questions are different: what is happening, where from,
+     * and what did people do.
+     */
+    const tabs: Array<{ id: string; label: string; body: string }> = [
+      {
+        id: 'overview',
+        label: 'Overview',
+        body: `
+          <h2 style="font-size:1.15rem;margin-top:1.6rem;">How it compares</h2>
+          <p class="studio-muted" style="margin-top:0;">
+            Against the ${days} days immediately before this range.
+            ${escapeHtml(changeLabel(data.comparison?.views))}.
+          </p>
+          <div class="studio-grid">
+            ${metric('Views', totals.views, definitions.views)}
+            ${metric('Daily unique visitors', totals.dailyUniqueVisitors, definitions.visitors)}
+            ${metric('Project views', events.project_view ?? 0, definitions.project_views)}
+            ${metric('Article reads', events.article_view ?? 0, definitions.article_views)}
+          </div>
+          <h2 style="font-size:1.15rem;margin-top:2rem;">Daily trend</h2>
+          ${barChart(trend)}`,
+      },
+      {
+        id: 'sources',
+        label: 'Where from',
+        body: `
+          <h2 style="font-size:1.15rem;">Acquisition</h2>
+          <p class="studio-muted" style="margin-top:0;">
+            Classified by the server from the referring site, or from a campaign parameter.
+            Visits with no referrer are counted as <strong>unknown</strong>, not as direct:
+            a browser that hides the referrer and someone typing the address look identical,
+            so calling it direct would be inventing an origin.
+          </p>
+          ${acquisitionTable}
+          <h2 style="font-size:1.15rem;margin-top:2rem;">Referring sites</h2>
+          ${table(
+            (data.referrers ?? []).map((row) => ({ label: row.host, views: row.views })),
+            'No external referrers yet.'
+          )}
+          <h2 style="font-size:1.15rem;margin-top:2rem;">Countries</h2>
+          ${table(
+            (data.countries ?? []).map((row) => ({
+              label: countryName(row.country),
+              views: row.views,
+              extra: `${row.visitors ?? 0} visitors`,
+              prefix: flag(row.country),
+            })),
+            'No country data yet. Geography appears once Cloudflare starts routing visitors.'
+          )}
+          <h2 style="font-size:1.15rem;margin-top:2rem;">Cities</h2>
+          ${table(
+            (data.cities ?? []).map((row) => ({
+              label: row.city,
+              views: row.views,
+              extra: [row.region, row.country ? countryName(row.country) : null].filter(Boolean).join(', '),
+            })),
+            'No city data yet.'
+          )}`,
+      },
+      {
+        id: 'content',
+        label: 'Content',
+        body: `
+          <h2 style="font-size:1.15rem;">Projects</h2>
+          ${projectTable}
+          <h2 style="font-size:1.15rem;margin-top:2rem;">Articles</h2>
+          ${articleTable}
+          <h2 style="font-size:1.15rem;margin-top:2rem;">All pages</h2>
+          ${table(
+            (data.pages ?? []).map((row) => ({ label: row.path, views: row.views, extra: `${row.visitors ?? 0} visitors` })),
+            'No page views recorded yet.'
+          )}`,
+      },
+      {
+        id: 'actions',
+        label: 'What they did',
+        body: `
+          <h2 style="font-size:1.15rem;">Deliberate actions</h2>
+          <p class="studio-muted" style="margin-top:0;">
+            A page view says a page loaded. These say somebody chose to do something.
+            They are counted from clicks on this site, so a download that a browser
+            completed without a click is not included.
+          </p>
+          <div class="studio-grid">
+            ${metric('GitHub clicks', events.github_click ?? 0, definitions.github_clicks)}
+            ${metric('Demo clicks', events.demo_click ?? 0, definitions.demo_clicks)}
+            ${metric('CV downloads', events.cv_download ?? 0, definitions.cv_downloads)}
+            ${metric('Contacts sent', events.contact_submit ?? 0, definitions.contact_submits)}
+          </div>
+          <h2 style="font-size:1.15rem;margin-top:2rem;">By what was clicked</h2>
+          ${actionTable}
+          <h2 style="font-size:1.15rem;margin-top:2rem;">Devices</h2>
+          ${table(
+            (data.devices ?? []).map((row) => ({ label: row.device, views: row.views })),
+            'No device data yet.'
+          )}
+          ${share(data.devices ?? [], 'device') ? `<p class="studio-muted" style="font-size:0.82rem;margin-top:0.5rem;">${escapeHtml(share(data.devices ?? [], 'device'))}</p>` : ''}
+          <h2 style="font-size:1.15rem;margin-top:2rem;">Browsers</h2>
+          ${table(
+            (data.browsers ?? []).map((row) => ({ label: row.browser, views: row.views })),
+            'No browser data yet.'
+          )}
+          ${share(data.browsers ?? [], 'browser') ? `<p class="studio-muted" style="font-size:0.82rem;margin-top:0.5rem;">${escapeHtml(share(data.browsers ?? [], 'browser'))}</p>` : ''}`,
+      },
+      {
+        id: 'recommendations',
+        label: 'Recommendations',
+        body: `
+          <h2 style="font-size:1.15rem;">What was suggested, and what was decided</h2>
+          <p class="studio-muted" style="margin-top:0;">
+            Every finding the AI analysis produces is saved here as a row. Nothing is marked done until it is done, and a
+            dismissed idea keeps the reason it was dismissed. After something ships, the result is measured against the
+            number recorded when it went live, once enough time has passed for the change to show.
+          </p>
+          <div data-recommendations>
+            <p class="studio-muted">Loading recommendations…</p>
+          </div>`,
+      },
+    ];
+
+    let active = tabs[0].id;
+
+    const drawTabs = () => {
+      const current = tabs.find((t) => t.id === active) ?? tabs[0];
+      const host = panel.querySelector<HTMLElement>('[data-analytics-body]');
+      if (!host) return;
+      host.innerHTML = current.body;
+      if (current.id === 'recommendations') void drawRecommendations(host);
+    };
 
     panel.innerHTML = `
-      <h2>Visitors</h2>
-      <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:1.25rem;">${rangeButtons}</div>
-
-      <div class="studio-grid">
-        <div class="studio-card"><div class="label">Views</div><div class="value">${totals.views}</div></div>
-        <div class="studio-card"><div class="label">Unique visitors</div><div class="value">${totals.visitors}</div></div>
-        <div class="studio-card"><div class="label">Countries</div><div class="value">${data.countries?.length ?? 0}</div></div>
-        <div class="studio-card"><div class="label">Unread messages</div><div class="value">${totals.unreadMessages}</div></div>
+      <h2>Web intelligence</h2>
+      <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:1rem;align-items:center;">
+        ${rangeButtons}
+        <span class="studio-muted" style="font-size:0.8rem;margin-left:0.35rem;">
+          ${escapeHtml(data.period ? `last ${data.period.days} days` : 'last 30 days')}
+        </span>
       </div>
 
-      <h2 style="font-size:1.15rem;margin-top:2rem;">Daily trend</h2>
-      ${barChart(trend)}
+      <div class="studio-analytics-tabs" role="tablist" aria-label="Analytics views">
+        ${tabs
+          .map(
+            (tab) =>
+              `<button type="button" role="tab" data-analytics-tab="${tab.id}" aria-pressed="${tab.id === active}">${escapeHtml(
+                tab.label
+              )}</button>`
+          )
+          .join('')}
+      </div>
 
-      <h2 style="font-size:1.15rem;margin-top:2rem;">Countries</h2>
-      ${table(
-        (data.countries ?? []).map((row) => ({
-          label: countryName(row.country),
-          views: row.views,
-          extra: `${row.visitors ?? 0} visitors`,
-          prefix: flag(row.country),
-        })),
-        'No country data yet. Geography appears once Cloudflare starts routing visitors.'
-      )}
-
-      <h2 style="font-size:1.15rem;margin-top:2rem;">Cities</h2>
-      ${table(
-        (data.cities ?? []).map((row) => ({
-          label: row.city,
-          views: row.views,
-          extra: [row.region, row.country ? countryName(row.country) : null].filter(Boolean).join(', '),
-        })),
-        'No city data yet.'
-      )}
-
-      <h2 style="font-size:1.15rem;margin-top:2rem;">Pages</h2>
-      ${table(
-        (data.pages ?? []).map((row) => ({ label: row.path, views: row.views, extra: `${row.visitors ?? 0} visitors` })),
-        'No page views recorded yet.'
-      )}
-
-      <h2 style="font-size:1.15rem;margin-top:2rem;">Where they came from</h2>
-      ${table(
-        (data.referrers ?? []).map((row) => ({ label: row.host, views: row.views })),
-        'No external referrers yet. Direct visits are not counted here.'
-      )}
-
-      <h2 style="font-size:1.15rem;margin-top:2rem;">Devices</h2>
-      ${table(
-        (data.devices ?? []).map((row) => ({ label: row.device, views: row.views })),
-        'No device data yet.'
-      )}
-      ${share(data.devices ?? [], 'device') ? `<p class="studio-muted" style="font-size:0.82rem;margin-top:0.5rem;">${escapeHtml(share(data.devices ?? [], 'device'))}</p>` : ''}
-
-      <h2 style="font-size:1.15rem;margin-top:2rem;">Browsers</h2>
-      ${table(
-        (data.browsers ?? []).map((row) => ({ label: row.browser, views: row.views })),
-        'No browser data yet.'
-      )}
-      ${share(data.browsers ?? [], 'browser') ? `<p class="studio-muted" style="font-size:0.82rem;margin-top:0.5rem;">${escapeHtml(share(data.browsers ?? [], 'browser'))}</p>` : ''}
+      <div data-analytics-body></div>
 
       <div class="studio-privacy-note">
-        <strong>What is stored.</strong> Country, region and city as Cloudflare resolves them, the page path, an optional referring site, a device family and a browser name.
-        No IP address, no cookie, no user agent string and no cross-day identifier. Visitors who send Global Privacy Control or Do Not Track are counted with no location at all.
+        <strong>What is stored.</strong> Country, region and city as Cloudflare resolves them, the page path, the referring site, a device family, a browser name,
+        and the actions above. No IP address, no cookie, no user agent string and no cross-day identifier, which is why there is no "returning visitors" figure here:
+        it cannot be measured honestly with this data. Visitors who send Global Privacy Control or Do Not Track are counted with no location at all.
         Own visits to <code>/studio/</code> are never recorded.
+      </div>
+      <div class="studio-privacy-note">
+        <strong>Search Console is separate.</strong> Google's impressions and clicks are measured by Google, not by this site, and are reported on their own screen once
+        the property is authorised. They will not match these totals and are not added to them.
       </div>
     `;
 
+    drawTabs();
+    for (const btn of panel.querySelectorAll<HTMLButtonElement>('[data-analytics-tab]')) {
+      btn.addEventListener('click', () => {
+        active = btn.dataset.analyticsTab ?? 'overview';
+        for (const other of panel.querySelectorAll<HTMLButtonElement>('[data-analytics-tab]')) {
+          other.setAttribute('aria-pressed', String(other === btn));
+        }
+        drawTabs();
+      });
+    }
+
     bindRange();
+  };
+
+  /**
+   * The recommendation list, drawn where it can be acted on.
+   *
+   * Each row shows the decision that is possible next, and nothing is a one-click
+   * irreversible action: a dismissal asks for its reason, an implementation asks
+   * for the number it will be measured against.
+   */
+  const drawRecommendations = async (host: HTMLElement) => {
+    const target = host.querySelector<HTMLElement>('[data-recommendations]');
+    if (!target) return;
+
+    interface Rec {
+      id: string;
+      title: string;
+      evidence?: string;
+      source?: string;
+      impact?: string;
+      confidence?: string;
+      status: 'open' | 'planned' | 'implemented' | 'dismissed';
+      reason?: string | null;
+      createdAt: string;
+      plan?: string | null;
+      implementedAt?: string | null;
+      baseline?: { metric: string; value: number } | null;
+      outcome?: string | null;
+    }
+
+    const load = async () => {
+      const res = await fetch('/api/studio/recommendations');
+      return (await res.json().catch(() => null)) as
+        | { ok: boolean; items?: Rec[]; summary?: Record<string, number>; problem?: string; message?: string }
+        | null;
+    };
+
+    const post = async (body: Record<string, unknown>) => {
+      const res = await fetch('/api/studio/recommendations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      return (await res.json().catch(() => null)) as { ok: boolean; message?: string } | null;
+    };
+
+    const render = (data: Awaited<ReturnType<typeof load>>) => {
+      if (!data?.ok) {
+        target.innerHTML = `<div class="studio-alert"><p class="studio-error" style="margin:0;">${escapeHtml(
+          data?.message ?? 'Recommendations could not be loaded.'
+        )}</p></div>`;
+        return;
+      }
+      const items = data.items ?? [];
+      if (items.length === 0) {
+        target.innerHTML = `
+          <p class="studio-muted">
+            Nothing has been suggested yet. Run an analysis in the Assistant (Analysis mode, with this report in view) and its
+            findings are saved here.
+          </p>`;
+        return;
+      }
+
+      const statusLabel: Record<Rec['status'], string> = {
+        open: 'Needs a decision',
+        planned: 'Planned',
+        implemented: 'Implemented',
+        dismissed: 'Dismissed',
+      };
+
+      target.innerHTML = `
+        <p class="studio-muted" style="margin-top:0;font-size:0.85rem;">
+          ${Object.entries(data.summary ?? {})
+            .filter(([, count]) => count > 0)
+            .map(([status, count]) => `${count} ${statusLabel[status as Rec['status']].toLowerCase()}`)
+            .join(' · ') || 'Nothing yet'}
+        </p>
+        ${items
+          .map(
+            (item) => `
+          <div class="studio-card" data-rec="${escapeHtml(item.id)}" style="margin-bottom:0.7rem;">
+            <div style="display:flex;justify-content:space-between;gap:0.75rem;align-items:flex-start;flex-wrap:wrap;">
+              <strong style="font-size:0.95rem;">${escapeHtml(item.title)}</strong>
+              <span class="studio-badge ${item.status === 'implemented' ? 'ok' : ''}">${statusLabel[item.status]}</span>
+            </div>
+            ${
+              item.evidence
+                ? `<p class="studio-muted" style="margin:0.45rem 0 0;font-size:0.83rem;">${escapeHtml(item.evidence)}</p>`
+                : ''
+            }
+            <p class="studio-muted" style="margin:0.35rem 0 0;font-size:0.76rem;">
+              ${escapeHtml(item.source ?? 'assistant')} · impact ${escapeHtml(item.impact ?? 'medium')} · confidence
+              ${escapeHtml(item.confidence ?? 'medium')} · added ${escapeHtml(item.createdAt.slice(0, 10))}
+            </p>
+            ${
+              item.status === 'dismissed' && item.reason
+                ? `<p class="studio-muted" style="margin:0.35rem 0 0;font-size:0.8rem;"><em>Dismissed:</em> ${escapeHtml(item.reason)}</p>`
+                : ''
+            }
+            ${item.plan ? `<p class="studio-muted" style="margin:0.35rem 0 0;font-size:0.8rem;"><em>Plan:</em> ${escapeHtml(item.plan)}</p>` : ''}
+            ${
+              item.baseline
+                ? `<p class="studio-muted" style="margin:0.35rem 0 0;font-size:0.8rem;"><em>Measured from:</em> ${escapeHtml(
+                    item.baseline.metric
+                  )} = ${item.baseline.value} at implementation</p>`
+                : ''
+            }
+            ${
+              item.outcome
+                ? `<p class="studio-muted" style="margin:0.35rem 0 0;font-size:0.8rem;"><em>Result:</em> ${escapeHtml(item.outcome)}</p>`
+                : ''
+            }
+            <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin-top:0.7rem;">
+              ${
+                item.status === 'open' || item.status === 'dismissed'
+                  ? `<button type="button" class="studio-btn secondary" data-rec-plan="${escapeHtml(item.id)}" style="font-size:0.78rem;padding:0.3rem 0.6rem;">Plan it</button>`
+                  : ''
+              }
+              ${
+                item.status === 'planned'
+                  ? `<button type="button" class="studio-btn secondary" data-rec-implement="${escapeHtml(item.id)}" style="font-size:0.78rem;padding:0.3rem 0.6rem;">Mark implemented</button>`
+                  : ''
+              }
+              ${
+                item.status === 'implemented'
+                  ? `<button type="button" class="studio-btn secondary" data-rec-outcome="${escapeHtml(item.id)}" style="font-size:0.78rem;padding:0.3rem 0.6rem;">Record the result</button>`
+                  : ''
+              }
+              ${
+                item.status !== 'dismissed'
+                  ? `<button type="button" class="studio-btn secondary" data-rec-dismiss="${escapeHtml(item.id)}" style="font-size:0.78rem;padding:0.3rem 0.6rem;">Dismiss</button>`
+                  : `<button type="button" class="studio-btn secondary" data-rec-reopen="${escapeHtml(item.id)}" style="font-size:0.78rem;padding:0.3rem 0.6rem;">Reopen</button>`
+              }
+              <span class="studio-muted" data-rec-status="${escapeHtml(item.id)}" style="font-size:0.78rem;"></span>
+            </div>
+          </div>`
+          )
+          .join('')}`;
+
+      const note = (id: string, message: string) => {
+        const el = target.querySelector<HTMLElement>(`[data-rec-status="${id}"]`);
+        if (el) el.textContent = message;
+      };
+
+      target.querySelectorAll<HTMLButtonElement>('[data-rec-plan]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const plan = window.prompt('What are the steps? This is kept with the recommendation.');
+          if (!plan?.trim()) return;
+          const result = await post({ operation: 'decide', id: btn.dataset.recPlan, action: 'plan', plan });
+          if (!result?.ok) return note(btn.dataset.recPlan ?? '', result?.message ?? 'Could not save the plan.');
+          void refresh();
+        });
+      });
+
+      target.querySelectorAll<HTMLButtonElement>('[data-rec-dismiss]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          // The reason is required by the route as well, which is the point: a
+          // dismissal with no reason cannot be reviewed later.
+          const reason = window.prompt('Why are you dismissing this?');
+          if (!reason?.trim()) return;
+          const result = await post({ operation: 'decide', id: btn.dataset.recDismiss, action: 'dismiss', reason });
+          if (!result?.ok) return note(btn.dataset.recDismiss ?? '', result?.message ?? 'Could not dismiss it.');
+          void refresh();
+        });
+      });
+
+      target.querySelectorAll<HTMLButtonElement>('[data-rec-reopen]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const result = await post({ operation: 'decide', id: btn.dataset.recReopen, action: 'reopen' });
+          if (!result?.ok) return note(btn.dataset.recReopen ?? '', result?.message ?? 'Could not reopen it.');
+          void refresh();
+        });
+      });
+
+      target.querySelectorAll<HTMLButtonElement>('[data-rec-implement]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          // The number is Leo's to supply: this tab does not hold the report, and
+          // guessing a baseline from another tab would be inventing the thing the
+          // result will later be measured against.
+          const metric = window.prompt(
+            'Which number will this be measured on, and what is it now? Write it as name=value, for example github_click=14.',
+            'views='
+          );
+          if (!metric?.trim()) return;
+          const [name, raw] = metric.split('=');
+          const value = Number(raw);
+          if (!name?.trim() || !Number.isFinite(value)) {
+            return note(btn.dataset.recImplement ?? '', 'Use the form name=value, for example views=412.');
+          }
+          const result = await post({
+            operation: 'decide',
+            id: btn.dataset.recImplement,
+            action: 'implement',
+            baseline: { metric: name.trim(), value, period: `last ${days} days` },
+          });
+          if (!result?.ok) return note(btn.dataset.recImplement ?? '', result?.message ?? 'Could not save it.');
+          void refresh();
+        });
+      });
+
+      target.querySelectorAll<HTMLButtonElement>('[data-rec-outcome]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const outcome = window.prompt('What happened, measured against the baseline? Put the numbers in.');
+          if (!outcome?.trim()) return;
+          const result = await post({ operation: 'decide', id: btn.dataset.recOutcome, action: 'record-outcome', outcome });
+          if (!result?.ok) return note(btn.dataset.recOutcome ?? '', result?.message ?? 'Could not save the result.');
+          void refresh();
+        });
+      });
+    };
+
+    const refresh = async () => render(await load());
+    render(await load());
   };
 
   const bindRange = () => {

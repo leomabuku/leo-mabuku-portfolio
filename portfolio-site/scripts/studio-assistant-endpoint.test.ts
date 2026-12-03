@@ -460,3 +460,97 @@ describe('Workers AI binding reporting', () => {
     expect(data.available.map((p) => p.provider)).toContain('workers-ai');
   });
 });
+
+describe('modes', () => {
+  const stubModel = (text: string) =>
+    stubFetch((url) => {
+      if (url.includes('/chat/completions')) return jsonRes({ choices: [{ message: { content: text } }] });
+      return jsonRes({ error: 'unexpected', url }, 500);
+    });
+
+  it('drops file changes the model proposes in a read-only mode', async () => {
+    stubModel(modelReply);
+    const res = await callChat(
+      { mode: 'research', messages: [{ role: 'user', content: 'what does the analytics route query?' }] },
+      // Investigation reads the map from D1; without a binding the answer says so.
+      { STUDIO_DB: undefined }
+    );
+    const data = (await res.json()) as { ok: boolean; proposal: unknown; mode: { id: string; canChange: boolean }; notice: string };
+    expect(data.ok).toBe(true);
+    expect(data.mode.id).toBe('research');
+    expect(data.mode.canChange).toBe(false);
+    expect(data.proposal).toBeNull();
+    expect(data.notice).toContain('read-only mode');
+  });
+
+  it('keeps a proposal in Implementation mode, which is still the default', async () => {
+    stubModel(modelReply);
+    const res = await callChat({ messages: [{ role: 'user', content: 'refresh my status line' }] }, { STUDIO_DB: undefined });
+    const data = (await res.json()) as { proposal: { changes: unknown[] } | null; mode: { id: string } };
+    expect(data.mode.id).toBe('implement');
+    expect(data.proposal?.changes).toHaveLength(1);
+  });
+
+  it('treats a missing or unknown mode as Implementation', async () => {
+    stubModel(modelReply);
+    for (const mode of [undefined, 'YOLO']) {
+      const res = await callChat({ mode, messages: [{ role: 'user', content: 'refresh my status line' }] }, { STUDIO_DB: undefined });
+      const data = (await res.json()) as { mode: { id: string }; proposal: unknown };
+      expect(data.mode.id).toBe('implement');
+      expect(data.proposal).not.toBeNull();
+    }
+  });
+
+  it('tells Leo when a change-shaped request arrives in a read-only mode', async () => {
+    stubModel(JSON.stringify({ reply: 'Here is what the query does.', changes: [] }));
+    const res = await callChat(
+      { mode: 'analysis', messages: [{ role: 'user', content: 'add a country column to the analytics report' }] },
+      { STUDIO_DB: undefined }
+    );
+    const data = (await res.json()) as { notice: string };
+    expect(data.notice).toContain('Analysis mode');
+    expect(data.notice).toContain('Switch to Implementation');
+  });
+
+  it('says nothing about modes when the request and the mode agree', async () => {
+    stubModel(JSON.stringify({ reply: 'The report queries two tables.', changes: [] }));
+    const res = await callChat(
+      { mode: 'research', messages: [{ role: 'user', content: 'which tables does the report read?' }] },
+      { STUDIO_DB: undefined }
+    );
+    const data = (await res.json()) as { notice: string | null };
+    expect(data.notice).toBeNull();
+  });
+
+  it('reports that no repository map exists instead of answering as if it had read the code', async () => {
+    stubModel(JSON.stringify({ reply: 'I could not look at the code.', changes: [] }));
+    const res = await callChat(
+      { mode: 'research', messages: [{ role: 'user', content: 'where is the contact endpoint?' }] },
+      { STUDIO_DB: undefined }
+    );
+    const data = (await res.json()) as { evidence: { usedMap: boolean; problems: string[]; files: unknown[] } };
+    expect(data.evidence.usedMap).toBe(false);
+    expect(data.evidence.files).toHaveLength(0);
+    expect(data.evidence.problems.join(' ')).toContain('D1 is not bound');
+  });
+});
+
+describe('the publish route and modes', () => {
+  it('refuses to publish a proposal submitted in a read-only mode', async () => {
+    const res = await callApply({ mode: 'research', proposal: JSON.parse(modelReply) });
+    expect(res.status).toBe(403);
+    const data = (await res.json()) as { error: string; message: string };
+    expect(data.error).toBe('read_only_mode');
+    expect(data.message).toContain('Implementation');
+    // Nothing was sent to GitHub.
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('still publishes in Implementation mode, which stays the default', async () => {
+    stubFetch(githubHappyPath);
+    const res = await callApply({ proposal: JSON.parse(modelReply) });
+    const data = (await res.json()) as { ok: boolean; prNumber: number };
+    expect(data.ok).toBe(true);
+    expect(data.prNumber).toBe(77);
+  });
+});

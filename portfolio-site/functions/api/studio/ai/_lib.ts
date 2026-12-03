@@ -1,4 +1,5 @@
 import type { StudioEnv } from '../_lib/session';
+import { validateArticle } from '../_lib/articles';
 
 export interface AiEnv extends StudioEnv {
   AI_PROVIDER?: string;
@@ -1031,10 +1032,15 @@ export interface Proposal {
 }
 
 /** Files the assistant is allowed to write to. Everything else is rejected. */
+/*
+ * `src/data/notes.ts` used to be here. It is now a derived array: it maps the
+ * article records to the listing shape and holds no writing of its own, so a
+ * model rewriting it could only damage it. Articles are edited as records
+ * instead, which is what the Studio's article editor already does.
+ */
 const ALLOWED_DATA_FILES = new Set([
   'portfolio-site/src/data/profile.json',
   'portfolio-site/src/data/projects.json',
-  'portfolio-site/src/data/notes.ts',
   // The rest of the editor's sections, so the assistant can act on the same
   // content the Studio Site Editor can already publish.
   'portfolio-site/src/data/experience.json',
@@ -1045,7 +1051,8 @@ const ALLOWED_DATA_FILES = new Set([
   'portfolio-site/src/data/hero.json',
 ]);
 
-const NOTE_PAGE_PATTERN = /^portfolio-site\/src\/pages\/notes\/[a-z0-9-]{2,80}\.astro$/;
+/** One article record. The page and the index are generated and not writable. */
+const ARTICLE_RECORD_PATTERN = /^portfolio-site\/src\/content\/notes\/[a-z0-9]+(?:-[a-z0-9]+)*\.json$/;
 const MAX_FILE_BYTES = 120_000;
 const MAX_FILES = 4;
 
@@ -1155,45 +1162,24 @@ function checkJsonShape(path: string, parsed: unknown): string | null {
   return null;
 }
 
-/** Cheap structural check for notes.ts, which is TypeScript rather than JSON. */
-function checkNotesFile(content: string): string | null {
-  if (!content.includes('export const notes')) return 'notes.ts must still export `notes`';
-  if (!content.includes('NoteItem')) return 'notes.ts must keep the NoteItem interface';
-  if (!/export\s+interface\s+NoteItem\b/.test(content) && !/import[^;]*NoteItem/.test(content)) {
-    return 'notes.ts must declare the NoteItem interface it uses';
+/*
+ * An article record goes through the same validator the Studio's article editor
+ * and the save path use. Duplicating the rules here would let a proposal pass a
+ * check that publishing then rejects, which is worse than no check: it looks
+ * approved. The record is validated standalone (no existing list), so the only
+ * thing that cannot be checked here is a slug collision, which the save path
+ * catches.
+ */
+function checkArticleRecord(path: string, content: string): string | null {
+  const slug = path.split('/').pop()!.replace(/\.json$/, '');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    return 'an article record must be valid JSON';
   }
-
-  // Every record needs a title, href, date, reading time, dek, topic and tags.
-  const records = content.split(/\n\s*\{\s*\n/).slice(1);
-  for (const [index, record] of records.entries()) {
-    for (const field of ['title', 'href', 'date', 'readingTime', 'dek', 'topic', 'tags']) {
-      if (!new RegExp(`\\b${field}\\s*:`).test(record)) {
-        return `note ${index + 1} is missing ${field}. Keep every key in every note record`;
-      }
-    }
-  }
-
-  // A note must use the same layout as the rest of the site. NoteLayout was
-  // an invented component that does not exist, and it failed the build.
-  if (records.length === 0) return 'notes.ts has no note records';
-  return null;
-}
-
-const EXISTING_NOTE_LAYOUTS = ['BaseLayout'];
-
-function checkNotePage(content: string): string | null {
-  if (!content.includes('---')) return 'Astro pages need frontmatter';
-  if (/<script[^>]*src=["']https?:/i.test(content)) return 'external scripts are not allowed';
-
-  const imported = [...content.matchAll(/import\s+\w+\s+from\s+['"](\.\.\/[^'"]+)['"]/g)].map((m) => m[1]);
-  if (imported.length === 0) return 'a note page must import a layout, the same way the other notes do';
-
-  // Only layouts that already exist in the repository may be imported.
-  const known = imported.some((path) => EXISTING_NOTE_LAYOUTS.some((layout) => path.endsWith(`${layout}.astro`)));
-  if (!known) return `a note page must use an existing layout (${EXISTING_NOTE_LAYOUTS.join(', ')}), not ${imported[0]}`;
-
-  if (!/class=["'][^"']*\bprose\b/.test(content)) return 'a note page must use class="prose" for body copy';
-  if (!/<h1[\s>]/.test(content)) return 'a note page needs one <h1> in the hero';
+  const verdict = validateArticle(parsed, slug, []);
+  if (!verdict.ok) return verdict.issue;
   return null;
 }
 
@@ -1223,13 +1209,8 @@ function checkContent(change: ProposedChange): string | null {
     }
   }
 
-  if (change.path.endsWith('notes.ts')) {
-    const problem = checkNotesFile(change.content);
-    if (problem) return problem;
-  }
-
-  if (change.path.endsWith('.astro')) {
-    const problem = checkNotePage(change.content);
+  if (ARTICLE_RECORD_PATTERN.test(change.path)) {
+    const problem = checkArticleRecord(change.path, change.content);
     if (problem) return problem;
   }
 
@@ -1257,7 +1238,12 @@ export function validateProposal(raw: unknown): { proposal: Proposal | null; iss
     const content = typeof change.content === 'string' ? change.content : '';
     if (!path) return { proposal: null, issue: 'missing file path' };
     if (/\.\./.test(path)) return { proposal: null, issue: 'path traversal blocked' };
-    if (!ALLOWED_DATA_FILES.has(path) && !NOTE_PAGE_PATTERN.test(path)) {
+    // The generated index is excluded by name: it matches the folder pattern but
+    // is written by `scripts/generate-notes-index.mjs`, not by a person.
+    if (path === 'portfolio-site/src/content/notes/_index.generated.ts') {
+      return { proposal: null, issue: 'that file is generated; edit the article record instead' };
+    }
+    if (!ALLOWED_DATA_FILES.has(path) && !ARTICLE_RECORD_PATTERN.test(path)) {
       return { proposal: null, issue: `path not allowed: ${path}` };
     }
     if (changes.some((c) => c.path === path)) return { proposal: null, issue: `duplicate file: ${path}` };

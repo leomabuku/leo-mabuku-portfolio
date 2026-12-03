@@ -1,0 +1,316 @@
+// @vitest-environment jsdom
+/**
+ * The Analytics screen, rendered in a real DOM.
+ *
+ * The handler tests prove the numbers are right. These prove the screen says
+ * what the numbers mean, which is a different failure: a correct report worded
+ * as if it were something else is still a wrong report. In particular:
+ *
+ * - a comparison against an empty period must not read as a rise;
+ * - "unknown" must never be displayed as "direct";
+ * - a metric that has never been recorded must show as zero, not as missing.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { renderAnalytics } from '../src/scripts/studio-analytics';
+
+/** A report shaped like the real one, with every section populated. */
+const report = (overrides: Record<string, unknown> = {}) => ({
+  ok: true,
+  dbConnected: true,
+  days: 30,
+  period: {
+    days: 30,
+    current: { from: '30 days ago', to: 'now' },
+    previous: { from: '60 days ago', to: '30 days ago' },
+  },
+  totals: { views: 412, dailyUniqueVisitors: 97, unreadMessages: 3 },
+  comparison: {
+    views: { previous: 300, current: 412, changePercent: 37.3 },
+    visitors: { previous: 80, current: 97, changePercent: 21.3 },
+  },
+  events: {
+    page_view: 380,
+    project_view: 22,
+    article_view: 10,
+    github_click: 14,
+    demo_click: 3,
+    cv_download: 2,
+    contact_submit: 1,
+    external_link_click: 9,
+  },
+  actions: [
+    { target: 'tongalang', github_click: 9, demo_click: 2 },
+    { target: 'lnkd.in', external_link_click: 4 },
+  ],
+  projects: [
+    { slug: 'tongalang', views: 22, visitors: 18, githubClicks: 9, demoClicks: 2, externalClicks: 1 },
+    { slug: 'smartwater-zambia', views: 8, visitors: 7, githubClicks: 2, demoClicks: 0, externalClicks: 0 },
+  ],
+  articles: [
+    { slug: 'from-an-idea-to-tongalang', views: 10, visitors: 8, githubClicks: 1, externalClicks: 0 },
+  ],
+  acquisition: [
+    { source: 'search', views: 120 },
+    { source: 'social', views: 60 },
+    { source: 'referral', views: 20 },
+    { source: 'unknown', views: 212 },
+  ],
+  definitions: {
+    views: 'Page loads recorded by Leo Studio. Not a measure of reading.',
+    visits: 'unused',
+  },
+  trend: [
+    { day: '2026-11-01', views: 10, visitors: 8 },
+    { day: '2026-11-02', views: 14, visitors: 11 },
+  ],
+  countries: [{ country: 'ZM', views: 200, visitors: 60 }],
+  cities: [{ city: 'Kitwe', region: 'Copperbelt', country: 'ZM', views: 120 }],
+  pages: [{ path: '/work/tongalang/', views: 22, visitors: 18 }],
+  referrers: [{ host: 'lnkd.in', views: 12 }],
+  devices: [{ device: 'mobile', views: 300 }],
+  browsers: [{ browser: 'Chrome', views: 280 }],
+  ...overrides,
+});
+
+let panel: HTMLElement;
+const calls: string[] = [];
+
+let posted: Array<Record<string, unknown>> = [];
+
+function stub(reportBody: unknown, recommendations: unknown = null) {
+  calls.length = 0;
+  posted = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes('/api/studio/recommendations')) {
+        if (init?.method === 'POST') {
+          posted.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+          return new Response(JSON.stringify({ ok: true, items: [], summary: {} }));
+        }
+        return new Response(JSON.stringify(recommendations ?? { ok: true, items: [], summary: {} }));
+      }
+      return new Response(JSON.stringify(reportBody));
+    })
+  );
+}
+
+/** Opens one of the screen's tabs. */
+function tab(id: string) {
+  panel.querySelector<HTMLButtonElement>(`[data-analytics-tab="${id}"]`)?.click();
+}
+
+const text = () => panel.textContent ?? '';
+
+beforeEach(() => {
+  panel = document.createElement('section');
+  document.body.replaceChildren(panel);
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('the analytics screen', () => {
+  it('leads with the comparison, in words, against the previous period', async () => {
+    stub(report());
+    await renderAnalytics(panel);
+    expect(text()).toContain('Web intelligence');
+    expect(text()).toContain('up 37.3% on the period before');
+  });
+
+  it('says a comparison against nothing is not a trend', async () => {
+    stub(
+      report({
+        comparison: {
+          views: { previous: 0, current: 4, changePercent: null },
+          visitors: { previous: 0, current: 3, changePercent: null },
+        },
+      })
+    );
+    await renderAnalytics(panel);
+    // Never "up 100%" from zero: that is arithmetic, not a finding.
+    expect(text()).not.toContain('100%');
+    expect(text()).toContain('up from none in the period before');
+  });
+
+  it('warns when the whole comparison is too small to call a trend', async () => {
+    stub(
+      report({
+        comparison: {
+          views: { previous: 4, current: 2, changePercent: -50 },
+          visitors: { previous: 3, current: 2, changePercent: -33.3 },
+        },
+      })
+    );
+    await renderAnalytics(panel);
+    expect(text()).toContain('down 50%');
+    expect(text()).toContain('too few visits to call a trend');
+  });
+
+  it('never presents unknown referrers as direct traffic', async () => {
+    stub(report());
+    await renderAnalytics(panel);
+    tab('sources');
+    expect(text()).toContain('Unknown referrer');
+    expect(text()).toContain('not as direct');
+    expect(text()).not.toMatch(/\bdirect visits?\b/i);
+  });
+
+  it('names the platforms rather than only "social"', async () => {
+    stub(report());
+    await renderAnalytics(panel);
+    tab('sources');
+    expect(text()).toContain('Social platforms');
+    expect(text()).toContain('Search engines');
+  });
+
+  it('shows per-project views with the clicks that followed them', async () => {
+    stub(report());
+    await renderAnalytics(panel);
+    tab('content');
+    expect(text()).toContain('tongalang');
+    expect(text()).toContain('9 GitHub');
+    expect(text()).toContain('2 demo');
+  });
+
+  it('shows deliberate actions as their own numbers, not folded into views', async () => {
+    stub(report());
+    await renderAnalytics(panel);
+    tab('actions');
+    expect(text()).toContain('GitHub clicks');
+    expect(text()).toContain('CV downloads');
+    expect(text()).toContain('Contacts sent');
+    // And the count itself, not just the label.
+    expect(text()).toContain('14');
+  });
+
+  it('puts a definition beside a number whose wording is not obvious', async () => {
+    stub(report());
+    await renderAnalytics(panel);
+    expect(text()).toContain('Not a measure of reading');
+  });
+
+  it('says the two measurement systems are separate', async () => {
+    stub(report());
+    await renderAnalytics(panel);
+    expect(text()).toContain('Search Console is separate');
+    expect(text()).toContain('will not match these totals');
+  });
+
+  it('says plainly that returning visitors cannot be measured', async () => {
+    stub(report());
+    await renderAnalytics(panel);
+    expect(text()).toContain('returning visitors');
+    expect(text()).toContain('cannot be measured honestly');
+  });
+
+  it('still renders a zero for actions that have never happened', async () => {
+    stub(report({ events: {}, projects: [], articles: [], actions: [], acquisition: [] }));
+    await renderAnalytics(panel);
+    tab('actions');
+    expect(text()).toContain('CV downloads');
+    expect(text()).toContain('0');
+    tab('content');
+    expect(text()).toContain('No project page has been viewed');
+  });
+
+  it('keeps the schema button when the visit table is missing', async () => {
+    stub({ ok: false, dbConnected: true, message: 'The visit_events table is missing.' });
+    await renderAnalytics(panel);
+    expect(panel.querySelector('[data-schema-apply]')).not.toBeNull();
+    expect(text()).toContain('missing');
+  });
+
+  it('asks the server for the range the button names', async () => {
+    stub(report());
+    await renderAnalytics(panel);
+    expect(calls.some((url) => url.includes('days=30'))).toBe(true);
+    const ninety = panel.querySelector<HTMLButtonElement>('[data-range="90"]');
+    ninety?.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls.some((url) => url.includes('days=90'))).toBe(true);
+  });
+});
+
+/** The fifth tab: decisions, not another report. */
+describe('the recommendations tab', () => {
+  const item = (overrides: Record<string, unknown> = {}) => ({
+    id: 'rec-1',
+    title: 'Add a title tag to the notes index',
+    evidence: 'GSC: 412 impressions, 0 clicks, 1 Nov to 2 Dec.',
+    source: 'analysis',
+    impact: 'high',
+    confidence: 'medium',
+    status: 'open',
+    createdAt: '2026-12-01T09:00:00.000Z',
+    ...overrides,
+  });
+
+  const open = async (recommendations: unknown) => {
+    stub(report(), recommendations);
+    await renderAnalytics(panel);
+    tab('recommendations');
+    await vi.waitFor(() => {
+      if ((panel.textContent ?? '').includes('Loading recommendations')) throw new Error('still loading');
+    });
+  };
+
+  it('says nothing has been suggested rather than showing an empty box', async () => {
+    await open({ ok: true, items: [], summary: {} });
+    expect(text()).toContain('Nothing has been suggested yet');
+    expect(text()).toContain('Analysis mode');
+  });
+
+  it('shows the decision each row needs, not just the idea', async () => {
+    await open({ ok: true, items: [item()], summary: { open: 1 } });
+    expect(text()).toContain('Needs a decision');
+    expect(text()).toContain('412 impressions');
+    expect(panel.querySelector('[data-rec-plan]')).not.toBeNull();
+    expect(panel.querySelector('[data-rec-dismiss]')).not.toBeNull();
+  });
+
+  it('keeps the reason a recommendation was dismissed', async () => {
+    await open({
+      ok: true,
+      items: [item({ status: 'dismissed', reason: 'The layout already sets a title tag.' })],
+      summary: { dismissed: 1 },
+    });
+    expect(text()).toContain('already sets a title tag');
+    expect(panel.querySelector('[data-rec-reopen]')).not.toBeNull();
+  });
+
+  it('shows the baseline an implemented change will be measured against', async () => {
+    await open({
+      ok: true,
+      items: [item({ status: 'implemented', baseline: { metric: 'github_click', value: 14 } })],
+      summary: { implemented: 1 },
+    });
+    expect(text()).toContain('Measured from');
+    expect(text()).toContain('github_click = 14');
+    expect(panel.querySelector('[data-rec-outcome]')).not.toBeNull();
+  });
+
+  it('asks for the number at implementation, so a result can be measured later', async () => {
+    await open({ ok: true, items: [item({ status: 'planned' })], summary: { planned: 1 } });
+    vi.stubGlobal('prompt', vi.fn(() => 'views=412'));
+    const btn = panel.querySelector<HTMLButtonElement>('[data-rec-implement]')!;
+    btn.click();
+    await vi.waitFor(() => {
+      if (posted.length === 0) throw new Error('not posted yet');
+    });
+    const body = posted[0];
+    expect(body.action).toBe('implement');
+    expect(body.baseline).toMatchObject({ metric: 'views', value: 412, period: 'last 30 days' });
+  });
+
+  it('will not dismiss without a reason, because the prompt is cancelled', async () => {
+    await open({ ok: true, items: [item()], summary: { open: 1 } });
+    const before = calls.length;
+    vi.stubGlobal('prompt', vi.fn(() => null));
+    panel.querySelector<HTMLButtonElement>('[data-rec-dismiss]')!.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls.length).toBe(before);
+  });
+});
