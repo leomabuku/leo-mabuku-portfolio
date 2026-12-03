@@ -24,6 +24,10 @@ jobs:
           cache: npm
           cache-dependency-path: portfolio-site/package-lock.json
       - run: npm ci
+      # Refreshing rewrites src/data, and the résumé PDF is generated from that
+      # data. Rebuilding it here keeps the two in step. Without this step the
+      # drift test below fails every time Drive changes a profile field — which
+      # is exactly what happened nightly from 23 November.
       - run: npm run refresh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -31,12 +35,16 @@ jobs:
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           GOOGLE_PROFILE_FILE_ID: ${{ vars.GOOGLE_PROFILE_FILE_ID }}
           GOOGLE_RESUME_FILE_ID: ${{ vars.GOOGLE_RESUME_FILE_ID }}
+      - name: Rebuild the résumé from the refreshed data
+        run: npm run resume
       - run: npm test
       - run: npm run build
       - name: Commit refreshed content
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add src/data
+          # The PDF and its hash metadata must be committed alongside the data,
+          # or the next run compares fresh data against a stale résumé again.
+          git add src/data public/documents
           git diff --cached --quiet || git commit -m "chore: refresh portfolio content"
           git push

@@ -140,9 +140,20 @@ describe('DELETE /api/studio/media', () => {
     expect(store.deleted.length).toBe(1);
   });
 
-  it('deletes an unused upload with no ceremony', async () => {
+  it('never deletes without an explicit confirmation', async () => {
     const store = bucket(['a.png']);
     const res = await remove({ url: '/uploads/unused-photo.png' }, { STUDIO_MEDIA: store });
+    // A dry run: it reports, it does not remove.
+    expect(res.status).toBe(409);
+    expect(store.deleted).toEqual([]);
+    const data = (await res.json()) as { error: string; preview?: boolean };
+    expect(data.error).toBe('confirmation_required');
+    expect(data.preview).toBe(true);
+  });
+
+  it('deletes an unused upload once confirmed', async () => {
+    const store = bucket(['a.png']);
+    const res = await remove({ url: '/uploads/unused-photo.png', confirm: true }, { STUDIO_MEDIA: store });
     expect(res.status).toBe(200);
     expect(store.deleted).toEqual(['unused-photo.png']);
     expect(((await res.json()) as { message: string }).message).toContain('Nothing on the site');
@@ -150,7 +161,7 @@ describe('DELETE /api/studio/media', () => {
 
   it('will not delete the site’s own artwork, which lives in the repository', async () => {
     const store = bucket([]);
-    const res = await remove({ url: '/images/portrait.webp' }, { STUDIO_MEDIA: store });
+    const res = await remove({ url: '/images/portrait.webp', confirm: true }, { STUDIO_MEDIA: store });
     expect(res.status).toBe(422);
     expect(store.deleted).toEqual([]);
   });
@@ -170,7 +181,7 @@ describe('DELETE /api/studio/media', () => {
   });
 
   it('says what is missing when storage is not bound', async () => {
-    const res = await remove({ url: '/uploads/x.png' });
+    const res = await remove({ url: '/uploads/x.png', confirm: true });
     expect(res.status).toBe(503);
     expect(((await res.json()) as { message: string }).message).toContain('STUDIO_MEDIA');
   });
@@ -190,7 +201,7 @@ describe('DELETE /api/studio/media', () => {
         return null;
       },
     };
-    const res = await remove({ url: '/uploads/x.png' }, { STUDIO_MEDIA: store });
+    const res = await remove({ url: '/uploads/x.png', confirm: true }, { STUDIO_MEDIA: store });
     expect(res.status).toBe(502);
     expect(((await res.json()) as { message: string }).message).toContain('Nothing was changed');
   });

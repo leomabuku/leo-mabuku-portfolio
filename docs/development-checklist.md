@@ -24,8 +24,9 @@ work stays `In Progress`. Nothing here is marked complete because code exists.
 | 1.8 | Every mutation endpoint tested | Completed | 24 of 24 Studio endpoints covered |
 | 1.9 | Browser/server protocol contract tested | Completed | `studio-client-contract.test.ts` sends the client's real request into each handler |
 | 1.10 | Settings page: live readiness of every dependency | Completed | `studio-settings.ts`, `auth/revoke.ts` |
-| 1.11 | Minimise `GITHUB_TOKEN` scope | Blocked on owner | Needs a fine-grained PAT issued by Leo |
-| 1.12 | Diagnose daily `refresh-portfolio` failure | Not Started | Red since 23 Nov, green locally |
+| 1.11 | Minimise `GITHUB_TOKEN` scope | Completed | Leo confirmed a fine-grained token; the sandbox credential reports no OAuth scopes, which is the fine-grained signature. Verified live in Settings. |
+| 1.12 | Diagnose daily `refresh-portfolio` failure | Completed | Not flaky. `npm run refresh` rewrites `src/data`, the résumé PDF is generated from that data, and the workflow never rebuilt it — so the drift test failed every time Drive changed a field. Fixed by `npm run resume` before `npm test`, and the PDF is now committed with the data. Reproduced and confirmed locally. |
+| 1.14 | Verify the publishing credential against GitHub, not its presence | Completed | `_lib/github.ts`; 9 tests covering 401, 403, 404, read-only, unreachable |
 | 1.13 | CI runs tests, typecheck and HTML audit on push to master | Completed | `validate-portfolio.yml` |
 
 ## Goal 2 — Publishing safety and recovery
@@ -45,12 +46,19 @@ work stays `In Progress`. Nothing here is marked complete because code exists.
 
 ## Goal 3 — Complete content management
 
-**Status: Not Started**
+**Status: In Progress** (scoped by Leo's decision, 3 December 2026)
 
-Sections already editable: profile, hero, experience, education, certifications,
-skills, hackathons, projects, notes index.
-Missing: navigation, footer, page-level SEO, individual articles, résumé as a
-document, and any content that currently lives in a component.
+Decision: navigation and footer stay hardcoded for now. Editable nav and footer
+are a separate, later, carefully tested change. Priority is the article editor
+and SEO.
+
+| # | Task | Status |
+|---|------|--------|
+| 3.1 | Article editor: create, edit, publish a note page | Not Started |
+| 3.2 | Article drafting and preview before publish | Not Started |
+| 3.3 | Page-level SEO: title, description, social image per page | Not Started |
+| 3.4 | Structured data review for notes and projects | Not Started |
+| 3.5 | Editable navigation and footer | Deferred by decision |
 
 ## Goal 4 — Media management
 
@@ -63,10 +71,22 @@ document, and any content that currently lives in a component.
 | 4.3 | Unused detection | Completed | `unused` / `unusedCount` in the list response |
 | 4.4 | Safe delete: refuses an image in use, names every use | Completed | `media/delete.ts`; 409 with usage list |
 | 4.5 | Repository art cannot be deleted from the Studio | Completed | 422 for `/images/*` |
-| 4.6 | Organised storage (folders, naming) | Not Started | Uploads are flat UUIDs |
-| 4.7 | Replacement without breaking references | Not Started | Needs the same key overwrite plus a cache note |
-| 4.8 | Media panel in the Studio UI | Not Started | API is ready, no screen yet |
-| 4.9 | Previews at a usable size on a phone | Not Started | |
+| 4.6 | Media panel in the Studio UI | Completed | `studio-media.ts`; 14 browser-level tests in a real DOM |
+| 4.7 | Previews, filters, search, copy path | Completed | Panel; 4:3 thumbnails, used/unused filter |
+| 4.8 | Upload from the panel with type and size checks | Completed | Verified live against a local R2 bucket |
+| 4.9 | Organised storage (folders, naming) | In Progress | Names are dated and sanitised; no folders yet |
+| 4.10 | Replacement without breaking references | Not Started | |
+
+### Goal 4 evidence
+Verified against a running server with a real local R2 bucket: upload → listed
+as unused → dry-run delete → confirmed delete. Deleting the real hero image was
+refused with 409 and named `/` as the page that would break.
+
+Two defects were found by testing rather than by reading:
+- the delete request reached `/api/studio/media` and got 405 — the file maps to
+  `/api/studio/media/delete`. A mocked test could not see this; the live server did.
+- an unconfirmed delete returned HTTP 200 with `ok: false`, which a client would
+  read as success.
 
 ### Goal 4 evidence
 16 tests, run against the repository's real `hero.json` and `projects.json`
@@ -90,7 +110,25 @@ notifications.
 
 ## Goal 7 — Native Android application
 
-**Status: Not Started** — needs a strategy decision from Leo before code.
+**Status: Not Started** — approach approved by Leo, 3 December 2026.
+
+Decision: Kotlin + Jetpack Compose against the **existing** API and database. No
+second backend. GitHub OAuth for identity, with a secure mobile token flow
+(storage, expiry, revocation).
+
+Leo's bar for completion, recorded verbatim in intent: **logging in and showing
+a dashboard is not completion.** The app is complete when it supports the
+operations actually used on the web — editing, media uploads, publishing and
+notifications.
+
+| # | Task | Status |
+|---|------|--------|
+| 7.1 | Mobile auth: bearer token issuance for a native client, with expiry and revocation | Not Started |
+| 7.2 | Compose app: sign-in, session storage (EncryptedSharedPreferences / Keystore) | Not Started |
+| 7.3 | Site editor parity: read, edit, validate, publish | Not Started |
+| 7.4 | Media: list, upload, delete with the same safety rules | Not Started |
+| 7.5 | History and rollback | Not Started |
+| 7.6 | Notifications (messages, publish status) | Not Started |
 
 ## Goal 8 — Final quality assurance
 
@@ -108,11 +146,23 @@ One regression was caused by this work and fixed before shipping: adding the
 origin check silently broke "Sign out", because the client posted with no body.
 `studio-client-contract.test.ts` now exists to catch exactly that class of bug.
 
+## Decisions on record (Leo, 3 December 2026)
+
+1. **Content management**: navigation and footer stay hardcoded. Prioritise the
+   article editor and SEO. Revisit editable nav/footer later as a separate,
+   carefully tested change.
+2. **Android**: approved. Native Kotlin + Compose, existing backend and database,
+   GitHub OAuth with a secure mobile token flow. No second backend. Login alone
+   is not completion.
+3. **GitHub token**: already fine-grained and connected. Verify rather than replace.
+   Done — verified live.
+4. **Next feature**: Media panel first, then the article editor and publishing.
+
 ## Blockers and decisions needed
 
-1. **Run the D1 schema step** so the history and session tables exist in the live
-   database. Until then, publishing works but history is empty.
-2. **Replace the classic GitHub PAT** with a fine-grained token, this repository
-   only, Contents: read and write. Leo must issue it.
-3. **Android strategy** — Kotlin + Compose against the existing API, or a new
-   shared backend first. Requires a decision.
+1. **Run the D1 schema step** (Settings → Create the missing tables) so history,
+   publishing history and session revocation exist in the live database.
+2. **Android auth shape**: the web Studio uses a cookie session, which a native app
+   cannot use well. 7.1 needs a short decision — a bearer token issued from the
+   existing OAuth callback, stored in the Android Keystore, with server-side
+   revocation reusing the same `studio_state` mechanism.

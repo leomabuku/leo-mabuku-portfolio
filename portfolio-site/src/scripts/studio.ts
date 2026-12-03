@@ -417,6 +417,10 @@ async function selectTab(tab: string) {
   }
   else if (tab === 'notes') await renderNotes();
   else if (tab === 'audit') await renderAudit();
+  else if (tab === 'media') {
+    const { renderMedia } = await import('./studio-media.ts');
+    await renderMedia(panelEl);
+  }
   else if (tab === 'settings') {
     const { renderSettings } = await import('./studio-settings.ts');
     await renderSettings(panelEl);
