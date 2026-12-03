@@ -1,0 +1,73 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { profile } from '../data/site';
+
+const updated = '3 December 2026';
+---
+
+<BaseLayout
+  title="Terms of use | Leo Mabuku"
+  description="The terms that apply to using leomabuku.me: what this site is, what it is not, and what you may do with its content."
+>
+  <section class="page-hero" data-motion>
+    <p class="eyebrow">Terms · Plain language</p>
+    <h1>The rules,<br /><em>briefly.</em></h1>
+    <p>This is a personal portfolio and a place to publish notes. Use it freely, quote it with a link, and do not treat anything here as professional advice. Last updated {updated}.</p>
+  </section>
+
+  <section class="legal" data-motion>
+    <div class="legal-block">
+      <h2>What this site is</h2>
+      <p>
+        leomabuku.me is the personal site of {profile.name}: a portfolio, a set of notes, and a small
+        demonstration of work in progress. It is operated privately and is not a company or a commercial
+        service.
+      </p>
+    </div>
+
+    <div class="legal-block">
+      <h2>Use of the content</h2>
+      <p>
+        The writing, images and project descriptions are mine unless credited otherwise. You may read, quote
+        and link to them, including in commercial writing, provided you attribute the quote and link back to
+        the page it came from. Please do not republish whole articles, or present the work as your own.
+      </p>
+      <p>
+        Code published in project write-ups or repositories is governed by the licence stated in that
+        repository. Where no licence is stated, the default is that all rights are reserved.
+      </p>
+    </div>
+
+    <div class="legal-block">
+      <h2>No professional advice</h2>
+      <p>
+        Notes on engineering, tools and experiments describe what worked for me in a specific context. They
+        are not instructions, guarantees or professional advice, and I am not liable for decisions you make
+        from reading them. Verify anything important against the primary source.
+      </p>
+    </div>
+
+    <div class="legal-block">
+      <h2>Availability and changes</h2>
+      <p>
+        The site is provided as it is, without warranty of any kind. It may be unavailable, and content may
+        change or disappear without notice. Experiments in the playground may break on purpose.
+      </p>
+      <p>These terms may be updated; the date above shows the current version.</p>
+    </div>
+
+    <div class="legal-block">
+      <h2>The contact form</h2>
+      <p>
+        Use the <a href="/contact/">contact form</a> for genuine enquiries. Do not use it to send bulk
+        marketing, malware or anything unlawful. Messages are read by me and answered when a reply is useful.
+        See the <a href="/privacy/">privacy page</a> for what happens to a message.
+      </p>
+    </div>
+
+    <div class="legal-block">
+      <h2>Questions</h2>
+      <p>Write to <a href={`mailto:${profile.email}`}>{profile.email}</a>.</p>
+    </div>
+  </section>
+</BaseLayout>

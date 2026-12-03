@@ -1,0 +1,116 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { profile } from '../data/site';
+
+// Written for a reader, and accurate to the code rather than aspirational. Every
+// claim here maps to something in functions/api/track.ts, contact.ts or the D1
+// schema; if a behaviour changes, this page is part of the change.
+const updated = '3 December 2026';
+---
+
+<BaseLayout
+  title="Privacy | Leo Mabuku"
+  description="What leomabuku.me records, what it deliberately does not record, and how to have your data removed. No cookies, no IP addresses, no advertising trackers."
+>
+  <section class="page-hero" data-motion>
+    <p class="eyebrow">Privacy · Plain language</p>
+    <h1>What this site<br /><em>records about you.</em></h1>
+    <p>Short version: a visit is counted, never a person. No cookies, no IP addresses stored, nothing sold, nothing shared with advertisers. Last updated {updated}.</p>
+  </section>
+
+  <section class="legal" data-motion>
+    <div class="legal-block">
+      <h2>Visits</h2>
+      <p>
+        Each page view is counted so I can see which work is worth writing about. The record holds the
+        page path, the day, the referring site, the country, region and city your network resolves to, your
+        timezone, your network operator, your device family, your browser family, and whether the visit was
+        a return visit within the same day.
+      </p>
+      <p>
+        A "unique visitor" here means one distinguishable combination per day: a
+        <strong>salted hash of network address and browser, which changes at midnight</strong>. It cannot be
+        reversed, and it does not link today's visit to tomorrow's. It is not a count of people — one person
+        on two networks counts twice, and a household on one network counts once. There is no cookie, no
+        tracking pixel, no device fingerprint, and the raw user-agent string is discarded once the browser
+        family has been read from it.
+      </p>
+      <p>
+        <strong>Your IP address is never stored.</strong> Cloudflare resolves the country, region and city
+        from the request itself, and the address is not written to the database.
+      </p>
+      <p>
+        If your browser sends Global Privacy Control or Do Not Track, the visit is counted with no geography
+        at all.
+      </p>
+    </div>
+
+    <div class="legal-block">
+      <h2>Messages</h2>
+      <p>
+        The contact form sends your name, address, subject and message through Resend, an email delivery
+        service, to my inbox. That is the only place the message is stored. Your email address is used as
+        the reply-to address so that replying in Gmail reaches you.
+      </p>
+      <p>
+        To stop the form being used to flood my inbox, a limiter allows five messages an hour from one
+        source. It keys on a <strong>hash of the network address, discarded within the hour</strong> — it
+        never sees or stores your email address for that purpose.
+      </p>
+      <p>
+        Cloudflare Turnstile may be used to check that a message comes from a person. It runs on Cloudflare's
+        infrastructure and is subject to
+        <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener" target="_blank">Cloudflare's privacy policy</a>.
+      </p>
+    </div>
+
+    <div class="legal-block">
+      <h2>The Studio</h2>
+      <p>
+        <code>/studio</code> is my own control centre and is not public. It is protected by a GitHub sign-in,
+        and the session is a signed cookie that expires. Only the account owner can open it.
+      </p>
+      <p>
+        The Studio reads Google Search Console and site analytics for this domain. Search Console numbers are
+        measured by Google and are shown separately from this site's own visit counts, because the two
+        measure different things and will never match.
+      </p>
+    </div>
+
+    <div class="legal-block">
+      <h2>What this site does not do</h2>
+      <ul>
+        <li>No advertising or profiling cookies.</li>
+        <li>No third-party analytics such as Google Analytics.</li>
+        <li>No selling, renting or sharing of visitor data.</li>
+        <li>No storing of IP addresses, full user-agent strings or cross-site identifiers.</li>
+        <li>No studio traffic is counted at all — my own control centre never records a visit.</li>
+        <li>No tracking of signed-in identity — there is no reader account to track.</li>
+      </ul>
+    </div>
+
+    <div class="legal-block">
+      <h2>Your choices</h2>
+      <p>
+        You can ask what has been recorded about your visits and have it removed. Because visits are not
+        tied to a name or address, I may not be able to identify yours; where I can, I will delete it.
+        Write to <a href={`mailto:${profile.email}`}>{profile.email}</a> and say what you would like removed.
+      </p>
+      <p>
+        Turning on Global Privacy Control or Do Not Track in your browser, or blocking the single analytics
+        request this site makes, removes the geography from your visit entirely.
+      </p>
+    </div>
+
+    <div class="legal-block">
+      <h2>Who runs this</h2>
+      <p>
+        This site is run by {profile.name}, {profile.location}. Hosting is by Cloudflare, and email delivery
+        by Resend. Both process data on my behalf and under their own policies. The site is served from
+        Cloudflare's network, so Cloudflare sees the network request in the ordinary course of serving a web
+        page, as any host does.
+      </p>
+      <p>Questions about any of this: <a href={`mailto:${profile.email}`}>{profile.email}</a>.</p>
+    </div>
+  </section>
+</BaseLayout>

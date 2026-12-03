@@ -239,6 +239,13 @@ both fail in ways that look like a bug rather than a missing switch:
    Library → Search Console API → Enable). Creating an OAuth client does not do
    it. If it is off, Google sends Leo back with `api_disabled` and the Studio
    links straight to the library page.
+0. **Branding needs three public links before an External app can be published:**
+   home page, privacy policy, terms of service. Google refuses to publish an app
+   whose consent-screen links 404. `/privacy` and `/terms` now exist and are
+   linked from every footer; `/` is the home page. The app logo is optional and —
+   per the Branding page itself — uploading one *obliges* the app to verification,
+   so it is left empty on purpose.
+
 2. **The consent screen must not be left in Testing.** In Testing a refresh token
    expires after 7 days, so the connection would appear to work and then die a
    week later. There are two ways out, and the choice belongs to Leo:

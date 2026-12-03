@@ -112,7 +112,16 @@ const personSchema = {
         <a href={whatsappUrl} target="_blank" rel="noreferrer"><i class="ph ph-whatsapp-logo" aria-hidden="true"></i><span>WhatsApp<small>{profile.phone}</small></span></a>
       </div>
       <div class="footer-base">
-        <p class="copyright">© {new Date().getFullYear()} Leo Mabuku · {profile.location}</p>
+        <p class="copyright">
+          © <a href="/">{new Date().getFullYear()} Leo Mabuku</a> · {profile.location}
+          <span class="footer-legal">
+            <a href="/privacy/">Privacy</a>
+            <span aria-hidden="true">·</span>
+            <a href="/terms/">Terms</a>
+            <span aria-hidden="true">·</span>
+            <a href="/contact/">Contact</a>
+          </span>
+        </p>
         <button type="button" class="motion-toggle" data-motion-toggle aria-pressed="false">Reduce motion</button>
         <p class="visit-counter" data-visit-counter hidden>
           <i class="ph ph-eye" aria-hidden="true"></i>
