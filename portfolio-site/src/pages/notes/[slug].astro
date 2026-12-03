@@ -1,0 +1,128 @@
+---
+/**
+ * Every article, rendered from an article record.
+ *
+ * Before this file, each note was a hand-written `.astro` page: the body, the
+ * hero and the SEO strings all lived in the same file, so adding an article was
+ * a code change. The eight existing articles were extracted into
+ * `src/content/notes/<slug>.json` by `scripts/migrate-notes.mjs`, which copies
+ * the prose byte for byte. This route renders those records, so the output is
+ * unchanged while the content becomes data the Studio can edit.
+ *
+ * Three deliberate choices:
+ *
+ * 1. **Raw HTML, not Markdown.** The articles use hand-tuned markup — story
+ *    waypoints, status chips, emphasis inside sentences. Converting them to
+ *    Markdown would change the rendered HTML, and these are indexed pages.
+ * 2. **`set:html` on stored content is safe here and must stay that way.** The
+ *    content can only reach this file through a publish, which is restricted to
+ *    the owner and recorded as a revision. It is not user input, and no visitor
+ *    can write it.
+ * 3. **The hero is written out twice, once per wrapper tag.** Astro renders a
+ *    capitalised string used as a component as that tag, but routing the hero
+ *    through a component turns the bare `data-motion` attribute into
+ *    `data-motion="true"`. The attribute is a CSS and JS hook, and these eight
+ *    pages are already indexed, so the markup stays exactly as the hand-written
+ *    pages produced it.
+ */
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import AvailabilityBanner from '../../components/AvailabilityBanner.astro';
+import { publishedArticles } from '../../data/notes-content';
+
+/**
+ * Every published article gets a page. An archived one does not: the index and
+ * the feed have dropped it, and a page nobody links to that still claims to be
+ * live is worse than an honest 404.
+ */
+export function getStaticPaths() {
+  return publishedArticles.map((article) => ({
+    params: { slug: article.slug },
+    props: { article },
+  }));
+}
+
+const { article } = Astro.props;
+
+/**
+ * The four hero blocks, in order, with the two date placeholders filled in.
+ *
+ * Everything here — the heading, the standfirst, the chips — is reproduced
+ * exactly as written, which is why the rendered pages match the originals.
+ */
+function heroInner(): string {
+  return [
+    article.hero.eyebrowRaw,
+    article.hero.headingRaw,
+    article.hero.standfirstRaw,
+    article.hero.chipsRaw,
+  ]
+    .filter(Boolean)
+    .map((part) => fillDate(part))
+    .join('\n      ');
+}
+
+function fillDate(text: string): string {
+  return text.replaceAll('{published}', article.published).replaceAll('{readingTime}', article.readingTime);
+}
+
+/** The page's social image: per-article when set, the site default otherwise. */
+const socialImage = article.seo?.image;
+
+/**
+ * Structured data for an article. `BlogPosting` is what Google reads to treat a
+ * page as writing rather than a generic page, and it carries the dates and
+ * author a reader searching for the piece expects to see.
+ *
+ * It is passed as its own node, not mixed into the site-wide Person node: a
+ * merged object told search engines the *person* was called "From an Idea to
+ * TongaLang" and had been published in November 2026.
+ */
+const articleSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'BlogPosting',
+  headline: article.title.replace(/\s\|\sLeo Mabuku$/, ''),
+  description: article.description,
+  datePublished: article.isoDate,
+  author: { '@type': 'Person', name: 'Leo Mabuku', url: 'https://leomabuku.me/' },
+  publisher: { '@type': 'Person', name: 'Leo Mabuku' },
+  mainEntityOfPage: `https://leomabuku.me/notes/${article.slug}/`,
+  dateModified: article.isoDate,
+  ...(article.seo?.image ? { image: `https://leomabuku.me${article.seo.image}` } : {}),
+};
+
+const pageTitle = article.seo?.title ?? article.title;
+const pageDescription = article.seo?.description ?? article.description;
+---
+
+<BaseLayout title={pageTitle} description={pageDescription} image={socialImage} nodeSchema={articleSchema} type="article">
+  <article class:list={[article.layout.articleClass || undefined]}>
+    {
+      article.layout.heroTag === 'header' ? (
+        <header class="page-hero" data-motion data-scene="notes">
+          <Fragment set:html={heroInner()} />
+        </header>
+      ) : (
+        <section class="page-hero" data-motion data-scene="notes">
+          <Fragment set:html={heroInner()} />
+        </section>
+      )
+    }
+
+    {
+      article.waypoints && (
+        <nav class="story-waypoints" aria-label="Milestones in this story">
+          {article.waypoints.map((point) => (
+            <a class="story-waypoint" href={point.href}>
+              <span class="story-waypoint-date">{point.date}</span>
+              <span class="story-waypoint-label">{point.label}</span>
+            </a>
+          ))}
+        </nav>
+      )
+    }
+
+    <section class="section-shell"><div class="prose" data-motion set:html={article.prose}></div></section>
+
+    {article.layout.showAvailabilityBanner && <AvailabilityBanner />}
+  </article>
+</BaseLayout>

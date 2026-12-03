@@ -1,6 +1,7 @@
 import type { StudioEnv } from '../_lib/session';
 import { guardMutation, jsonResponse, verifySession, writeAuditLog } from '../_lib/session';
 import { createRelease, recordRevision, stampRevisionCommit, updateRelease } from '../_lib/history';
+import { articlePathForSlug, articleSlugFromPath, validateArticle } from '../_lib/articles';
 
 /**
  * PUT /api/studio/site/save
@@ -9,8 +10,13 @@ import { createRelease, recordRevision, stampRevisionCommit, updateRelease } fro
  * API. This is the "preview then publish" path for existing content: the editor
  * sends the whole file, so nothing outside the edited record can drift.
  *
- * Notes live in TypeScript, so that file is deliberately read-only here and is
- * edited through the Assistant instead.
+ * Articles are one file each, in `portfolio-site/src/content/notes/<slug>.json`.
+ * They go through the same commit-and-record path as the JSON sections, with
+ * their own validation, so an article publish is undoable like anything else.
+ *
+ * The slug in the path and the slug in the record must agree: the path decides
+ * the URL and the record decides the heading, and a mismatch would publish a
+ * page whose address does not match its own name.
  */
 
 interface SaveEnv extends StudioEnv {
@@ -175,8 +181,19 @@ export const onRequestPut: PagesFunction<SaveEnv> = async ({ request, env }) => 
   // Validate first: a refused path or broken record should say so even when the
   // token is missing, otherwise every failure looks like a configuration problem.
   const path = typeof body.path === 'string' ? body.path.replace(/^\.?\//, '') : '';
-  const checked = validate(path, body.content);
-  if (!checked.ok) return jsonResponse({ ok: false, error: 'invalid_content', message: checked.issue }, 400);
+
+  // Two kinds of file can be published: a section of the site, and an article.
+  const articleSlug = articleSlugFromPath(path);
+  let text: string;
+  if (articleSlug !== null) {
+    const checked = validateArticle(body.content, articleSlug);
+    if (!checked.ok) return jsonResponse({ ok: false, error: 'invalid_content', message: checked.issue }, 400);
+    text = checked.text;
+  } else {
+    const checked = validate(path, body.content);
+    if (!checked.ok) return jsonResponse({ ok: false, error: 'invalid_content', message: checked.issue }, 400);
+    text = checked.text;
+  }
 
   const token = env.GITHUB_TOKEN?.trim();
   if (!token) {
@@ -193,22 +210,45 @@ export const onRequestPut: PagesFunction<SaveEnv> = async ({ request, env }) => 
     'Content-Type': 'application/json',
   };
 
-  // Read the current head so a concurrent change is not silently overwritten.
+  /*
+   * Read the current head so a concurrent change is not silently overwritten.
+   *
+   * A 404 is not a failure here: it means the file is new. Creating one is how a
+   * new article is published, and the Contents API creates a file by being sent
+   * no `sha`. Any other error really is a failure to read.
+   */
   const currentRes = await fetch(`https://api.github.com/repos/${REPO}/contents/${path}`, { headers });
-  if (!currentRes.ok) {
+  let creating = false;
+  if (currentRes.status === 404) {
+    creating = true;
+    if (articleSlug === null) {
+      // Only articles may be created. A section that has gone missing is a
+      // problem to look at, not something to paper over with a new file.
+      return jsonResponse({ ok: false, error: 'not_found', message: `${path} does not exist in the repository.` }, 404);
+    }
+  } else if (!currentRes.ok) {
     return jsonResponse({ ok: false, error: 'github_fetch_failed', message: `Could not read ${path}.` }, 502);
   }
-  const current = (await currentRes.json()) as { sha?: string; content?: string; encoding?: string };
-  if (!current.sha) return jsonResponse({ ok: false, error: 'github_sha_missing' }, 502);
+  const current = creating
+    ? ({ sha: undefined, content: undefined, encoding: undefined } as { sha?: string; content?: string; encoding?: string })
+    : ((await currentRes.json()) as { sha?: string; content?: string; encoding?: string });
+  if (!creating && !current.sha) return jsonResponse({ ok: false, error: 'github_sha_missing' }, 502);
 
-  // The previous file, decoded, so this publish can be reversed exactly. This is
-  // read from the same response as the sha, so the revision cannot describe a
-  // different version than the one being replaced.
-  const previous = decodeContents(current);
+  /*
+   * The previous file, decoded, so this publish can be reversed exactly. It is
+   * read from the same response as the sha, so the revision cannot describe a
+   * different version than the one being replaced.
+   *
+   * Undoing the publish that *created* an article has to delete the file again,
+   * so the revision records "there was nothing here" as the empty string rather
+   * than as its own absence — see the restore endpoint, which treats an empty
+   * previous version as a delete.
+   */
+  const previous = creating ? '' : decodeContents(current);
 
   const releaseId = await createRelease(env, {
     paths: [path],
-    title: `Content update: ${path.split('/').pop()}`,
+    title: `${creating ? 'New article' : 'Content update'}: ${path.split('/').pop()}`,
     source: 'editor',
     actor: session.login,
     status: 'committing',
@@ -217,7 +257,7 @@ export const onRequestPut: PagesFunction<SaveEnv> = async ({ request, env }) => 
   const revisionId = await recordRevision(env, {
     path,
     before: previous,
-    after: checked.text,
+    after: text,
     source: 'editor',
     actor: session.login,
   });
@@ -225,12 +265,15 @@ export const onRequestPut: PagesFunction<SaveEnv> = async ({ request, env }) => 
   const message =
     typeof body.message === 'string' && body.message.trim()
       ? body.message.trim().slice(0, 120)
+      : creating
+      ? `content: add ${path.split('/').pop()} from Leo Studio`
       : `content: update ${path.split('/').pop()} from Leo Studio`;
 
   const putRes = await fetch(`https://api.github.com/repos/${REPO}/contents/${path}`, {
     method: 'PUT',
     headers,
-    body: JSON.stringify({ message, content: toBase64(checked.text), sha: current.sha, branch: 'master' }),
+    // Omitting `sha` is what creates a file; including it updates an existing one.
+    body: JSON.stringify({ message, content: toBase64(text), ...(creating ? {} : { sha: current.sha }), branch: 'master' }),
   });
 
   if (!putRes.ok) {

@@ -15,11 +15,50 @@ interface Field {
   required: boolean;
 }
 
+/**
+ * Form fields that are really one nested value in the file.
+ *
+ * The article record has `seo: { title, description, image }` and
+ * `index: { title, dek }`. A form control is flat, so the manifest exposes them
+ * as `seoTitle` and so on, and this map folds them back where they belong before
+ * a publish. A key that is not here is written as it is typed.
+ */
+const NESTED_KEYS: Record<string, [string, string]> = {
+  seoTitle: ['seo', 'title'],
+  seoDescription: ['seo', 'description'],
+  seoImage: ['seo', 'image'],
+  indexTitle: ['index', 'title'],
+  indexDek: ['index', 'dek'],
+};
+
+/** Flat form values → the record shape the validator and the page expect. */
+function foldNested(values: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...values };
+  for (const [flat, [group, key]] of Object.entries(NESTED_KEYS)) {
+    const typed = out[flat];
+    delete out[flat];
+    if (typeof typed !== 'string') continue;
+    const trimmed = typed.trim();
+    if (!trimmed) continue;
+    out[group] = { ...((out[group] as Record<string, unknown> | undefined) ?? {}), [key]: trimmed };
+  }
+  return out;
+}
+
 interface Record {
   id: string;
   title: string;
   subtitle?: string;
   fields: Record<string, unknown>;
+  /**
+   * The file this record lives in, when it has one of its own.
+   *
+   * Articles are one file each; every other section is one file for the whole
+   * list. Without this, publishing an article would write the article's fields
+   * over the section's file, which is how a template placeholder becomes a
+   * commit that overwrites real content.
+   */
+  path?: string;
 }
 
 interface Section {
@@ -62,6 +101,31 @@ function isImageField(key: string, value: unknown): boolean {
 function fieldControl(field: Field, value: unknown, idPrefix: string): string {
   const name = `${idPrefix}::${field.key}`;
   const label = escapeHtml(labelFor(field.key));
+
+  /**
+   * An archive switch, not a text field.
+   *
+   * "Archived" decides whether an article appears in the index and the feed, and
+   * a mistyped value ("Yes", "true", "archvied") would be read as "not archived"
+   * and quietly publish something Leo thought he had taken down. A checkbox
+   * cannot be mistyped.
+   */
+  if (field.key === 'archived') {
+    const on = /^(yes|true|on|1)$/i.test(String(value ?? ''));
+    return `
+      <label class="studio-field studio-field-switch">
+        <span class="studio-field-label">${label}</span>
+        <span class="studio-switch">
+          <input type="checkbox" name="${escapeHtml(name)}" value="yes" ${on ? 'checked' : ''} />
+          <span class="studio-switch-track" aria-hidden="true"></span>
+          <span class="studio-switch-text">${on ? 'Hidden from the notes index and the feed' : 'Published'}</span>
+        </span>
+        <span class="studio-field-help">
+          An archived article keeps its file and its prose, and stops appearing in the notes index and the RSS feed.
+          Its page is removed too, so a link to it will 404 rather than show something you meant to take down.
+        </span>
+      </label>`;
+  }
 
   if (field.type === 'list') {
     const items = Array.isArray(value) ? (value as unknown[]).map((v) => String(v)) : [];
@@ -185,13 +249,32 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
     return section.kind === 'object' ? section.records[0]?.fields : section.records.map((r) => r.fields);
   }
 
+  /** The record a section opens on, or the one that was selected. */
+  function activeRecord(section: Section): Record | undefined {
+    return activeRecordId ? section.records.find((r) => r.id === activeRecordId) : section.records[0];
+  }
+
+  /**
+   * Where a publish writes to.
+   *
+   * A section with record paths publishes the *record's* own file, because that
+   * is where that record really lives. A section without them publishes the
+   * section's single file, as it always has.
+   */
+  function publishPath(section: Section, record?: Record): string {
+    if (record?.path) return record.path;
+    if (section.records.some((r) => r.path)) {
+      // The section is per-record (articles) but no record is chosen yet.
+      throw new Error('Choose an article first.');
+    }
+    return section.file;
+  }
+
   function draw(): void {
     const section = sectionById(activeSectionId);
     const content = currentContent(section);
     const dirty = drafts.has(section.id);
-    const record = activeRecordId
-      ? section.records.find((r) => r.id === activeRecordId)
-      : section.records[0];
+    const record = activeRecord(section);
 
     const sectionList = manifest.sections
       .filter((s) => !query || `${s.label} ${s.pages.join(' ')}`.toLowerCase().includes(query))
@@ -306,15 +389,35 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
     updatePreview(section, record);
   }
 
+  /**
+   * The values as the form shows them.
+   *
+   * `FormData` only carries checked boxes, so an article that has just been
+   * un-archived would keep `archived: true` from the record and the switch would
+   * silently do nothing. The box is therefore set explicitly from its own state.
+   */
   function readForm(form: HTMLFormElement, section: Section, record: Record): Record<string, unknown> {
     const next: Record<string, unknown> = { ...record.fields };
     const data = new FormData(form);
+    for (const field of section.fields) {
+      if (field.key === 'archived') {
+        const box = form.querySelector<HTMLInputElement>(`input[type="checkbox"][name="${CSS.escape(`${record.id}::archived`)}"]`);
+        if (box) next.archived = box.checked;
+      }
+    }
+
     for (const [name, raw] of data.entries()) {
       const key = name.split('::')[1];
       if (!key) continue;
       const field = section.fields.find((f) => f.key === key);
       const value = String(raw);
-      if (field?.type === 'list') {
+      if (field?.key === 'archived') {
+        // Handled above, from the checkbox state rather than the value sent.
+        continue;
+      } else if (field?.key === 'order') {
+        const parsed = Number(value);
+        next[key] = Number.isFinite(parsed) ? parsed : record.fields[key];
+      } else if (field?.type === 'list') {
         next[key] = value
           .split('\n')
           .map((v) => v.trim())
@@ -405,6 +508,28 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
         <h4 class="pv-h2">${escapeHtml(text('qualification'))}</h4>
         <p class="pv-meta">${escapeHtml(text('institution'))} · ${escapeHtml(text('period'))}</p>
         <p class="pv-lede">${escapeHtml(text('detail'))}</p>`;
+    } else if (section.id === 'articles') {
+      // Articles are the one section whose "preview" is the actual page: the
+      // headline, the standfirst and the opening of the body, in the site's
+      // type. A key/value list would tell Leo nothing about whether the piece
+      // reads well.
+      const prose = text('prose');
+      const opening = (prose.match(/<p[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? prose).replace(/<[^>]+>/g, ' ').trim();
+      const heading = text('title');
+      const archived = values.archived === true || /^(yes|true)$/i.test(String(values.archived ?? ''));
+      body = `
+        <p class="pv-eyebrow">Notes · ${escapeHtml(text('topic'))} · ${escapeHtml(text('published'))} · ${escapeHtml(text('readingTime'))}</p>
+        <h4 class="pv-h1">${escapeHtml(heading.replace(/\s\|\sLeo Mabuku$/, ''))}</h4>
+        <p class="pv-lede">${escapeHtml(text('description'))}</p>
+        <div class="pv-tags">${list('tags')
+          .map((tag) => `<span>${escapeHtml(tag)}</span>`)
+          .join('')}</div>
+        <p class="pv-note">${escapeHtml(opening).slice(0, 460)}${opening.length > 460 ? '…' : ''}</p>
+        ${
+          archived
+            ? '<p class="pv-note"><strong>Archived.</strong> This article is not in the notes index or the feed, and its page is not built.</p>'
+            : ''
+        }`;
     } else if (section.id === 'skills') {
       body = `
         <h4 class="pv-h2">${escapeHtml(text('title'))}</h4>
@@ -661,8 +786,31 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
     const saveBtn = panel.querySelector<HTMLButtonElement>('[data-editor-save]');
     saveBtn?.addEventListener('click', async () => {
       const statusEl = panel.querySelector<HTMLElement>('[data-editor-status]');
-      const content = drafts.get(section.id) ?? currentContent(section);
       const original = saveBtn.textContent;
+      const pending = drafts.get(section.id);
+
+      /**
+       * What actually gets published.
+       *
+       * For a per-record section (articles) only the selected record is sent, as
+       * its own record in its own file. Sending the whole list would write every
+       * article into one file. For a single-file section the whole list is
+       * correct and unchanged from before.
+       */
+      const recordToPublish = activeRecord(section);
+      const raw =
+        section.id === 'articles'
+          ? pending ?? recordToPublish?.fields
+          : pending ?? currentContent(section);
+      const content = section.id === 'articles' && raw ? foldNested(raw as Record<string, unknown>) : raw;
+
+      if (section.id === 'articles' && !content) {
+        if (statusEl) {
+          statusEl.className = 'studio-editor-status is-error';
+          statusEl.textContent = 'Choose an article first.';
+        }
+        return;
+      }
 
       saveBtn.disabled = true;
       saveBtn.textContent = 'Publishing…';
@@ -671,10 +819,25 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
         statusEl.textContent = 'Sending the change to GitHub…';
       }
 
+      const recordForPublish = activeRecord(section);
+
+      let path: string;
+      try {
+        path = publishPath(section, recordForPublish);
+      } catch (error) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = original;
+        if (statusEl) {
+          statusEl.className = 'studio-editor-status is-error';
+          statusEl.textContent = (error as Error).message;
+        }
+        return;
+      }
+
       try {
         const putRes = await studioFetch<{ message?: string; commitUrl?: string | null; revisionId?: string | null; undoAvailable?: boolean }>(
           '/api/studio/site/save',
-          { method: 'PUT', body: JSON.stringify({ path: section.file, content }) }
+          { method: 'PUT', body: JSON.stringify({ path, content }) }
         );
         // `data` is the server's JSON; on failure the helper has already turned
         // the response into a readable sentence, so `result` may be null here.

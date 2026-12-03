@@ -9,6 +9,9 @@ const {
   description = 'Portfolio of Leo Mabuku, a Computer Science graduate and software developer building web, Android, IoT and systems projects in Zambia.',
   image = '/og.png',
   schema = {},
+  /** Page-specific structured data, emitted as its own node. */
+  nodeSchema,
+  type = 'website',
 } = Astro.props;
 const path = Astro.url.pathname;
 const nav = [['/work/', 'Work'], ['/about/', 'About'], ['/playground/', 'Playground'], ['/resume/', 'Resume'], ['/notes/', 'Notes'], ['/contact/', 'Contact']];
@@ -54,7 +57,7 @@ const personSchema = {
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Leo Mabuku" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content={type} />
     <meta property="og:site_name" content="Leo Mabuku" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
@@ -69,6 +72,14 @@ const personSchema = {
     <ClientRouter fallback="animate" />
     {websiteSchema && <script type="application/ld+json" is:inline set:html={JSON.stringify(websiteSchema)} />}
     <script type="application/ld+json" is:inline set:html={JSON.stringify(personSchema)} />
+    {
+      /* Page structured data is its own node. It used to be spread into the
+         Person node above, which told search engines the person was called
+         "From an Idea to TongaLang" and had been published in November. */
+      nodeSchema && (
+        <script type="application/ld+json" is:inline set:html={JSON.stringify(nodeSchema)} />
+      )
+    }
     {cfAnalyticsToken && (
       <script
         is:inline
