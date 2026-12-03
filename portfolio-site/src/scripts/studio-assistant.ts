@@ -28,6 +28,16 @@ interface ModelOption {
   exhausted: boolean;
 }
 
+/** A file Leo attached to a message: an image to look at, or text to read. */
+interface Attachment {
+  name: string;
+  type: string;
+  /** Base64 payload, no data: prefix. */
+  data: string;
+  bytes: number;
+  previewUrl?: string;
+}
+
 interface ChatEntry {
   role: 'user' | 'assistant';
   content: string;
@@ -39,6 +49,30 @@ interface ChatEntry {
   applied?: { prUrl: string | null; prNumber: number | null; files: string[] };
   error?: string;
   hint?: string;
+  attachments?: Attachment[];
+  /** What the optional web lookup did, so a failed search is never silent. */
+  searched?: { ran: boolean; query: string; results: number; error?: string } | null;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** Puts an image into public/uploads and returns its site path, or null. */
+async function uploadImage(base64: string, filename: string): Promise<string | null> {
+  try {
+    const res = await fetch('/api/studio/media/upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename, data: base64 }),
+    });
+    const data = (await res.json().catch(() => null)) as { ok?: boolean; url?: string } | null;
+    return res.ok && data?.ok && data.url ? data.url : null;
+  } catch {
+    return null;
+  }
 }
 
 const SUGGESTIONS = [
@@ -154,6 +188,8 @@ export interface AssistantHandle {
 export function createAssistant(): AssistantHandle {
   const entries: ChatEntry[] = [];
   let busy = false;
+  /** Staged files for the next message. */
+  let pending: Attachment[] = [];
   interface ProviderOption {
     provider: string;
     label: string;
@@ -333,12 +369,33 @@ export function createAssistant(): AssistantHandle {
             <div class="studio-msg-body">
               ${entry.content ? `<p>${escapeHtml(entry.content)}</p>` : ''}
               ${entry.answeredBy ? `<p class="studio-answered-by"><i class="ph ph-cpu" aria-hidden="true"></i> ${escapeHtml(entry.answeredBy)}${entry.fellBack ? ' · answered after switching from a model that did not respond' : ''}</p>` : ''}
+              ${
+                entry.searched
+                  ? `<p class="studio-answered-by"><i class="ph ph-globe" aria-hidden="true"></i> ${
+                      entry.searched.ran
+                        ? `Searched the web for “${escapeHtml(entry.searched.query)}” (${entry.searched.results} results)`
+                        : `Web search did not run (${escapeHtml(entry.searched.error || 'unavailable')}), so this is from what the model already knows`
+                    }</p>`
+                  : ''
+              }
               ${entry.error ? `<div class="studio-alert"><p class="studio-error" style="margin:0;">${escapeHtml(entry.error)}</p>${entry.hint ? `<p class="studio-muted" style="margin:0.5rem 0 0;font-size:0.84rem;">${escapeHtml(entry.hint)}</p>` : ''}</div>` : ''}
               ${renderProposal(entry, index)}
             </div>
           </div>`;
       })
       .join('');
+  }
+
+  /** Short inline status above the composer, so failures are never bare. */
+  function addNotice(container: HTMLElement, message: string, tone: 'info' | 'ok' | 'error' = 'info') {
+    const tray = container.querySelector<HTMLElement>('[data-assistant-tray]');
+    if (!tray) return;
+    tray.hidden = false;
+    const note = document.createElement('p');
+    note.className = `studio-notice is-${tone}`;
+    note.textContent = message;
+    tray.appendChild(note);
+    window.setTimeout(() => note.remove(), tone === 'error' ? 12000 : 7000);
   }
 
   async function postChat(container: HTMLElement) {
@@ -352,6 +409,10 @@ export function createAssistant(): AssistantHandle {
           .filter((e) => !e.applied)
           .slice(-10)
           .map((e) => ({ role: e.role, content: e.content || (e.proposal ? `Proposed: ${e.proposal.title}` : '') })),
+        // Only the last turn's files travel: older base64 would blow the body size.
+        attachments: (entries[entries.length - 1]?.attachments ?? [])
+          .slice(0, 3)
+          .map((a) => ({ name: a.name, type: a.type, data: a.data })),
       }),
     });
     const data = (await res.json().catch(() => null)) as
@@ -366,6 +427,7 @@ export function createAssistant(): AssistantHandle {
           model?: string;
           label?: string;
           fellBack?: boolean;
+          search?: { ran: boolean; query: string; results: number; error?: string } | null;
         }
       | null;
 
@@ -391,14 +453,24 @@ export function createAssistant(): AssistantHandle {
       answeredBy: data.label || data.model,
       fellBack: Boolean(data.fellBack),
       proposal: data.proposal ?? null,
+      searched: data.search ?? null,
     });
     void container;
   }
 
   async function send(container: HTMLElement, text: string) {
-    if (busy || !text.trim()) return;
+    if (busy) return;
+    const attachments = pending;
+    const images = attachments.filter((a) => a.type.startsWith('image/'));
+    if (!text.trim() && attachments.length === 0) return;
+
     busy = true;
-    entries.push({ role: 'user', content: text.trim() });
+    entries.push({
+      role: 'user',
+      content: text.trim() || (images.length ? 'Replace the hero portrait with this image.' : 'Use the attached file.'),
+      attachments,
+    });
+    pending = [];
     render(container, true);
     try {
       await postChat(container);
@@ -576,7 +648,18 @@ export function createAssistant(): AssistantHandle {
           </div>
         </header>
         <div class="studio-assistant-transcript" data-assistant-transcript aria-live="polite"></div>
+        <div class="studio-attachment-tray" data-assistant-tray hidden></div>
         <form class="studio-assistant-composer" data-assistant-form>
+          <button
+            type="button"
+            class="studio-btn secondary studio-attach-btn"
+            data-assistant-attach
+            title="Attach an image or a text file"
+            aria-label="Attach an image or a text file"
+          >
+            <i class="ph ph-paperclip" aria-hidden="true"></i>
+          </button>
+          <input type="file" data-assistant-file multiple hidden accept="image/jpeg,image/png,image/webp,image/avif,text/plain,text/markdown,.md,.txt,.json,.astro,.ts,.css,.js,.yml" />
           <textarea
             data-assistant-input
             rows="2"
@@ -611,6 +694,90 @@ export function createAssistant(): AssistantHandle {
         form?.requestSubmit();
       }
     });
+
+    const attachBtn = container.querySelector<HTMLButtonElement>('[data-assistant-attach]');
+    const fileInput = container.querySelector<HTMLInputElement>('[data-assistant-file]');
+    const tray = container.querySelector<HTMLElement>('[data-assistant-tray]');
+
+    function renderTray() {
+      if (!tray) return;
+      tray.hidden = pending.length === 0;
+      tray.innerHTML = pending
+        .map(
+          (file, index) => `
+            <span class="studio-chip${file.previewUrl ? ' has-image' : ''}">
+              ${file.previewUrl ? `<img src="${file.previewUrl}" alt="" />` : '<i class="ph ph-file-text" aria-hidden="true"></i>'}
+              <span>${escapeHtml(file.name)}</span>
+              <span class="studio-chip-size">${formatBytes(file.bytes)}</span>
+              <button type="button" data-detach="${index}" aria-label="Remove ${escapeHtml(file.name)}">×</button>
+            </span>`
+        )
+        .join('');
+      tray.querySelectorAll<HTMLButtonElement>('[data-detach]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          pending.splice(Number(btn.dataset.detach), 1);
+          renderTray();
+        });
+      });
+    }
+
+    attachBtn?.addEventListener('click', () => fileInput?.click());
+
+    fileInput?.addEventListener('change', async () => {
+      const files = Array.from(fileInput.files ?? []);
+      fileInput.value = '';
+      for (const file of files) {
+        if (pending.length >= 3) {
+          addNotice(container, 'Three files at a time is the limit. Send these first.');
+          break;
+        }
+        const limit = file.type.startsWith('image/') ? 5 * 1024 * 1024 : 200 * 1024;
+        if (file.size > limit) {
+          addNotice(
+            container,
+            `${file.name} is ${formatBytes(file.size)} and the limit for ${file.type.startsWith('image/') ? 'images is 5 MB' : 'text files is 200 KB'}.`
+          );
+          continue;
+        }
+        const dataUrl: string = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result ?? ''));
+          reader.onerror = () => reject(new Error('read failed'));
+          reader.readAsDataURL(file);
+        });
+        const type = file.type || (file.name.endsWith('.md') ? 'text/markdown' : 'text/plain');
+        const base64 = dataUrl.replace(/^data:[^;]+;base64,/, '');
+        // An image attached with a small note is usually "put this on the site",
+        // so it is uploaded immediately and the path is handed to the model.
+        let previewUrl: string | undefined;
+        if (type.startsWith('image/')) {
+          previewUrl = dataUrl;
+          addNotice(container, `Uploading ${file.name} to the site…`);
+          const uploaded = await uploadImage(base64, file.name);
+          if (uploaded) {
+            pending.push({ name: file.name, type, data: base64, bytes: file.size, previewUrl });
+            entries.push({
+              role: 'user',
+              content: `(Uploaded ${file.name} to the site at ${uploaded}. Use that path, no need to re-upload.)`,
+            });
+            addNotice(container, `${file.name} is now at ${uploaded}. Say what to do with it, or send.`, 'ok');
+            renderTray();
+            continue;
+          }
+          addNotice(container, `${file.name} could not be uploaded, so I will read it from this message instead.`);
+        }
+        pending.push({ name: file.name, type, data: base64, bytes: file.size, previewUrl });
+        renderTray();
+      }
+      updateSendState(container);
+    });
+
+    function updateSendState(target: HTMLElement) {
+      const button = target.querySelector<HTMLButtonElement>('[data-assistant-send]');
+      if (button) button.disabled = busy || !status.configured || (pending.length === 0 && !input?.value.trim());
+    }
+    input?.addEventListener('input', () => updateSendState(container));
+    renderTray();
 
     const checkBtn = container.querySelector<HTMLButtonElement>('[data-assistant-check]');
     checkBtn?.addEventListener('click', async () => {

@@ -49,6 +49,13 @@ function labelFor(key: string): string {
     .trim();
 }
 
+/** True for the fields that hold an image path rather than prose. */
+function isImageField(key: string, value: unknown): boolean {
+  if (/^(portrait|avatar|image|photo|ogImage|poster)$/i.test(key)) return true;
+  const text = String(value ?? '');
+  return /^\/(?:images|uploads)\//.test(text) && /\.(?:png|jpe?g|webp|avif|svg)$/i.test(text);
+}
+
 /** Human-readable field control for one value. */
 function fieldControl(field: Field, value: unknown, idPrefix: string): string {
   const name = `${idPrefix}::${field.key}`;
@@ -73,6 +80,28 @@ function fieldControl(field: Field, value: unknown, idPrefix: string): string {
         <textarea name="${escapeHtml(name)}" rows="${Math.min(10, Math.max(3, Math.ceil(String(value ?? '').length / 70)))}">${escapeHtml(
           String(value ?? '')
         )}</textarea>
+      </label>`;
+  }
+
+  // Image fields get an upload control, so a portrait can be replaced from a
+  // phone without a repository path in mind.
+  if (isImageField(field.key, value)) {
+    return `
+      <label class="studio-field studio-field-image">
+        <span class="studio-field-label">${label}</span>
+        <input name="${escapeHtml(name)}" value="${escapeHtml(String(value ?? ''))}" data-image-input />
+        <span class="studio-field-help">Path under the site, for example /uploads/portrait-2026-12-03.jpg.</span>
+        <span class="studio-image-actions">
+          <button type="button" class="studio-btn secondary" data-image-upload="${escapeHtml(name)}">
+            <i class="ph ph-upload-simple" aria-hidden="true"></i><span>Upload new image</span>
+          </button>
+          <button type="button" class="studio-btn secondary" data-image-library="${escapeHtml(name)}">
+            <i class="ph ph-images" aria-hidden="true"></i><span>Choose existing</span>
+          </button>
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" data-image-file="${escapeHtml(name)}" hidden />
+        </span>
+        <span class="studio-image-status" data-image-status="${escapeHtml(name)}"></span>
+        <span class="studio-image-preview" data-image-preview="${escapeHtml(name)}"></span>
       </label>`;
   }
 
@@ -272,7 +301,30 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
 
     let body = '';
 
-    if (section.id === 'profile') {
+    if (section.id === 'hero') {
+      const headline = text('headline').split('\n');
+      const focus = headline.pop() ?? '';
+      const lead = headline.join(' ');
+      const highlight = text('highlightBody').split('\n');
+      body = `
+        <div class="pv-hero">
+          <p class="pv-eyebrow">${escapeHtml(text('eyebrow'))}</p>
+          <h4 class="pv-h1">${escapeHtml(lead)}${focus ? `<br/><em>${escapeHtml(focus)}</em>` : ''}</h4>
+          <p class="pv-lede">${escapeHtml(text('description'))}</p>
+          <div class="pv-hero-actions">
+            <span class="pv-hero-btn">${escapeHtml(text('primaryCtaLabel'))}</span>
+            <span class="pv-hero-link">${escapeHtml(text('secondaryCtaLabel'))} ↗</span>
+          </div>
+          <div class="pv-hero-badge">
+            <strong>${escapeHtml(text('highlightTitle'))}</strong>
+            <small>${escapeHtml(highlight[0] ?? '')}</small>
+          </div>
+          <figure class="pv-hero-portrait">
+            <img src="${escapeHtml(text('portrait', '/images/portrait.webp'))}" alt="${escapeHtml(text('portraitAlt'))}" loading="lazy" />
+            <figcaption>${escapeHtml(text('captionName'))} · ${escapeHtml(text('captionRole'))}</figcaption>
+          </figure>
+        </div>`;
+    } else if (section.id === 'profile') {
       body = `
         <p class="pv-eyebrow">Available</p>
         <h4 class="pv-h1">${escapeHtml(text('name'))}</h4>
@@ -445,6 +497,115 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
         frame?.classList.toggle('is-mobile', mode === 'mobile');
       });
     }
+
+    // --- Image upload and library -------------------------------------------
+    function imageStatus(name: string, message: string, tone: 'ok' | 'error' | 'busy' = 'busy') {
+      const el = panel.querySelector<HTMLElement>(`[data-image-status="${CSS.escape(name)}"]`);
+      if (!el) return;
+      el.textContent = message;
+      el.className = `studio-image-status is-${tone}`;
+    }
+
+    function setImageValue(name: string, url: string) {
+      const input = panel.querySelector<HTMLInputElement>(`input[name="${CSS.escape(name)}"]`);
+      if (!input) return;
+      input.value = url;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      const preview = panel.querySelector<HTMLElement>(`[data-image-preview="${CSS.escape(name)}"]`);
+      if (preview) preview.innerHTML = `<img src="${escapeHtml(url)}" alt="Selected image preview" />`;
+    }
+
+    async function uploadImage(name: string, file: File) {
+      if (file.size > 4 * 1024 * 1024) {
+        imageStatus(name, `That image is ${(file.size / 1024 / 1024).toFixed(1)} MB. The limit is 4 MB.`, 'error');
+        return;
+      }
+      imageStatus(name, 'Uploading to GitHub…', 'busy');
+      const data: string = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ''));
+        reader.onerror = () => reject(new Error('read failed'));
+        reader.readAsDataURL(file);
+      });
+      try {
+        const res = await fetch('/api/studio/media/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filename: file.name, data }),
+        });
+        const result = (await res.json().catch(() => null)) as
+          | { ok: boolean; url?: string; message?: string; note?: string }
+          | null;
+        if (!res.ok || !result?.ok || !result.url) {
+          imageStatus(name, result?.message || 'Upload failed.', 'error');
+          return;
+        }
+        setImageValue(name, result.url);
+        imageStatus(
+          name,
+          `Uploaded. The path is in the field. Publishing this section makes it live${result.note ? ` — ${result.note}` : ''}`,
+          'ok'
+        );
+      } catch {
+        imageStatus(name, 'Could not reach the upload endpoint.', 'error');
+      }
+    }
+
+    panel.querySelectorAll<HTMLButtonElement>('[data-image-upload]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const name = btn.dataset.imageUpload ?? '';
+        panel.querySelector<HTMLInputElement>(`input[data-image-file="${CSS.escape(name)}"]`)?.click();
+      });
+    });
+
+    panel.querySelectorAll<HTMLInputElement>('[data-image-file]').forEach((input) => {
+      input.addEventListener('change', () => {
+        const file = input.files?.[0];
+        const name = input.dataset.imageFile ?? '';
+        if (file && name) void uploadImage(name, file);
+      });
+    });
+
+    panel.querySelectorAll<HTMLButtonElement>('[data-image-library]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const name = btn.dataset.imageLibrary ?? '';
+        imageStatus(name, 'Reading the media library…', 'busy');
+        try {
+          const res = await fetch('/api/studio/media/list');
+          const data = (await res.json().catch(() => null)) as
+            | { ok: boolean; files?: Array<{ url: string; uploaded?: boolean }> }
+            | null;
+          const files = data?.files ?? [];
+          if (files.length === 0) {
+            imageStatus(name, 'No images found. Upload one instead.', 'error');
+            return;
+          }
+          imageStatus(name, '', 'ok');
+          const picker = panel.querySelector<HTMLElement>(`[data-image-preview="${CSS.escape(name)}"]`);
+          if (!picker) return;
+          picker.innerHTML = `<span class="studio-image-grid">${files
+            .slice(0, 40)
+            .map(
+              (file) =>
+                `<button type="button" class="studio-image-tile" data-image-pick="${escapeHtml(file.url)}" title="${escapeHtml(
+                  file.url
+                )}"><img src="${escapeHtml(file.url)}" alt="" loading="lazy" />${
+                  file.uploaded ? '<em>new</em>' : ''
+                }</button>`
+            )
+            .join('')}</span>`;
+          picker.querySelectorAll<HTMLButtonElement>('[data-image-pick]').forEach((tile) => {
+            tile.addEventListener('click', () => {
+              const url = tile.dataset.imagePick ?? '';
+              setImageValue(name, url);
+              imageStatus(name, `Using ${url}`, 'ok');
+            });
+          });
+        } catch {
+          imageStatus(name, 'Could not read the media library.', 'error');
+        }
+      });
+    });
 
     panel.querySelector('[data-editor-reset]')?.addEventListener('click', () => {
       drafts.delete(section.id);

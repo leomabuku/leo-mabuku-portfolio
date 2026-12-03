@@ -1,5 +1,6 @@
 import profile from '../../../../src/data/profile.json';
 import projects from '../../../../src/data/projects.json';
+import hero from '../../../../src/data/hero.json';
 import { notes } from '../../../../src/data/notes';
 
 /**
@@ -59,6 +60,30 @@ ${noteLines}
 - Cover images referenced as /images/... must already exist; never invent image paths.`;
 }
 
+/**
+ * Tells the model what this particular job needs, so a hard task is not answered
+ * with a sketch. Kept short: the JSON contract is already in the system prompt.
+ */
+export function taskInstruction(task: {
+  kind: string;
+  label: string;
+}): string {
+  const common = `\n\nThis request is: ${task.label}.`;
+  if (task.kind === 'new-file') {
+    return `${common} Write the complete file, every line, with no ellipsis and no placeholders. Return the whole file in a single "changes" entry; do not describe the plan instead of writing it.`;
+  }
+  if (task.kind === 'long-file') {
+    return `${common} Return the complete updated file rather than a fragment, and keep everything that should not change.`;
+  }
+  if (task.kind === 'vision') {
+    return `${common} Look at the attached image and describe what you see before acting. Never guess at image content.`;
+  }
+  if (task.kind === 'structured-edit') {
+    return `${common} Keep the JSON valid and every existing entry that was not touched exactly as it was.`;
+  }
+  return `${common} Keep the reply short and change only what was asked.`;
+}
+
 export function buildSystemPrompt(): string {
   return `You are the editing assistant inside Leo Studio, the private control centre for leomabuku.me (Leo Mabuku's portfolio).
 
@@ -81,6 +106,7 @@ Return ONE JSON object, exactly this shape:
 ## Editing rules
 - Only these paths may be written:
   - portfolio-site/src/data/profile.json (site identity, status, availability, intro, contact links)
+  - portfolio-site/src/data/hero.json (the home page hero: headline, description, portrait path, both buttons, the achievement badge and the topline)
   - portfolio-site/src/data/projects.json (array of projects; keep every existing key on every project)
   - portfolio-site/src/data/notes.ts (the notes index array)
   - portfolio-site/src/pages/notes/<kebab-case-slug>.astro (a note article page)
@@ -97,6 +123,16 @@ Return ONE JSON object, exactly this shape:
 - A note page must import the same layout the other notes use: an import of BaseLayout from ../../layouts/BaseLayout.astro. Do not invent a component such as NoteLayout or NotePage; it does not exist and the build fails.
 - A note page needs one h1 in the hero and body copy inside a div with class prose.
 - If the request needs a code change you are not allowed to make, or would require facts you do not have, return zero changes and explain in "reply" what you need instead, and tell him which Studio section can do it.
+
+## The home page hero (hero.json)
+
+Current file, so you copy the exact shapes:
+
+\`\`\`json
+${JSON.stringify(hero, null, 2)}
+\`\`\`
+
+A newline inside headline or highlightBody is a line break. portrait and any image field take a site path such as /images/portrait.webp or /uploads/<name>.jpg.
 
 ## Shapes you must copy exactly
 
@@ -137,6 +173,8 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
   "add hackathon Z" -> hackathons.json
   "add project N" or "change the SmartWater blurb" -> projects.json
   "change my status / availability / email / intro / location" -> profile.json
+  "change the home page headline / hero wording / portrait / hero buttons / badge" -> hero.json
+  "use this uploaded image as my portrait" -> hero.json with portrait set to the /uploads/... path the upload returned
   "write a note about Q" -> the note .astro page plus an entry in notes.ts
 - Only refuse when the change truly needs code, a deploy setting, an image file or a secret. When you refuse, name the Studio section or the one setting that does it, in one sentence.
 - If the request is vague, make the safest reasonable version and say in "reply" what you assumed, so Leo can approve or ask for a tweak. Do not stall with questions when a sensible default exists.
