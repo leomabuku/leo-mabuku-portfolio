@@ -1432,3 +1432,118 @@ body.studio-sheet-open { overflow: hidden; }
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
+
+/* ---------- Hero preview card ---------- */
+
+.pv-hero { display: flex; flex-direction: column; gap: 0.55rem; }
+.pv-hero .pv-h1 em { font-style: italic; color: var(--st-accent); }
+.pv-hero-actions { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-top: 0.2rem; }
+.pv-hero-btn {
+  display: inline-block;
+  padding: 0.4rem 0.75rem;
+  border-radius: 999px;
+  background: var(--st-accent);
+  color: #06202a;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.pv-hero-link { font-size: 0.75rem; color: #c3cede; }
+.pv-hero-badge {
+  border: 1px solid #22334b;
+  border-radius: 10px;
+  padding: 0.55rem 0.7rem;
+  background: #0c1526;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+.pv-hero-badge strong { font-size: 0.78rem; color: #e8edf5; }
+.pv-hero-badge small { font-size: 0.7rem; color: #7d8ea6; }
+.pv-hero-portrait { margin: 0.2rem 0 0; }
+.pv-hero-portrait img {
+  width: 100%;
+  max-height: 210px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid #22334b;
+  background: #0c1526;
+}
+.pv-hero-portrait figcaption { margin-top: 0.35rem; font-size: 0.7rem; color: #7d8ea6; }
+
+/* ---------- Image upload inside the editor ---------- */
+
+.studio-image-actions { display: flex; gap: 0.45rem; flex-wrap: wrap; margin-top: 0.4rem; }
+.studio-image-actions .studio-btn { font-size: 0.76rem; padding: 0.35rem 0.6rem; }
+.studio-image-status { display: block; margin-top: 0.4rem; font-size: 0.74rem; line-height: 1.45; overflow-wrap: anywhere; }
+.studio-image-status.is-busy { color: var(--st-muted); }
+.studio-image-status.is-ok { color: var(--st-accent); }
+.studio-image-status.is-error { color: #f5b45a; }
+.studio-image-preview { display: block; margin-top: 0.5rem; }
+.studio-image-preview img { max-width: 100%; max-height: 180px; border-radius: 8px; border: 1px solid var(--st-border-soft); }
+.studio-image-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 0.35rem; }
+.studio-image-tile {
+  position: relative;
+  padding: 0;
+  border: 1px solid var(--st-border-soft);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #0c1526;
+  cursor: pointer;
+}
+.studio-image-tile img { display: block; width: 100%; height: 56px; object-fit: cover; }
+.studio-image-tile em {
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  font-style: normal;
+  font-size: 0.55rem;
+  padding: 0 0.2rem;
+  border-radius: 3px;
+  background: var(--st-accent);
+  color: #06202a;
+}
+
+/* ---------- Assistant attachments ---------- */
+
+.studio-assistant-composer { display: flex; gap: 0.4rem; align-items: flex-end; }
+.studio-attach-btn { flex: 0 0 auto; padding: 0.55rem 0.6rem; }
+.studio-attachment-tray {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.5rem 0.2rem 0.2rem;
+  align-items: center;
+}
+.studio-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  padding: 0.25rem 0.45rem;
+  border: 1px solid var(--st-border-soft);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 0.76rem;
+}
+.studio-chip img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; }
+.studio-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 11rem; }
+.studio-chip-size { color: var(--st-muted); }
+.studio-chip button {
+  border: 0;
+  background: transparent;
+  color: var(--st-muted);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 0.1rem;
+}
+.studio-chip button:hover { color: #f5b45a; }
+.studio-notice {
+  margin: 0 0 0.15rem;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--st-muted);
+  width: 100%;
+}
+.studio-notice.is-ok { color: var(--st-accent); }
+.studio-notice.is-error { color: #f5b45a; }

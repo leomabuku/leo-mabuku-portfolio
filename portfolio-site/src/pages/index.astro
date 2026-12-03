@@ -4,6 +4,12 @@ import ProjectShowcase from '../components/ProjectShowcase.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import HackathonSpotlight from '../components/HackathonSpotlight.astro';
 import { profile } from '../data/site';
+import hero from '../data/hero.json';
+
+// The hero is editable from the Studio, so its copy and portrait come from
+// hero.json rather than being hard-coded here. Two-line headlines split on \n.
+const [headlineFirst, headlineSecond] = String(hero.headline).split('\n');
+const highlightLines = String(hero.highlightBody).split('\n');
 const disciplines = [
   ['01', 'Interfaces people use', 'Android apps with Kotlin and Jetpack Compose. Web interfaces with React and Astro.'],
   ['02', 'Systems behind the screen', 'APIs, data models, interpreters and the decisions that connect a product together.'],
@@ -12,23 +18,23 @@ const disciplines = [
 ---
 <BaseLayout>
   <section class="home-intro section-shell" id="beginning" data-story-section>
-    <div class="intro-topline"><span>Developer & entrepreneur</span><span>Lusaka, Zambia / Available for opportunities</span></div>
+    <div class="intro-topline"><span>{hero.toplineLeft}</span><span>{hero.toplineRight}</span></div>
     <div class="identity-grid">
       <div class="identity-copy">
-        <p class="eyebrow">Hello, I’m Leo.</p>
-        <h1>From a question.<br/><em>To a working system.</em></h1>
-        <p class="identity-description">I build the app, the API and the parts that hold them together. I finished my Computer Science degree in 2025 and I run a small internet business, so most of the work I do starts with a job that needed doing.</p>
-        <a class="hero-achievement" href="/work/smartwater-zambia/" aria-label="Explore SmartWater Zambia, selected among six winning teams at GreenCode Hackathon Zambia">
+        <p class="eyebrow">{hero.eyebrow}</p>
+        <h1>{headlineFirst}<br/><em>{headlineSecond}</em></h1>
+        <p class="identity-description">{hero.description}</p>
+        <a class="hero-achievement" href={hero.highlightHref} aria-label={`Explore ${hero.highlightTitle}`}>
           <span class="hero-achievement-mark" aria-hidden="true">✦</span>
-          <span><strong>One of six winning teams</strong><small>GreenCode Hackathon · Zambia 2026<br/>Built SmartWater Zambia with my team in 48 hours.</small></span>
+          <span><strong>{hero.highlightTitle}</strong><small>{highlightLines[0]}{highlightLines[1] ? <><br/>{highlightLines[1]}</> : null}</small></span>
           <span aria-hidden="true">↗</span>
         </a>
-        <div class="actions"><a class="button" href="#selected-work">Explore my work <span aria-hidden="true">↘</span></a><a class="text-link" href="/about/">The story behind it <span aria-hidden="true">↗</span></a></div>
+        <div class="actions"><a class="button" href={hero.primaryCtaHref}>{hero.primaryCtaLabel} <span aria-hidden="true">↘</span></a><a class="text-link" href={hero.secondaryCtaHref}>{hero.secondaryCtaLabel} <span aria-hidden="true">↗</span></a></div>
         <p class="identity-current"><span class="status-dot" aria-hidden="true"></span>{profile.status}</p>
       </div>
       <figure class="identity-portrait">
-        <img src="/images/portrait.webp" width="800" height="1000" alt="Leo Mabuku" fetchpriority="high" />
-        <figcaption><strong>Leo Mabuku</strong><span>Software / systems / enterprise</span></figcaption>
+        <img src={hero.portrait} width="800" height="1000" alt={hero.portraitAlt} fetchpriority="high" />
+        <figcaption><strong>{hero.captionName}</strong><span>{hero.captionRole}</span></figcaption>
         <span class="portrait-index" aria-hidden="true">LM / 26</span>
       </figure>
     </div>

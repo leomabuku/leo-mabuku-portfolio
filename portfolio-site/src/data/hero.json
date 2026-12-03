@@ -1,0 +1,18 @@
+{
+  "eyebrow": "Hello, I’m Leo.",
+  "headline": "From a question.\nTo a working system.",
+  "description": "I build the app, the API and the parts that hold them together. I finished my Computer Science degree in 2025 and I run a small internet business, so most of the work I do starts with a job that needed doing.",
+  "portrait": "/images/portrait.webp",
+  "portraitAlt": "Leo Mabuku",
+  "captionName": "Leo Mabuku",
+  "captionRole": "Software / systems / enterprise",
+  "toplineLeft": "Developer & entrepreneur",
+  "toplineRight": "Lusaka, Zambia / Available for opportunities",
+  "primaryCtaLabel": "Explore my work",
+  "primaryCtaHref": "#selected-work",
+  "secondaryCtaLabel": "The story behind it",
+  "secondaryCtaHref": "/about/",
+  "highlightTitle": "One of six winning teams",
+  "highlightBody": "GreenCode Hackathon · Zambia 2026\nBuilt SmartWater Zambia with my team in 48 hours.",
+  "highlightHref": "/work/smartwater-zambia/"
+}

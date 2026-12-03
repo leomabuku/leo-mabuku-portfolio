@@ -50,9 +50,17 @@ export interface AiConfig {
   runner?: AiRunner['run'];
 }
 
+/** An image attached to a turn: base64 payload plus its real media type. */
+export interface ChatImage {
+  data: string;
+  mimeType: string;
+}
+
 export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
+  /** At most one image per message; the upload UI enforces that. */
+  images?: ChatImage[];
 }
 
 const DEFAULT_MODELS: Record<AiProvider, string> = {
@@ -311,6 +319,17 @@ export interface ModelSpec {
   dailyQuota: number | null;
   free: boolean;
   baseUrl?: string;
+  /**
+   * How much machine the model brings to a hard task. 3 = frontier-class, 2 =
+   * capable, 1 = small and fast. Used to match the task to the model instead of
+   * always trying the smallest one first, which is what produced the 500s on
+   * "write a whole new note page".
+   */
+  tier?: 1 | 2 | 3;
+  /** Accepts an image alongside the text prompt. */
+  vision?: boolean;
+  /** Context window in tokens, best effort, for large-input routing. */
+  context?: number;
   /** True when the provider has retired this ID; it is never called. */
   deprecated?: boolean;
   /**
@@ -335,35 +354,145 @@ export interface ModelSpec {
  */
 export const MODEL_CATALOGUE: ModelSpec[] = [
   // Workers AI: free with the binding, 10,000 Neurons a day.
-  { id: 'workers-llama-70b', label: 'Workers AI · Llama 3.3 70B', provider: 'workers-ai', model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast', dailyQuota: null, free: true },
-  { id: 'workers-gpt-oss-20b', label: 'Workers AI · GPT-OSS 20B', provider: 'workers-ai', model: '@cf/openai/gpt-oss-20b', dailyQuota: null, free: true },
-  { id: 'workers-gpt-oss-120b', label: 'Workers AI · GPT-OSS 120B', provider: 'workers-ai', model: '@cf/openai/gpt-oss-120b', dailyQuota: null, free: true },
-  { id: 'workers-llama-4-scout', label: 'Workers AI · Llama 4 Scout', provider: 'workers-ai', model: '@cf/meta/llama-4-scout-17b-16e-instruct', dailyQuota: null, free: true },
-  { id: 'workers-glm-4.7-flash', label: 'Workers AI · GLM 4.7 Flash', provider: 'workers-ai', model: '@cf/zai-org/glm-4.7-flash', dailyQuota: null, free: true },
-  { id: 'workers-qwen3-coder', label: 'Workers AI · Qwen 2.5 Coder 32B', provider: 'workers-ai', model: '@cf/qwen/qwen2.5-coder-32b-instruct', dailyQuota: null, free: true },
-  { id: 'workers-mistral-small', label: 'Workers AI · Mistral Small 3.1', provider: 'workers-ai', model: '@cf/mistralai/mistral-small-3.1-24b-instruct', dailyQuota: null, free: true },
+  { id: 'workers-llama-70b', label: 'Workers AI · Llama 3.3 70B', provider: 'workers-ai', model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast', dailyQuota: null, free: true, tier: 2, context: 24000 },
+  { id: 'workers-gpt-oss-20b', label: 'Workers AI · GPT-OSS 20B', provider: 'workers-ai', model: '@cf/openai/gpt-oss-20b', dailyQuota: null, free: true, tier: 2, context: 128000 },
+  { id: 'workers-gpt-oss-120b', label: 'Workers AI · GPT-OSS 120B', provider: 'workers-ai', model: '@cf/openai/gpt-oss-120b', dailyQuota: null, free: true, tier: 3, context: 128000 },
+  { id: 'workers-llama-4-scout', label: 'Workers AI · Llama 4 Scout', provider: 'workers-ai', model: '@cf/meta/llama-4-scout-17b-16e-instruct', dailyQuota: null, free: true, tier: 2, context: 131000 },
+  { id: 'workers-vision-11b', label: 'Workers AI · Llama 3.2 Vision', provider: 'workers-ai', model: '@cf/meta/llama-3.2-11b-vision-instruct', dailyQuota: null, free: true, tier: 1, vision: true, context: 131000 },
+  { id: 'workers-glm-4.7-flash', label: 'Workers AI · GLM 4.7 Flash', provider: 'workers-ai', model: '@cf/zai-org/glm-4.7-flash', dailyQuota: null, free: true, tier: 2, context: 131000 },
+  { id: 'workers-qwen3-coder', label: 'Workers AI · Qwen 2.5 Coder 32B', provider: 'workers-ai', model: '@cf/qwen/qwen2.5-coder-32b-instruct', dailyQuota: null, free: true, tier: 2, context: 33000 },
+  { id: 'workers-mistral-small', label: 'Workers AI · Mistral Small 3.1', provider: 'workers-ai', model: '@cf/mistralai/mistral-small-3.1-24b-instruct', dailyQuota: null, free: true, tier: 2, vision: true, context: 128000 },
 
   // Groq: free tier, very fast. Only production model IDs.
-  { id: 'groq-gpt-oss-120b', label: 'Groq · GPT-OSS 120B', provider: 'compatible', model: 'openai/gpt-oss-120b', dailyQuota: 1000, free: true, baseUrl: 'https://api.groq.com/openai/v1' },
-  { id: 'groq-gpt-oss-20b', label: 'Groq · GPT-OSS 20B', provider: 'compatible', model: 'openai/gpt-oss-20b', dailyQuota: 14400, free: true, baseUrl: 'https://api.groq.com/openai/v1' },
+  { id: 'groq-gpt-oss-120b', label: 'Groq · GPT-OSS 120B', provider: 'compatible', model: 'openai/gpt-oss-120b', dailyQuota: 1000, free: true, tier: 3, context: 128000, baseUrl: 'https://api.groq.com/openai/v1' },
+  { id: 'groq-gpt-oss-20b', label: 'Groq · GPT-OSS 20B', provider: 'compatible', model: 'openai/gpt-oss-20b', dailyQuota: 14400, free: true, tier: 1, context: 128000, baseUrl: 'https://api.groq.com/openai/v1' },
 
-  // Gemini: free tier limits are per project, per model, per day.
-  { id: 'gemini-flash', label: 'Gemini · 3.8 Flash', provider: 'gemini', model: 'gemini-3.8-flash', dailyQuota: 20, free: true },
-  { id: 'gemini-flash-lite', label: 'Gemini · 3.5 Flash-Lite', provider: 'gemini', model: 'gemini-3.5-flash-lite', dailyQuota: 500, free: true },
+  // Gemini: strong at long structured output; free limits are per project, per model, per day.
+  { id: 'gemini-flash', label: 'Gemini · 3.8 Flash', provider: 'gemini', model: 'gemini-3.8-flash', dailyQuota: 20, free: true, tier: 3, vision: true, context: 1000000 },
+  { id: 'gemini-flash-lite', label: 'Gemini · 3.5 Flash-Lite', provider: 'gemini', model: 'gemini-3.5-flash-lite', dailyQuota: 500, free: true, tier: 2, vision: true, context: 1000000 },
 
-  // Mistral: free experimental tier.
-  { id: 'mistral-small', label: 'Mistral · Small', provider: 'compatible', model: 'mistral-small-latest', dailyQuota: null, free: true, optIn: true, baseUrl: 'https://api.mistral.ai/v1' },
+  { id: 'mistral-small', label: 'Mistral · Small', provider: 'compatible', model: 'mistral-small-latest', dailyQuota: null, free: true, optIn: true, tier: 2, vision: true, context: 128000, baseUrl: 'https://api.mistral.ai/v1' },
 
-  // OpenRouter: the :free roster rotates, so route through its own free router.
-  { id: 'openrouter-free', label: 'OpenRouter · free router', provider: 'compatible', model: 'openrouter/free', dailyQuota: 50, free: true, baseUrl: 'https://openrouter.ai/api/v1' },
-  { id: 'openrouter-gemma', label: 'OpenRouter · Gemma 4 31B', provider: 'compatible', model: 'google/gemma-4-31b-it:free', dailyQuota: 50, free: true, baseUrl: 'https://openrouter.ai/api/v1' },
+  { id: 'openrouter-free', label: 'OpenRouter · free router', provider: 'compatible', model: 'openrouter/free', dailyQuota: 50, free: true, tier: 2, context: 128000, baseUrl: 'https://openrouter.ai/api/v1' },
+  { id: 'openrouter-gemma', label: 'OpenRouter · Gemma 4 31B', provider: 'compatible', model: 'google/gemma-4-31b-it:free', dailyQuota: 50, free: true, tier: 1, vision: true, context: 128000, baseUrl: 'https://openrouter.ai/api/v1' },
 
-  // Paid keys, only used when the free ones are unavailable.
-  { id: 'deepseek-chat', label: 'DeepSeek · V4.1 Flash', provider: 'compatible', model: 'deepseek-v4.1-flash', dailyQuota: null, free: false, optIn: true, baseUrl: 'https://api.deepseek.com' },
-  { id: 'claude-sonnet', label: 'Claude · Sonnet 5.5', provider: 'anthropic', model: 'claude-sonnet-5-5', dailyQuota: null, free: false },
-  { id: 'claude-haiku', label: 'Claude · Haiku 5.5', provider: 'anthropic', model: 'claude-haiku-5-5', dailyQuota: null, free: false },
-  { id: 'openai-terra', label: 'OpenAI · GPT-5.6 Terra', provider: 'openai', model: 'gpt-5.6-terra', dailyQuota: null, free: false },
+  { id: 'deepseek-chat', label: 'DeepSeek · V4.1 Flash', provider: 'compatible', model: 'deepseek-v4.1-flash', dailyQuota: null, free: false, optIn: true, tier: 3, context: 1000000, baseUrl: 'https://api.deepseek.com' },
+  { id: 'claude-sonnet', label: 'Claude · Sonnet 5.5', provider: 'anthropic', model: 'claude-sonnet-5-5', dailyQuota: null, free: false, tier: 3, vision: true, context: 200000 },
+  { id: 'claude-haiku', label: 'Claude · Haiku 5.5', provider: 'anthropic', model: 'claude-haiku-5-5', dailyQuota: null, free: false, tier: 2, vision: true, context: 200000 },
+  { id: 'openai-terra', label: 'OpenAI · GPT-5.6 Terra', provider: 'openai', model: 'gpt-5.6-terra', dailyQuota: null, free: false, tier: 3, vision: true, context: 400000 },
 ];
+
+/**
+ * What a request actually needs. The router uses this so a one-line status edit
+ * stays on the fastest small model, while a brand new article is written by the
+ * strongest one available instead of whatever happens to be first in the list.
+ */
+export type TaskKind = 'chat' | 'small-edit' | 'structured-edit' | 'new-file' | 'long-file' | 'vision';
+
+export interface TaskProfile {
+  kind: TaskKind;
+  label: string;
+  /** Minimum tier that reliably finishes this task. */
+  needsTier: 1 | 2 | 3;
+  needsVision: boolean;
+  /** Approximate input tokens, used to avoid models with a small window. */
+  approxTokens: number;
+}
+
+/**
+ * Classifies a request from its text. Deliberately simple and predictable: the
+ * words that reliably indicate a hard task, then size, then the default.
+ */
+/**
+ * True when the request needs outside facts. The assistant is a site editor, so
+ * this is deliberately narrow: a search costs a round trip and adds noise to an
+ * edit request that never needed the web.
+ */
+export function wantsWebSearch(messages: Array<{ role: string; content: string }>): boolean {
+  const last = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+  if (!last.trim() || last.trim().length > 600) return false;
+  const text = last.toLowerCase();
+  // Explicit ask wins.
+  if (/\b(search|google|look ?up|find out|latest|current(ly)?|as of (today|now)|price of|release date)\b/.test(text)) {
+    return true;
+  }
+  // Someone or something recent that the model may not know, inside a question.
+  if (/\?/.test(text) && /\b(2025|2026|who is|what is|how much|when did|news)\b/.test(text)) return true;
+  return false;
+}
+
+export function classifyTask(messages: Array<{ role: string; content: string }>, hasImage = false): TaskProfile {
+  const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+  const text = lastUser.toLowerCase();
+  const allText = messages.map((m) => m.content).join('\n');
+  const approxTokens = Math.ceil(allText.length / 4);
+
+  if (hasImage) {
+    return {
+      kind: 'vision',
+      label: 'Reading an image',
+      needsTier: 1,
+      needsVision: true,
+      approxTokens,
+    };
+  }
+
+  const wantsNewPage =
+    /\b(add|create|write|draft|make)\b[^.]{0,40}\b(note|article|post|page|case study)\b/.test(text) ||
+    /\bnew (note|article|page|post)\b/.test(text);
+  const wantsBlogLike = /\bnote\b|\barticle\b/.test(text) && /\babout\b|\bwrite\b|\badd\b/.test(text);
+
+  if (wantsNewPage || wantsBlogLike) {
+    return {
+      kind: 'new-file',
+      label: 'Writing a new page',
+      needsTier: 3,
+      needsVision: false,
+      approxTokens,
+    };
+  }
+
+  if (/\bprojects?\.json\b|\bcase study\b|\bwhole file\b|\bcomplete file\b|\brewrite (all|everything)\b/.test(text)) {
+    return { kind: 'long-file', label: 'Rewriting a large file', needsTier: 2, needsVision: false, approxTokens };
+  }
+
+  const structural =
+    /\b(add|remove|rename|delete|insert|update)\b/.test(text) &&
+    /\b(project|experience|role|job|education|degree|certification|skill|hackathon|award)\b/.test(text);
+  if (structural) {
+    return { kind: 'structured-edit', label: 'Editing a structured section', needsTier: 2, needsVision: false, approxTokens };
+  }
+
+  if (/\b(status|intro|availability|location|email|bio|headline|hero|wording|sentence|paragraph|typo)\b/.test(text)) {
+    return { kind: 'small-edit', label: 'Small copy edit', needsTier: 1, needsVision: false, approxTokens };
+  }
+
+  return { kind: 'chat', label: 'Conversation', needsTier: 1, needsVision: false, approxTokens };
+}
+
+/**
+ * Orders the free chain for a specific task: strong enough first, then the
+ * cheapest capable model, then everything else as a last resort. Models that
+ * cannot see images are dropped entirely when an image is attached, so an image
+ * is never silently ignored.
+ */
+export function chainForTask(env: AiEnv, profile: TaskProfile, preferredId?: string | null): ModelSpec[] {
+  const chain = modelChain(env, preferredId).filter((spec) => {
+    if (profile.needsVision && !spec.vision) return false;
+    const context = spec.context ?? 128000;
+    // Leave headroom for the system prompt and the reply.
+    return context >= Math.min(profile.approxTokens * 2, 128000) || profile.approxTokens < 8000;
+  });
+
+  const fit = (spec: ModelSpec) => {
+    const tier = spec.tier ?? 2;
+    if (tier < profile.needsTier) return 1; // cannot finish it
+    if (tier === profile.needsTier) return 0; // exactly right
+    return 2; // stronger than needed: capable but wasteful
+  };
+
+  return [...chain].sort((a, b) => fit(a) - fit(b) || (b.tier ?? 2) - (a.tier ?? 2));
+}
 
 const KEY_FOR: Partial<Record<AiProvider, keyof AiEnv>> = {
   anthropic: 'ANTHROPIC_API_KEY',
@@ -556,7 +685,13 @@ export interface ChainResult {
  */
 export async function runChain<T>(
   env: AiEnv,
-  seed: { preferredId?: string | null; first?: AiConfig | null },
+  seed: {
+    preferredId?: string | null;
+    first?: AiConfig | null;
+    /** Pre-ordered models for this task, from chainForTask. */
+    order?: ModelSpec[];
+    task?: TaskProfile;
+  },
   call: (config: AiConfig, spec: ModelSpec) => Promise<T | ChatFailure>,
   onUsed?: (spec: ModelSpec) => Promise<void>
 ): Promise<
@@ -587,6 +722,13 @@ export async function runChain<T>(
     add(seed.first, spec);
   }
 
+  // Task-ordered models first (strong enough, cheapest capable), then the rest
+  // as a last resort so a request is never abandoned while something might answer.
+  const ordered = seed.order ?? modelChain(env, seed.preferredId);
+  for (const spec of ordered) {
+    const config = configForSpec(env, spec);
+    if (config) add(config, spec);
+  }
   for (const spec of modelChain(env, seed.preferredId)) {
     const config = configForSpec(env, spec);
     if (config) add(config, spec);
@@ -666,10 +808,19 @@ function hintForProvider(provider: AiProvider, status: number, body: string): st
   return 'Check the model and key in Cloudflare Pages.';
 }
 
+/** Bytes for providers that want the image itself rather than a data URL. */
+function base64ToBytes(data: string): Uint8Array {
+  const binary = atob(data);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
 export async function completeChat(
   ai: AiConfig,
   system: string,
-  messages: ChatMessage[]
+  messages: ChatMessage[],
+  images: ChatImage[] = []
 ): Promise<ChatResult> {
   const jsonHint = '\n\nRespond with a single JSON object only. No prose, no code fences.';
   const configuredMax = Number.parseInt(ai.maxTokens ?? '', 10);
@@ -685,6 +836,24 @@ export async function completeChat(
           ? chatCompletionsUrl(ai.baseUrl)
           : 'https://api.openai.com/v1/chat/completions';
       const label = ai.provider === 'compatible' ? 'compatible' : 'openai';
+      // OpenAI-style multimodal: the last user turn carries text plus image parts.
+      const wired = images.length
+        ? messages.map((message, index) =>
+            index === messages.length - 1 && message.role === 'user'
+              ? {
+                  role: message.role,
+                  content: [
+                    { type: 'text', text: message.content },
+                    ...images.map((image) => ({
+                      type: 'image_url',
+                      image_url: { url: `data:${image.mimeType};base64,${image.data}` },
+                    })),
+                  ],
+                }
+              : message
+          )
+        : messages;
+
       const callOpenAiStyle = (useJsonMode: boolean) =>
         fetch(endpoint, {
           method: 'POST',
@@ -697,7 +866,7 @@ export async function completeChat(
             temperature: 0.4,
             max_completion_tokens: openAiMaxTokens,
             ...(useJsonMode ? { response_format: { type: 'json_object' } } : {}),
-            messages: [{ role: 'system', content: system + jsonHint }, ...messages],
+            messages: [{ role: 'system', content: system + jsonHint }, ...wired],
           }),
         });
 
@@ -725,10 +894,19 @@ export async function completeChat(
       }
       // gpt-oss and the reasoning models need an explicit budget; Llama ignores it.
       const wantsBudget = /gpt-oss|glm|qwen|deepseek/i.test(ai.model);
-      const payload = {
-        messages: [{ role: 'system', content: system + jsonHint }, ...messages],
-        ...(wantsBudget ? { max_tokens: 4096 } : {}),
-      };
+      // Vision models on Workers AI read a binary `image` field next to the
+      // prompt. Free accounts reject the `messages` shape for Llama 3.2 Vision,
+      // so the bytes are sent directly, as the working reports describe.
+      const image = images[0];
+      const payload = image
+        ? {
+            prompt: messages[messages.length - 1]?.content ?? '',
+            image: base64ToBytes(image.data),
+          }
+        : {
+            messages: [{ role: 'system', content: system + jsonHint }, ...messages],
+            ...(wantsBudget ? { max_tokens: 4096 } : {}),
+          };
       let raw: unknown;
       try {
         raw = await ai.runner(ai.model, payload);
@@ -757,6 +935,19 @@ export async function completeChat(
     }
 
     if (ai.provider === 'anthropic') {
+      const anthropicMessages = messages.map((message, index) => {
+        if (!images.length || index !== messages.length - 1 || message.role !== 'user') return message;
+        return {
+          role: message.role,
+          content: [
+            ...images.map((image) => ({
+              type: 'image',
+              source: { type: 'base64', media_type: image.mimeType, data: image.data },
+            })),
+            { type: 'text', text: message.content },
+          ],
+        };
+      });
       const res = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: {
@@ -772,7 +963,7 @@ export async function completeChat(
               : DEFAULT_ANTHROPIC_MAX_TOKENS,
           temperature: 0.4,
           system: system + jsonHint,
-          messages,
+          messages: anthropicMessages,
         }),
       });
       if (!res.ok) {
@@ -794,9 +985,16 @@ export async function completeChat(
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': ai.key },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system + jsonHint }] },
-          contents: messages.map((m) => ({
+          contents: messages.map((m, index) => ({
             role: m.role === 'assistant' ? 'model' : 'user',
-            parts: [{ text: m.content }],
+            parts: [
+              { text: m.content },
+              ...(images.length && index === messages.length - 1 && m.role === 'user'
+                ? images.map((image) => ({
+                    inline_data: { mime_type: image.mimeType, data: image.data },
+                  }))
+                : []),
+            ],
           })),
           generationConfig: { temperature: 0.4, responseMimeType: 'application/json' },
         }),
@@ -844,6 +1042,7 @@ const ALLOWED_DATA_FILES = new Set([
   'portfolio-site/src/data/certifications.json',
   'portfolio-site/src/data/skillGroups.json',
   'portfolio-site/src/data/hackathons.json',
+  'portfolio-site/src/data/hero.json',
 ]);
 
 const NOTE_PAGE_PATTERN = /^portfolio-site\/src\/pages\/notes\/[a-z0-9-]{2,80}\.astro$/;
@@ -877,6 +1076,7 @@ const ARRAY_DATA_FILES = new Set([
   'portfolio-site/src/data/certifications.json',
   'portfolio-site/src/data/skillGroups.json',
   'portfolio-site/src/data/hackathons.json',
+  'portfolio-site/src/data/hero.json',
 ]);
 
 /* ---------------------------------------------------------------------------

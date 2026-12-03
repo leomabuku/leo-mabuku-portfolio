@@ -21,6 +21,7 @@ const REPO = 'leomabuku/leo-mabuku-portfolio';
 /** Only data files that the editor understands may be written. */
 const WRITABLE: Record<string, string> = {
   'portfolio-site/src/data/profile.json': 'object',
+  'portfolio-site/src/data/hero.json': 'object',
   'portfolio-site/src/data/experience.json': 'array',
   'portfolio-site/src/data/education.json': 'array',
   'portfolio-site/src/data/certifications.json': 'array',
@@ -49,6 +50,29 @@ function validate(path: string, content: unknown): { ok: true; text: string } | 
   }
   if (expected === 'object' && (Array.isArray(parsed) || !parsed || typeof parsed !== 'object')) {
     return { ok: false, issue: 'This section must be a single record.' };
+  }
+
+  if (path.endsWith('hero.json')) {
+    // A blank headline or portrait leaves the home page broken, so both are
+    // required, and the photo must be a local path rather than a random URL.
+    const record = parsed as Record<string, unknown>;
+    for (const key of ['eyebrow', 'headline', 'description', 'portrait', 'portraitAlt', 'highlightTitle']) {
+      if (typeof record[key] !== 'string' || !String(record[key]).trim()) {
+        return { ok: false, issue: `The hero needs a ${key}.` };
+      }
+    }
+    const portrait = String(record.portrait).trim();
+    if (!/^\/(?:images|uploads)\/[\w./-]+\.(?:png|jpe?g|webp|avif|svg)$/i.test(portrait)) {
+      return {
+        ok: false,
+        issue: 'The portrait must be a site path such as /images/portrait.webp or /uploads/<name>.jpg.',
+      };
+    }
+    for (const key of ['primaryCtaLabel', 'primaryCtaHref', 'secondaryCtaLabel', 'secondaryCtaHref']) {
+      if (typeof record[key] !== 'string' || !String(record[key]).trim()) {
+        return { ok: false, issue: `The hero needs ${key}.` };
+      }
+    }
   }
 
   if (path.endsWith('profile.json')) {

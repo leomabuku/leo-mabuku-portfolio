@@ -1,5 +1,6 @@
 import projects from '../../../../src/data/projects.json';
 import profile from '../../../../src/data/profile.json';
+import hero from '../../../../src/data/hero.json';
 import experience from '../../../../src/data/experience.json';
 import education from '../../../../src/data/education.json';
 import certifications from '../../../../src/data/certifications.json';
@@ -112,6 +113,24 @@ export const onRequestGet: PagesFunction = async () => {
         },
       ],
     },
+    {
+      id: 'hero',
+      label: 'Hero (home page)',
+      file: 'portfolio-site/src/data/hero.json',
+      kind: 'object',
+      pages: ['/'],
+      description:
+        'The first thing a visitor sees: eyebrow, two-line headline, description, portrait image, both buttons and the achievement badge. Put a new image in public/images and use its path here.',
+      fields: inferFields([hero as unknown as Json]),
+      records: [
+        {
+          id: 'hero',
+          title: 'Home hero',
+          subtitle: `${(hero as unknown as Json).highlightTitle} · ${(hero as unknown as Json).portrait}`,
+          fields: hero as unknown as Json,
+        },
+      ],
+    },
     listSection(
       'experience',
       'Experience',
@@ -189,7 +208,7 @@ export const onRequestGet: PagesFunction = async () => {
       generatedAt: new Date().toISOString(),
       sections,
       pages: [
-        { path: '/', label: 'Home', sections: ['profile', 'skills', 'projects', 'hackathons', 'experience'] },
+        { path: '/', label: 'Home', sections: ['hero', 'profile', 'skills', 'projects', 'hackathons', 'experience'] },
         { path: '/work/', label: 'Work index', sections: ['projects'] },
         { path: '/work/<slug>/', label: 'Project case study', sections: ['projects'] },
         { path: '/notes/', label: 'Notes index', sections: ['notes'] },
