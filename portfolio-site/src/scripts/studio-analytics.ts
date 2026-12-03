@@ -586,6 +586,7 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
       devices?: ScRow[];
       definitions?: Record<string, string>;
       sitemaps?: { state: string; items: Array<{ path: string; lastSubmitted: string | null; errors: number; warnings: number }>; note: string };
+      diagnosis?: { problem: string; message: string; fixUrl: string | null };
     }
 
     // Search Console allows 7, 28 or 90 days. The range buttons offer 7/30/90/365,
@@ -627,6 +628,29 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
         return;
       }
 
+      // A connected Google account can still be unable to read the property. That
+      // is a different problem from "not connected", and the fix is different, so
+      // it gets its own block rather than a generic failure.
+      if (data.diagnosis && (!data.totals || data.ok === false)) {
+        target.innerHTML = `
+          <div class="studio-alert" data-sc-diagnosis="${escapeHtml(data.diagnosis.problem)}">
+            <p class="studio-error" style="margin:0;">${escapeHtml(data.diagnosis.message)}</p>
+            ${
+              data.diagnosis.fixUrl
+                ? `<p style="margin:0.5rem 0 0;font-size:0.86rem;"><a href="${escapeHtml(
+                    data.diagnosis.fixUrl
+                  )}" target="_blank" rel="noopener">Open the setting that fixes this</a></p>`
+                : ''
+            }
+          </div>
+          <p class="studio-muted" style="font-size:0.82rem;">${escapeHtml(data.note ?? '')}</p>
+          <p style="margin-top:1rem;">
+            <a class="studio-btn secondary" href="/api/studio/google/connect?service=search-console" style="font-size:0.8rem;">Reconnect Google</a>
+            <span class="studio-muted" style="font-size:0.8rem;margin-left:0.5rem;">Use this after changing the Google settings.</span>
+          </p>`;
+        return;
+      }
+
       if (!data.configured || !data.connected) {
         target.innerHTML = `
           <p class="studio-muted" style="margin-top:0;">${escapeHtml(data.message ?? '')}</p>
@@ -639,7 +663,9 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
           ${
             data.configured
               ? `<p class="studio-muted" style="font-size:0.85rem;">Connecting opens Google in a new page and asks for read-only access to search performance. The token is stored encrypted on the server; it is never sent to this page.</p>
-                 <a class="studio-btn" href="/api/studio/google/connect?service=search-console">Connect Search Console</a>`
+                 <p class="studio-muted" style="font-size:0.82rem;">Before connecting, the Search Console API must be enabled on the Google Cloud project, and the OAuth consent screen must be published (a project in Testing expires refresh tokens after 7 days).</p>
+                 <a class="studio-btn" href="/api/studio/google/connect?service=search-console">Connect Search Console</a>
+                 <a class="studio-btn secondary" href="https://console.cloud.google.com/apis/library/searchconsole.googleapis.com" target="_blank" rel="noopener" style="margin-left:0.5rem;">Enable the API</a>`
               : ''
           }
           <p class="studio-muted" style="font-size:0.82rem;margin-top:1rem;">${escapeHtml(data.note ?? '')}</p>`;

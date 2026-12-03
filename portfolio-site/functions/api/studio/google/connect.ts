@@ -3,6 +3,15 @@ import { guardMutation, jsonResponse, parseCookies, verifyAnySession } from '../
 import { AUTH_ENDPOINT, GOOGLE_SCOPES, missingGoogleSecrets, redirectUri, scopeString, type GoogleService } from '../_lib/google';
 
 /**
+ * Enabling an API cannot be checked from here: there is no public "is this API
+ * enabled" endpoint, and the project id is not known to the Worker. So the connect
+ * step names the library page instead of pretending it can verify it.
+ */
+export function apiLibraryUrl(): string {
+  return 'https://console.cloud.google.com/apis/library/searchconsole.googleapis.com';
+}
+
+/**
  * GET /api/studio/google/connect?service=search-console
  *
  * Starts a Google authorisation for one service.

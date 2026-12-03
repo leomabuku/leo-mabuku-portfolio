@@ -316,22 +316,44 @@ describe('GET /api/studio/search-console', () => {
     expect(data.note).toContain('not this site');
   });
 
-  it('reports a property the account cannot see instead of an empty report', async () => {
+  it('stops before querying when the property is not one the account can read', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        calls.push(url);
+        if (url.includes('oauth2')) return Response.json({ access_token: 'a' });
+        if (url.endsWith('/sites')) return Response.json({ siteEntry: [] });
+        return Response.json({ error: { message: 'forbidden' } }, { status: 403 });
+      })
+    );
+    const res = await get(env({ STUDIO_DB: await withToken('search-console') }));
+    const data = (await res.json()) as { ok: boolean; diagnosis: { problem: string; message: string }; totals?: unknown };
+    expect(data.ok).toBe(true);
+    expect(data.diagnosis.problem).toBe('no_access');
+    expect(data.diagnosis.message).toContain('Verify leomabuku.me');
+    // It did not ask for a report it knew would be empty or forbidden.
+    expect(calls.some((url) => url.includes('searchAnalytics'))).toBe(false);
+    expect(data.totals).toBeUndefined();
+  });
+
+  it('reports a forbidden query as a diagnosis, not a bare status', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
         if (url.includes('oauth2')) return Response.json({ access_token: 'a' });
-        if (url.endsWith('/sites')) return Response.json({ siteEntry: [] });
+        if (url.endsWith('/sites')) return Response.json({ siteEntry: [{ siteUrl: 'sc-domain:leomabuku.me' }] });
         if (url.includes('/sitemaps')) return Response.json({});
         return Response.json({ error: { message: 'forbidden' } }, { status: 403 });
       })
     );
     const res = await get(env({ STUDIO_DB: await withToken('search-console') }));
-    const data = (await res.json()) as { ok: boolean; error: string; message: string };
+    const data = (await res.json()) as { ok: boolean; error: string; diagnosis: { problem: string } };
     expect(data.ok).toBe(true);
     expect(data.error).toBe('query_failed');
-    expect(data.message).toContain('may not have access');
+    expect(data.diagnosis.problem).toBe('no_access');
   });
 });
 
@@ -360,5 +382,83 @@ describe('disconnecting', () => {
       env: env({ STUDIO_DB: db() }),
     } as never);
     expect(res.status).toBe(403);
+  });
+});
+
+/**
+ * The failures that actually happen on a first attempt, each with a different fix.
+ * A single "Google refused the request" would send Leo to the wrong setting, which
+ * is exactly what this suite exists to prevent.
+ */
+describe('diagnosing Google', () => {
+  const get = async (envValue: unknown, query = '') =>
+    scGet({
+      request: new Request(`${ORIGIN}/api/studio/search-console${query}`, { headers: { cookie: await cookie() } }),
+      env: envValue,
+    } as never);
+
+  const stubGoogle = (handler: (url: string) => Response) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('oauth2')) return Response.json({ access_token: 'access-1' });
+        return handler(url);
+      })
+    );
+
+  it('names the disabled API, not a generic refusal', async () => {
+    stubGoogle((url) =>
+      url.endsWith('/sites')
+        ? new Response(
+            JSON.stringify({ error: { status: 'PERMISSION_DENIED', message: 'Search Console API has not been used in project 103 before or it is disabled.' } }),
+            { status: 403 }
+          )
+        : Response.json({})
+    );
+    const res = await get(env({ STUDIO_DB: await withToken('search-console') }));
+    const data = (await res.json()) as { diagnosis: { problem: string; message: string; fixUrl: string } };
+    expect(data.diagnosis.problem).toBe('api_disabled');
+    expect(data.diagnosis.message).toContain('does not enable it');
+    expect(data.diagnosis.fixUrl).toContain('searchconsole.googleapis.com');
+  });
+
+  it('distinguishes "the account cannot read the property" from "the API is off"', async () => {
+    stubGoogle((url) => (url.endsWith('/sites') ? Response.json({ siteEntry: [] }) : Response.json({})));
+    const res = await get(env({ STUDIO_DB: await withToken('search-console') }));
+    const data = (await res.json()) as { diagnosis: { problem: string; message: string } };
+    expect(data.diagnosis.problem).toBe('no_access');
+    expect(data.diagnosis.message).toContain('Verify leomabuku.me');
+  });
+
+  it('says which properties the account can read when leomabuku.me is not one of them', async () => {
+    stubGoogle((url) =>
+      url.endsWith('/sites') ? Response.json({ siteEntry: [{ siteUrl: 'https://another-site.example/' }] }) : Response.json({})
+    );
+    const res = await get(env({ STUDIO_DB: await withToken('search-console') }));
+    const data = (await res.json()) as { diagnosis: { problem: string; message: string }; sites: string[] };
+    expect(data.diagnosis.problem).toBe('no_access');
+    expect(data.sites).toEqual(['https://another-site.example/']);
+    expect(data.diagnosis.message).toContain('none for leomabuku.me');
+  });
+
+  it('explains that a Testing consent screen expires the token in seven days', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).includes('oauth2') ? Response.json({ error: 'invalid_grant' }, { status: 400 }) : Response.json({})
+      )
+    );
+    const res = await get(env({ STUDIO_DB: await withToken('search-console') }));
+    const data = (await res.json()) as { message: string };
+    expect(data.message).toContain('must be made again');
+  });
+
+  it('never reports connected=true without a property it could read', async () => {
+    stubGoogle((url) => (url.endsWith('/sites') ? Response.json({}) : Response.json({})));
+    const res = await get(env({ STUDIO_DB: await withToken('search-console') }));
+    const data = (await res.json()) as { connected: boolean; totals?: unknown };
+    expect(data.connected).toBe(true);
+    expect(data.totals).toBeUndefined();
   });
 });

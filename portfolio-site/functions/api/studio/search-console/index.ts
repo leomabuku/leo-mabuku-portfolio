@@ -29,6 +29,76 @@ import {
  */
 
 const API = 'https://searchconsole.googleapis.com/webmasters/v3';
+
+/**
+ * Google's failures are not interchangeable, and the old message ("Google refused
+ * the request") sent Leo looking at the wrong setting. These are the four that
+ * happen in practice, each with the one thing that fixes it.
+ */
+export type GoogleProblem = 'api_disabled' | 'no_access' | 'consent_testing' | 'unavailable';
+
+export interface Diagnosis {
+  problem: GoogleProblem;
+  message: string;
+  /** Where the fix is, when there is a page for it. */
+  fixUrl: string | null;
+}
+
+export function diagnoseGoogleFailure(status: number, body: string): Diagnosis {
+  const text = body.toLowerCase();
+
+  // A disabled Search Console API answers 403 with SERVICE_DISABLED and a link.
+  if (text.includes('service_disabled') || text.includes('has not been used in project') || text.includes('access_not_configured')) {
+    return {
+      problem: 'api_disabled',
+      message:
+        'The Search Console API is not enabled on the Google Cloud project. Creating the OAuth client does not enable it.',
+      fixUrl: 'https://console.cloud.google.com/apis/library/searchconsole.googleapis.com',
+    };
+  }
+
+  if (status === 403) {
+    return {
+      problem: 'no_access',
+      message:
+        'The Google account that authorised this Studio cannot read that Search Console property. The property must be verified for that account, and the account must be added to it.',
+      fixUrl: 'https://search.google.com/search-console',
+    };
+  }
+
+  if (status === 401) {
+    return {
+      problem: 'consent_testing',
+      message:
+        'Google rejected the token. If the OAuth consent screen is still in Testing, refresh tokens expire after 7 days: publish the app, or add this account as a test user and reconnect.',
+      fixUrl: 'https://console.cloud.google.com/auth/audience',
+    };
+  }
+
+  return {
+    problem: 'unavailable',
+    message: `Search Console answered ${status}. ${body.slice(0, 200)}`,
+    fixUrl: null,
+  };
+}
+
+/** The property list, asked once, so "no sites" can be stated rather than guessed. */
+async function listSites(token: string, fetchImpl: typeof fetch): Promise<{ ok: boolean; sites: string[]; diagnosis?: Diagnosis }> {
+  try {
+    const res = await fetchImpl(`${API}/sites`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      return { ok: false, sites: [], diagnosis: diagnoseGoogleFailure(res.status, text) };
+    }
+    const data = (await res.json()) as { siteEntry?: Array<{ siteUrl?: string }> };
+    return { ok: true, sites: (data.siteEntry ?? []).map((entry) => entry.siteUrl ?? '').filter(Boolean) };
+  } catch {
+    return { ok: false, sites: [], diagnosis: diagnoseGoogleFailure(0, '') };
+  }
+}
 const TIMEOUT_MS = 12_000;
 const ALLOWED_DAYS = new Set([7, 28, 90]);
 
@@ -54,7 +124,7 @@ async function queryRange(
   site: string,
   body: Record<string, unknown>,
   fetchImpl: typeof fetch
-): Promise<{ ok: true; rows: Row[] } | { ok: false; status: number; message: string }> {
+): Promise<{ ok: true; rows: Row[] } | { ok: false; status: number; message: string; body: string }> {
   try {
     const res = await fetchImpl(`${API}/sites/${encodeURIComponent(site)}/searchAnalytics/query`, {
       method: 'POST',
@@ -64,19 +134,12 @@ async function queryRange(
     });
     if (!res.ok) {
       const text = await res.text().catch(() => '');
-      return {
-        ok: false,
-        status: res.status,
-        message:
-          res.status === 403
-            ? 'Google refused the request. The authorised account may not have access to this property.'
-            : `Search Console answered ${res.status}. ${text.slice(0, 200)}`,
-      };
+      return { ok: false, status: res.status, message: `Search Console answered ${res.status}. ${text.slice(0, 200)}`, body: text };
     }
     const data = (await res.json()) as { rows?: Row[] };
     return { ok: true, rows: data.rows ?? [] };
   } catch {
-    return { ok: false, status: 0, message: 'Search Console could not be reached.' };
+    return { ok: false, status: 0, message: 'Search Console could not be reached.', body: '' };
   }
 }
 
@@ -178,25 +241,55 @@ export async function onRequestGet(context: { request: Request; env: StudioEnv; 
 
   // The property. Google requires the exact string it knows: a domain property is
   // `sc-domain:example.com`, a URL-prefix property is the URL with its slash.
-  let sites: string[] = [];
-  try {
-    const res = await fetchImpl(`${API}/sites`, {
-      headers: { Authorization: `Bearer ${access.token}` },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+  const listed = await listSites(access.token, fetchImpl);
+  const sites = listed.sites;
+
+  // If Google will not even list sites, that is the answer: a query would fail in
+  // the same way and produce a report that looks empty instead of unreadable.
+  if (!listed.ok && !url.searchParams.get('site')) {
+    return jsonResponse({
+      ok: true,
+      connected: true,
+      configured: true,
+      source: 'search-console',
+      note: SOURCE_NOTE,
+      days,
+      sites: [],
+      diagnosis: listed.diagnosis,
+      message: listed.diagnosis?.message ?? 'Search Console could not be read.',
     });
-    if (res.ok) {
-      const data = (await res.json()) as { siteEntry?: Array<{ siteUrl?: string; permissionLevel?: string }> };
-      sites = (data.siteEntry ?? []).map((entry) => entry.siteUrl ?? '').filter(Boolean);
-    }
-  } catch {
-    // A site list failure should not stop a query for a property we were given.
+  }
+
+  // Connected, but leomabuku.me is not in the list Google returns. An empty list
+  // and a list of other people's properties are the same problem for this account:
+  // the property is not verified for it. Saying so beats an empty table that reads
+  // as "no traffic".
+  const readableForUs = sites.some((site) => site.includes('leomabuku.me'));
+  if (listed.ok && !readableForUs) {
+    return jsonResponse({
+      ok: true,
+      connected: true,
+      configured: true,
+      source: 'search-console',
+      note: SOURCE_NOTE,
+      days,
+      sites,
+      diagnosis: {
+        problem: 'no_access',
+        message:
+          sites.length === 0
+            ? 'Google returned no Search Console properties for the authorised account. Verify leomabuku.me in Search Console with that same Google account, then reload.'
+            : `The authorised Google account can see ${sites.length} Search Console propert${
+                sites.length === 1 ? 'y' : 'ies'
+              }, but none for leomabuku.me. Verify leomabuku.me for that account, or connect the account that owns it.`,
+        fixUrl: 'https://search.google.com/search-console',
+      },
+      message: 'leomabuku.me is not among the properties this account can read.',
+    });
   }
 
   const explicit = url.searchParams.get('site');
-  const preferred =
-    explicit ??
-    sites.find((site) => site.includes('leomabuku.me')) ??
-    (sites.length > 0 ? sites[0] : 'sc-domain:leomabuku.me');
+  const preferred = explicit ?? sites.find((site) => site.includes('leomabuku.me')) ?? sites[0];
 
   // Search Console data is final up to about three days ago, so the window ends
   // there. Presenting today's number would show a figure that is still moving.
@@ -263,6 +356,7 @@ export async function onRequestGet(context: { request: Request; env: StudioEnv; 
       period: { startDate, endDate },
       message: totals.message,
       error: 'query_failed',
+      diagnosis: diagnoseGoogleFailure(totals.status, totals.body),
     });
   }
 

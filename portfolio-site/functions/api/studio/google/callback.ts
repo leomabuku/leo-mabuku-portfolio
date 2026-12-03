@@ -27,6 +27,17 @@ import {
 const STATE_COOKIE = 'studio_google_state';
 const SERVICE_COOKIE = 'studio_google_service';
 
+/**
+ * Google reports a disabled API as this string, both in the authorisation error
+ * and in the token exchange. It is the single most likely failure right after the
+ * first attempt, because creating the OAuth client does not enable the API.
+ */
+const API_DISABLED = 'access_denied_and_api_not_enabled';
+
+export function searchConsoleApiUrl(): string {
+  return 'https://console.cloud.google.com/apis/library/searchconsole.googleapis.com';
+}
+
 function redirectTo(origin: string, service: string, outcome: string): Response {
   const target = new URL(`${origin}/studio/`);
   target.searchParams.set('section', 'analytics');
@@ -69,6 +80,7 @@ export async function onRequestGet(context: { request: Request; env: StudioEnv }
   const googleError = url.searchParams.get('error');
   if (googleError) {
     await writeAuditLog(env, session.login, 'google.connect', typed, `Google returned ${googleError}`);
+    if (googleError === API_DISABLED) return redirectTo(origin, typed, 'api_disabled');
     return redirectTo(origin, typed, googleError === 'access_denied' ? 'cancelled' : 'refused');
   }
 

@@ -416,3 +416,63 @@ describe('the search console tab', () => {
     expect(text()).not.toContain('9999');
   });
 });
+
+describe('when Google is connected but cannot read the property', () => {
+  const stubDiagnosis = (diagnosis: unknown, extra: Record<string, unknown> = {}) => {
+    stub(report());
+    const original = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).includes('/api/studio/search-console')) {
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              connected: true,
+              configured: true,
+              source: 'search-console',
+              note: "Search Console data is measured by Google. It is not this site's own visit data.",
+              diagnosis,
+              ...extra,
+            })
+          );
+        }
+        return original(input as RequestInfo, init);
+      })
+    );
+  };
+
+  const openTab = async () => {
+    await renderAnalytics(panel);
+    tab('search');
+    await vi.waitFor(() => {
+      if ((panel.textContent ?? '').includes('Loading Search Console')) throw new Error('still loading');
+    });
+  };
+
+  it('shows the disabled API with a link to the library page', async () => {
+    stubDiagnosis({
+      problem: 'api_disabled',
+      message: 'The Search Console API is not enabled on the Google Cloud project. Creating the OAuth client does not enable it.',
+      fixUrl: 'https://console.cloud.google.com/apis/library/searchconsole.googleapis.com',
+    });
+    await openTab();
+    expect(panel.querySelector('[data-sc-diagnosis="api_disabled"]')).not.toBeNull();
+    expect(text()).toContain('Creating the OAuth client does not enable it');
+    expect(panel.querySelector('a[href*="searchconsole.googleapis.com"]')).not.toBeNull();
+    // And it offers the reconnect, because that is the next step after the fix.
+    expect(panel.querySelector('a[href*="google/connect"]')).not.toBeNull();
+    expect(text()).not.toContain('0 impressions');
+  });
+
+  it('shows a verification problem as a verification problem', async () => {
+    stubDiagnosis({
+      problem: 'no_access',
+      message: 'Google returned no Search Console properties for the authorised account. Verify leomabuku.me in Search Console with that same Google account, then reload.',
+      fixUrl: 'https://search.google.com/search-console',
+    });
+    await openTab();
+    expect(text()).toContain('Verify leomabuku.me');
+    expect(panel.querySelector('a[href*="search.google.com/search-console"]')).not.toBeNull();
+  });
+});

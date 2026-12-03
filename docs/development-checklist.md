@@ -229,6 +229,33 @@ only thing left is Leo's Google authorisation, so it is marked built-but-unautho
 rather than complete. Step 8 is partial and step 10 (technical health) is held with
 Goal 6.
 
+### Search Console: what is left
+
+Leo created the Google Cloud project `Portfolio` and a Web-application OAuth
+client on 3 December 2026. Two settings are not visible in the screenshots and
+both fail in ways that look like a bug rather than a missing switch:
+
+1. **The Search Console API must be enabled** on the project (APIs & Services →
+   Library → Search Console API → Enable). Creating an OAuth client does not do
+   it. If it is off, Google sends Leo back with `api_disabled` and the Studio
+   links straight to the library page.
+2. **The consent screen must be published, not left in Testing.** In Testing a
+   refresh token expires after 7 days, so the connection would appear to work and
+   then die silently a week later. Publishing needs the `webmasters.readonly`
+   scope on the consent screen and Leo as the only user.
+
+The redirect URI must be registered exactly, including the query string:
+`https://leomabuku.me/api/studio/google/callback?service=search-console`.
+
+Then: Studio → Analytics → Search Console → Connect. The report reads the
+property automatically from the list Google returns, so a URL-prefix property
+works as well as a domain one.
+
+Failures are now diagnosed rather than reported as one message: API disabled, no
+access to the property, an expired Testing-mode token, and an unreachable API each
+say what they are and link to the page that fixes them. Two of those cases were
+found by the tests for this section, not by reasoning about the code.
+
 ### AI providers
 
 NVIDIA NIM, SambaNova and Cohere were added on Leo's instruction, each through its
@@ -249,7 +276,7 @@ per calendar day, which would have overstated a monthly allowance by thirty time
 | 5.1 | Keep collecting first-party visits, and keep them readable | Completed | `visit_events` with a 6-column migration; `db/schema.sql` regenerated; 8 event types and 7 acquisition sources in `src/lib/events.ts` |
 | 5.2 | Traffic sources and referrers, grouped by what they mean | Completed | `classifySource` + `platformFor`, normalised host; **no referrer is `unknown`, never `direct`**; `api/studio/analytics` returns `acquisition` and `referrers` |
 | 5.3 | Per-page, per-article and per-project interest | Completed | `projects` and `articles` in the report, built from page paths plus the project index; verified live against a seeded D1 |
-| 5.4 | Google Search Console: impressions, clicks, CTR, position, queries, pages, countries, devices, sitemaps | **Built; awaiting Leo's authorisation** | Code and 20 tests done: `api/studio/search-console`, `api/studio/google/{connect,callback}`, encrypted refresh token, its own Analytics tab. Blocked only on the Google Cloud OAuth client and one browser authorisation. Until then the tab says what is missing, by name |
+| 5.4 | Google Search Console: impressions, clicks, CTR, position, queries, pages, countries, devices, sitemaps | **Built; OAuth client created, connection not yet made** | 26 tests: `api/studio/search-console`, `api/studio/google/{connect,callback}`, AES-GCM encrypted refresh token, its own Analytics tab. Leo created the Cloud project and OAuth client on 3 December; the remaining step is the message flow in §"Search Console: what is left" |
 | 5.5 | One screen that answers "what is being read, and from where" | Completed | Two screens: Web intelligence (Overview, Where from, Content, What they did) and Analytics → Recommendations; comparisons never render a percentage from a zero base; under 10 events is labelled too few to call a trend |
 | 5.6 | Technical health: uptime, response times, Core Web Vitals, broken links, sitemap health | Not Started | Coordinated with Goal 6 so monitoring is not built twice. Labels implemented / scheduled / sampled / unavailable |
 | 5.7 | AI-powered analytics over the real report | Completed (analysis) | Analysis mode: Observation, Evidence with metric + date range + source, Interpretation, Recommendation, Expected impact, Confidence and priority; facts separated from hypotheses; findings saved as recommendations |
