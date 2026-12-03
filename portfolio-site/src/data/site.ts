@@ -98,7 +98,12 @@ export const projectSchema = z.object({
   liveDemo: z.string().url().nullable(),
   cover: z.string().nullable(),
   coverAlt: z.string(),
-  updatedOn: z.string().optional(),
+  // ISO date only. `updatedOn` is parsed by Intl on the case study page, and a
+  // human-written date there produced "Invalid time value" in the built HTML.
+  updatedOn: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'updatedOn must be an ISO date, e.g. 2026-12-03')
+    .optional(),
   updateSummary: z.string().optional(),
   media: z.array(mediaSchema).optional(),
   problem: z.string().min(1),
