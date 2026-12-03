@@ -162,6 +162,7 @@ describe('reading the repository', () => {
   });
 
   it('says so when D1 is not bound', async () => {
+    stubGitHub({});
     const result = await investigate({
       question: 'anything',
       wantsData: false,
@@ -169,6 +170,22 @@ describe('reading the repository', () => {
       cookie: null,
       origin: 'https://leomabuku.me',
     });
+    expect(result.problems.join(' ')).toContain('D1 is not bound');
+  });
+
+  it('reports missing D1 even when an automatic live map succeeds', async () => {
+    const result = await investigate({
+      question: 'contact endpoint', wantsData: false,
+      env: { STUDIO_SESSION_SECRET: SECRET } as never, cookie: null, origin: 'https://leomabuku.me',
+      fetchImpl: (async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/commits/')) return Response.json({ sha: 'abcdef1234567' });
+        if (url.includes('/git/trees/')) return Response.json({ tree: [{ type: 'blob', path: 'portfolio-site/functions/api/contact.ts' }] });
+        return Response.json({ content: base64('export const onRequestPost = () => {};') });
+      }) as typeof fetch,
+    });
+    expect(result.commit).toBe('abcdef1234567');
+    expect(result.files).toHaveLength(1);
     expect(result.problems.join(' ')).toContain('D1 is not bound');
   });
 

@@ -106,7 +106,7 @@ export function windowFor(question: string): number {
 
 async function readStoredMap(env: StudioEnv): Promise<{ map: RepoMap | null; problem: string | null }> {
   const db = env.STUDIO_DB;
-  if (!db) return { map: null, problem: 'D1 is not bound, so the repository map cannot be read.' };
+  if (!db) return { map: null, problem: 'D1 is not bound, so repository maps cannot be cached across requests. Live GitHub checks can still run.' };
   try {
     const row = await db
       .prepare('SELECT value FROM studio_state WHERE key = ?')
@@ -178,7 +178,7 @@ export async function investigate(input: InvestigateInput): Promise<Investigatio
   const { map, problem } = await currentMap(input.env, stored.map, fetchImpl);
   if (problem) { problems.push(problem); stale = true; staleReason = problem; }
   else if (map) stale = false;
-  if (!map && stored.problem) problems.push(stored.problem);
+  if (stored.problem && (!map || !input.env.STUDIO_DB)) problems.push(stored.problem);
 
   if (map && Array.isArray(map.files)) {
     usedMap = true;
