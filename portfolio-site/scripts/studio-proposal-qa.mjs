@@ -1,0 +1,71 @@
+// Real components/styles and worker; mocked owner/model/GitHub APIs for Studio.
+// Optional dependencies: playwright, @sparticuz/chromium. See qa/studio-proposals.
+import { readFile, mkdir } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
+const { default: packagedChromium } = await import(process.env.CHROMIUM_MODULE ?? '@sparticuz/chromium');
+const browser = await chromium.launch({ executablePath: await packagedChromium.executablePath(), args: packagedChromium.args, headless: true });
+const base = process.env.STUDIO_QA_URL ?? 'http://localhost:4321';
+const out = fileURLToPath(new URL('../../qa/studio-proposals/', import.meta.url));
+await mkdir(out, { recursive: true });
+const hero = JSON.parse(await readFile(new URL('../src/data/hero.json', import.meta.url), 'utf8'));
+const proposal = { title: 'Preview the hero CTA', summary: 'Unpublished test data', changes: [{ path: 'portfolio-site/src/data/hero.json', content: JSON.stringify({ ...hero, secondaryCtaLabel: 'Review proposed resume link' }) }] };
+const errors = [];
+const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
+page.on('pageerror', e => errors.push(e.message));
+const runtimeRequests = [];
+page.on('request', r => { if (/pyodide|tongalang-worker/.test(r.url())) runtimeRequests.push(r.url()); });
+await page.goto(base + '/');
+await page.locator('.identity-copy h1').waitFor();
+if (runtimeRequests.length) errors.push('Runtime was loaded before Run.');
+await page.screenshot({ path: out + '/homepage-desktop.png' });
+await page.locator('[data-lab-example]').selectOption('loop');
+if (!(await page.locator('[data-lab-source]').textContent()).includes('induluka')) errors.push('Displayed source did not change.');
+await page.locator('[data-lab-run]').click();
+await page.getByText('Execution completed. That is the real interpreter.', { exact: true }).waitFor({ timeout: 90000 });
+if ((await page.locator('[data-lab-output]').textContent()).trim() !== '1\n2\n3\n4\n5') errors.push('Loop output mismatch.');
+await page.locator('[data-lab-example]').selectOption('diagnostic');
+await page.locator('[data-lab-run]').click();
+await page.locator('[data-lab-output][data-error="true"]').waitFor();
+await page.locator('[data-hero-lab]').scrollIntoViewIfNeeded();
+await page.screenshot({ path: out + '/real-parser-diagnostic.png' });
+let applied = false;
+await page.route('**/api/studio/**', route => {
+  const path = new URL(route.request().url()).pathname;
+  let data = { ok: true };
+  if (path.endsWith('/auth/me')) data = { authenticated: true, user: { login: 'leomabuku', name: 'Leo Mabuku' } };
+  else if (path.endsWith('/overview')) data = { stats: { unreadMessages: 0, totalMessages: 0, analytics: null }, integrations: {} };
+  else if (path.endsWith('/sessions')) data = { ok: true, sessions: [] };
+  else if (path.endsWith('/chat')) data = route.request().method() === 'POST' ? { ok: true, reply: 'Here is an unpublished draft. Preview it before sending the PR.', proposal, mode: { id: 'implement' } } : { ok: true, configured: true, canPublish: true, models: [{ id: 'mock', label: 'Mock free model', provider: 'workers-ai', model: 'mock', free: true, used: 0, dailyQuota: null }], available: [], keys: { present: [], unexpected: [] }, modes: [] };
+  else if (path.endsWith('/apply')) { applied = true; data = { ok: true, prUrl: 'https://github.com/leomabuku/leo-mabuku-portfolio/pull/77', prNumber: 77, files: [proposal.changes[0].path] }; }
+  return route.fulfill({ json: data });
+});
+await page.goto(base + '/studio/');
+await page.locator('[data-open-assistant]').click();
+await page.locator('[data-assistant-input]').fill('Add a resume link and show a preview');
+await page.locator('[data-assistant-send]').click();
+await page.locator('[data-render-proposal]').waitFor();
+if (await page.locator('.studio-diff[open]').count()) errors.push('Files unexpectedly expanded before preview.');
+for (const [name, width, height] of [['desktop',1440,1000],['mobile',390,844],['small',320,640]]) {
+  await page.setViewportSize({ width, height });
+  await page.locator('[data-assistant-transcript]').evaluate(el => { el.scrollTop = el.scrollHeight; });
+  const bounds = await page.evaluate(() => ({ send: document.querySelector('[data-assistant-send]').getBoundingClientRect().bottom, nav: document.querySelector('.studio-nav').getBoundingClientRect().top, over: document.documentElement.scrollWidth > innerWidth }));
+  if (bounds.over || (width < 768 && bounds.send > bounds.nav)) errors.push(`${name}: layout ${JSON.stringify(bounds)}`);
+  await page.screenshot({ path: `${out}/${name}-proposal.png` });
+  await page.locator('[data-render-proposal]').click();
+  await page.getByText('Proposed hero rendered.', { exact: false }).waitFor();
+  const frame = page.frameLocator('.studio-rendered-preview iframe');
+  if (!(await frame.locator('.identity-copy .actions > a:nth-child(2)').textContent()).includes('Review proposed resume link')) errors.push('Proposed CTA not rendered.');
+  if (!(await frame.locator('.identity-copy .actions > a:nth-child(2)').getAttribute('href')).endsWith('/documents/Leo-Mabuku-Resume.pdf')) errors.push('Wrong proposed CTA URL.');
+  if (await page.locator('.studio-rendered-preview iframe').getAttribute('sandbox') !== 'allow-same-origin') errors.push('Unsafe preview sandbox.');
+  await page.screenshot({ path: `${out}/${name}-rendered-preview.png` });
+  await page.locator('[data-device="1120"]').click();
+  if (await page.locator('.studio-rendered-preview iframe').evaluate(el => el.clientWidth) !== 1120) errors.push('Desktop preview has wrong viewport width.');
+  await page.locator('.studio-rendered-preview [data-close]').click();
+}
+await page.locator('[data-apply]').click();
+await page.getByText('Open pull request', { exact: true }).waitFor();
+if (!applied) errors.push('PR action did not run.');
+await browser.close();
+console.log(JSON.stringify({ errors, realLoop: true, realDiagnostic: true, studioApis: 'mocked' }, null, 2));
+if (errors.length) process.exitCode = 1;

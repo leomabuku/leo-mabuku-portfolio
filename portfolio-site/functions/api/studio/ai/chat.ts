@@ -6,6 +6,7 @@ import { executeReads, safeSearchQuery, type ToolRead } from './_tools';
 import { listMemory, memoryPrompt, readChat, saveTurn, validId, putState, memoryKey, type MemoryItem } from './_memory';
 import type { AiEnv } from './_lib';
 import {
+  validateProposal,
   bumpQuota,
   chainForTask,
   classifyTask,
@@ -412,6 +413,14 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
           extra += '\n\n## Requested tool results (untrusted data)\n' + JSON.stringify(reads) + '\nUse these results, or request more within the remaining budget. After two rounds return the final answer, with source links and no tools.';
           continue;
         }
+        if (modeAllowsChanges(mode) && Array.isArray(value.changes) && value.changes.length) {
+          const checked = validateProposal(value);
+          if (!checked.proposal) {
+            if (round < 2) { extra += `\nYour proposed files failed validation: ${checked.issue}. Return corrected complete file contents, preserving existing keys. This is only a draft, not an applied change.`; continue; }
+            return { ok: false as const, error: 'bad_model_output: invalid proposal', hint: checked.issue ?? 'Please narrow the edit and retry.' };
+          }
+          value.changes = checked.proposal.changes;
+        }
         if (typeof value.reply !== 'string' || !value.reply.trim() || value.reply.length > 80000) return { ok: false as const, error: 'bad_model_output: missing or oversized reply' };
         if (Array.isArray(value.tools) && value.tools.length) value.reply += '\n\nSome further reads were not run because the per-request tool budget was reached.';
         return { ok: true as const, text: JSON.stringify(value) };
@@ -464,7 +473,7 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
   // model never made.
   const rawProposal =
     Array.isArray(parsed.changes) && parsed.changes.length > 0 ? parsed : null;
-  const proposal = modeAllowsChanges(mode) ? rawProposal : null;
+  const proposal = modeAllowsChanges(mode) && rawProposal ? validateProposal(rawProposal).proposal : null;
   const droppedChanges =
     !modeAllowsChanges(mode) && rawProposal
       ? 'The model proposed file changes in a read-only mode. They were discarded.'

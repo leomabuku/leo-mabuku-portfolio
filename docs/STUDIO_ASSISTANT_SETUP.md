@@ -19,6 +19,16 @@ Preference learning is enabled by default under the owner's latest authorization
 Learned items show their source and remembered wording, are shared with all selected models, and can be edited or forgotten. Editing makes an item explicitly approved. Forgetting suppresses the identical normalised preference from automatic relearning (bounded to the last 100 suppressions). At most 20 learned items, 40 total memories; newer learned preferences replace the same learned category, never a manually approved item. Disabling learning stops new learning, not use of previously saved items; forget those separately if desired. Current user instructions override old preferences. The successful chat response reports a new learned item, and the UI displays a notice linking its management to Settings. This is shared context, **not model training**. Only the remembered preference wording is retained as evidence, not the whole original message.
 
 
+## Proposal publishing and rendered previews
+
+The assistant previously listed `hero.json` among array files even though the homepage and Site Editor use an object. The shared `validateHomeHero` contract now governs the build, Site Editor, assistant proposal validation and browser preview. Other list files still require arrays. Malformed model drafts receive bounded correction attempts before a proposal can reach the UI; apply revalidates independently and still creates an atomic branch/PR, never a direct master update.
+
+**Preview change** is available before the collapsed file details. For `hero.json`, it opens an isolated copy of the published `/` document, retains the actual site's markup/styles/assets, and changes the corresponding text, headline, image and link nodes from the proposed JSON. Phone and Desktop set real iframe viewport widths. It is explicitly an **unpublished static content overlay**, not a new Astro build, production change or runtime test. The iframe has same-origin DOM access for the trusted Studio renderer but no scripts/forms/navigation. No model HTML is evaluated. A changed/stale template or unsupported file is reported, not silently presented as rendered.
+
+For other files, or full build verification, send the draft as a PR, then select **Preview PR build**. The authenticated lookup reads this repository's PR head and its successful Cloudflare Pages check, then offers the actual project preview URL. Pending/failed builds have distinct messages; no branch URL is guessed. Cloudflare Access may still require sign-in. A hosted preview is not proof that the PR was merged.
+
+The approved homepage recommendations add SubTrack BH's existing 37-paying-subscriber service to the introduction, resume/contact links, and selectable arithmetic/loop/intentional-syntax-error lab examples. All examples use the unchanged pinned TongaLang interpreter; no runtime is downloaded until Run. The diagnostic example is deliberately invalid and must show the interpreter's real error, not a canned result.
+
 ## Pages bindings
 
 Keep the existing owner authentication, same-origin checks and review/publish gates. Never put keys in browser code or Git.

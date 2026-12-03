@@ -2126,3 +2126,22 @@ body.studio-sheet-open { overflow: hidden; }
   .studio-sidebar-foot { flex-shrink: 0; }
 }
 .studio-source-gap { color: var(--st-danger); font-size: .75rem; }
+
+/* Unpublished data applied to the real published document, not a mock card. */
+.studio-proposal-preview-action { display:flex; align-items:center; flex-wrap:wrap; gap:.7rem; margin-block:1rem; }
+.studio-proposal-preview-action small { color:var(--st-muted); font-size:.75rem; max-width:36rem; }
+.studio-rendered-preview { width:min(1280px,96vw); max-width:96vw; max-height:94dvh; padding:1rem; border:1px solid var(--st-border); border-radius:14px; color:var(--st-text); background:var(--st-bg); overflow:auto; }
+.studio-rendered-preview::backdrop { background:#000c; }
+.studio-rendered-preview > header { display:flex; align-items:start; justify-content:space-between; gap:1rem; }
+.studio-rendered-preview header p, .studio-rendered-preview [role=status] { color:var(--st-muted); font-size:.8rem; }
+.studio-preview-actions { display:flex; gap:.5rem; margin-block:.7rem; }
+.studio-preview-actions [aria-pressed=true] { border-color:var(--st-accent); color:var(--st-accent); }
+.studio-preview-viewport { width:100%; overflow:hidden; background:#080e1c; border:1px solid var(--st-border-soft); }
+.studio-preview-viewport iframe { display:block; border:0; transform-origin:top left; max-width:none; background:#080e1c; }
+@media(max-width:767px) { .studio-rendered-preview { padding:.7rem; } }
+/* Size the mobile conversation from actual grid rows, not a guessed header
+   height: browser chrome/large text must not hide the send button under tabs. */
+@media(max-width:767px) {
+  .studio-shell:has(.studio-main-chat) { height:100dvh; min-height:0; grid-template-rows:auto minmax(0,1fr); padding-bottom:calc(72px + env(safe-area-inset-bottom)); }
+  .studio-shell .studio-main-chat { height:auto; min-height:0; padding-bottom:.5rem; }
+}

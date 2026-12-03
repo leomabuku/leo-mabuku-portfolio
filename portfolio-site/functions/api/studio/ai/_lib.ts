@@ -1,3 +1,4 @@
+import { validateHomeHero } from '../../../../src/lib/home-hero';
 import { capabilityScore } from './_routing';
 import type { WebEnv } from './_web-providers';
 import { validateArticle } from '../_lib/articles';
@@ -1175,7 +1176,6 @@ const ARRAY_DATA_FILES = new Set([
   'portfolio-site/src/data/certifications.json',
   'portfolio-site/src/data/skillGroups.json',
   'portfolio-site/src/data/hackathons.json',
-  'portfolio-site/src/data/hero.json',
 ]);
 
 /* ---------------------------------------------------------------------------
@@ -1287,7 +1287,8 @@ function checkContent(change: ProposedChange): string | null {
       return 'invalid JSON';
     }
     if (!parsed || typeof parsed !== 'object') return 'JSON must be an object or array';
-    // Most data files are arrays of records; profile.json is the only object.
+    // The hero and profile are objects; list sections stay arrays.
+    if (change.path.endsWith('/hero.json')) { const checked = validateHomeHero(parsed); if (checked.ok === false) return checked.issue; }
     const expectArray = ARRAY_DATA_FILES.has(change.path);
     if (expectArray && !Array.isArray(parsed)) return 'this file must stay a JSON array';
     if (!expectArray && Array.isArray(parsed)) return 'JSON must be an object';

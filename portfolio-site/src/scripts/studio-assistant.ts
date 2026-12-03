@@ -1,3 +1,4 @@
+import { openProposalPreview } from './studio-proposal-preview';
 import { renderAssistantMarkdown, downloadArtifact, type TextArtifact } from './studio-markdown';
 import { bindAssistantMemory } from './studio-assistant-memory';
 /**
@@ -161,81 +162,6 @@ function diffStats(content: string): { lines: number; bytes: number } {
  * the shapes the assistant may write are handled; anything else falls back to
  * the raw diff.
  */
-function previewProposal(file: ProposedChange): string | null {
-  if (!file.path.endsWith('.json')) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(file.content);
-  } catch {
-    return null;
-  }
-  const section = file.path.split('/').pop()?.replace('.json', '') ?? '';
-
-  const card = (title: string, meta: string, body: string) => `
-    <article class="pv-card">
-      <div class="pv-card-head"><h4>${escapeHtml(title)}</h4><span>${escapeHtml(meta)}</span></div>
-      ${body ? `<p>${escapeHtml(body)}</p>` : ''}
-    </article>`;
-
-  if (section === 'profile' && parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-    const p = parsed as Record<string, string>;
-    return `
-      <div class="pv-profile">
-        <p class="pv-eyebrow">${escapeHtml(p.availability || 'Available')}</p>
-        <h3>${escapeHtml(p.name || 'Leo Mabuku')}</h3>
-        <p class="pv-title">${escapeHtml(p.title || '')}</p>
-        <p class="pv-status">${escapeHtml(p.status || '')}</p>
-        <p class="pv-body">${escapeHtml(p.intro || '')}</p>
-        <p class="pv-meta">${escapeHtml(p.location || '')}${p.email ? ` · ${escapeHtml(p.email)}` : ''}</p>
-      </div>`;
-  }
-
-  if (!Array.isArray(parsed)) return null;
-
-  if (section === 'projects') {
-    const projects = parsed as Array<Record<string, unknown>>;
-    return projects
-      .slice(0, 6)
-      .map((p) =>
-        card(
-          String(p.name ?? 'Untitled project'),
-          `${String(p.year ?? '')}${p.status ? ` · ${String(p.status)}` : ''}`,
-          String(p.shortDescription ?? '')
-        )
-      )
-      .join('');
-  }
-
-  if (section === 'experience') {
-    const roles = parsed as Array<Record<string, unknown>>;
-    return roles
-      .slice(0, 6)
-      .map((r) => card(String(r.role ?? r.title ?? 'Role'), String(r.company ?? ''), String(r.summary ?? r.description ?? '')))
-      .join('');
-  }
-
-  if (section === 'skillGroups') {
-    const groups = parsed as Array<Record<string, unknown>>;
-    return groups
-      .map((g) => {
-        const skills = Array.isArray(g.skills) ? (g.skills as unknown[]).map(String) : [];
-        return card(String(g.title ?? g.name ?? 'Skills'), `${skills.length} skills`, skills.join(', '));
-      })
-      .join('');
-  }
-
-  return parsed
-    .slice(0, 6)
-    .map((item) => {
-      const row = (item ?? {}) as Record<string, unknown>;
-      const title = String(row.title ?? row.name ?? row.role ?? row.company ?? 'Entry');
-      const meta = String(row.year ?? row.date ?? row.issuer ?? row.organisation ?? row.organization ?? '');
-      const body = String(row.description ?? row.summary ?? row.dek ?? '');
-      return card(title, meta, body);
-    })
-    .join('');
-}
-
 export interface AssistantHandle {
   mount(container: HTMLElement): Promise<void>;
   continueBuild(id: string): void;
@@ -445,7 +371,7 @@ export function createAssistant(): AssistantHandle {
     const body = files
       .map((change, fileIndex) => {
         const stats = diffStats(change.content);
-        const open = files.length === 1 && stats.lines <= 40;
+        const open = false; // Rendered preview comes first; files remain inspectable.
         return `
         <details class="studio-diff" ${open ? 'open' : ''}>
           <summary>
@@ -459,15 +385,7 @@ export function createAssistant(): AssistantHandle {
       })
       .join('');
 
-    const previews = files.map(previewProposal).filter((html): html is string => Boolean(html));
-    const previewBlock =
-      previews.length > 0
-        ? `<div class="studio-proposal-preview">
-            <p class="studio-eyebrow" style="margin:0 0 0.55rem;">How it will look on the site</p>
-            <div class="pv-frame"><div class="pv-page">${previews.join('')}</div></div>
-            <p class="studio-muted" style="margin:0.5rem 0 0;font-size:0.78rem;">Live preview of the wording you proposed. The real page also shows layout, which is unchanged by this edit.</p>
-          </div>`
-        : '';
+    const previewBlock = `<div class="studio-proposal-preview-action"><button type="button" class="studio-btn secondary" data-render-proposal="${index}"><i class="ph ph-eye" aria-hidden="true"></i> Preview change</button><small>See unpublished hero edits in the real site layout. Other files need the Cloudflare PR build.</small></div>`;
 
     return `
       <div class="studio-proposal" data-proposal="${index}">
@@ -493,13 +411,13 @@ export function createAssistant(): AssistantHandle {
         <div style="display:flex;gap:0.6rem;align-items:center;flex-wrap:wrap;margin-top:0.9rem;">
           ${
             applied
-              ? `<a class="studio-btn secondary" href="${escapeHtml(applied.prUrl || 'https://github.com/leomabuku/leo-mabuku-portfolio/pulls')}" target="_blank" rel="noopener">${applied.prUrl ? 'Open pull request' : 'Open GitHub'}</a>`
+              ? `<a class="studio-btn secondary" href="${escapeHtml(applied.prUrl || 'https://github.com/leomabuku/leo-mabuku-portfolio/pulls')}" target="_blank" rel="noopener">${applied.prUrl ? 'Open pull request' : 'Open GitHub'}</a>${applied.prNumber ? `<button type="button" class="studio-btn secondary" data-pr-build="${index}">Preview PR build</button>` : ''}`
               : `<button type="button" class="studio-btn" data-apply="${index}" ${status.canPublish ? '' : 'disabled'}>${
                   status.canPublish ? 'Send to GitHub as PR' : 'Add GITHUB_TOKEN to publish'
                 }</button>
                  <button type="button" class="studio-btn secondary" data-refine="${index}">Ask for a tweak</button>`
           }
-          <span class="studio-muted" data-apply-status="${index}" style="font-size:0.82rem;"></span>
+          <span class="studio-muted" data-apply-status="${index}" role="status" style="font-size:0.82rem;"></span>
         </div>
       </div>`;
   }
@@ -669,7 +587,7 @@ export function createAssistant(): AssistantHandle {
    */
   function renderPreview(entry: ChatEntry, index: number): string {
     const preview = entry.preview;
-    if (!preview) return '';
+    if (!preview || entry.proposal) return '';
     const route = preview.route || '/';
 
     const fields = preview.fields
@@ -686,7 +604,7 @@ export function createAssistant(): AssistantHandle {
     return `
       <div class="studio-preview" data-preview="${index}">
         <div class="studio-preview-head">
-          <p class="studio-eyebrow" style="margin:0;">How it will look</p>
+          <p class="studio-eyebrow" style="margin:0;">Published page comparison</p>
           <div class="studio-preview-tools">
             <button type="button" class="studio-btn secondary" data-preview-width="phone" aria-pressed="false">Phone</button>
             <button type="button" class="studio-btn secondary" data-preview-width="desktop" aria-pressed="true">Desktop</button>
@@ -969,6 +887,27 @@ export function createAssistant(): AssistantHandle {
       };
     });
 
+    container.querySelectorAll<HTMLButtonElement>('[data-pr-build]').forEach(button => {
+      button.onclick = async () => {
+        const index = Number(button.dataset.prBuild); const pr = entries[index]?.applied?.prNumber;
+        const output = container.querySelector<HTMLElement>(`[data-apply-status="${index}"]`);
+        if (!pr || !output) return;
+        button.disabled = true; output.textContent = 'Checking Cloudflare preview…';
+        try {
+          const response = await fetch(`/api/studio/ai/preview?pr=${pr}`); const data = await response.json();
+          if (!response.ok || !data.ok || !data.url) output.textContent = data.message ?? 'Preview not ready.';
+          else if (/^https:\/\/[a-z0-9-]+\.leo-mabuku-portfolio\.pages\.dev$/i.test(data.url)) {
+            const link = document.createElement('a'); link.href = data.url; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Open the actual PR site preview ↗'; link.className = 'studio-plain-link'; output.replaceChildren(link);
+          } else output.textContent = 'The preview URL was not recognised. Review the Cloudflare check on GitHub.';
+        } catch { output.textContent = 'Could not check the build. Open the Cloudflare check on the pull request.'; }
+        finally { button.disabled = false; }
+      };
+    });
+
+    container.querySelectorAll<HTMLButtonElement>('[data-render-proposal]').forEach(button => {
+      button.onclick = () => { const entry = entries[Number(button.dataset.renderProposal)]; if (entry?.proposal) openProposalPreview(entry.proposal.changes); };
+    });
+
     container.querySelectorAll<HTMLButtonElement>('[data-apply]').forEach((btn) => {
       btn.onclick = async () => {
         const index = Number(btn.dataset.apply);
@@ -977,6 +916,7 @@ export function createAssistant(): AssistantHandle {
         const statusEl = container.querySelector<HTMLElement>(`[data-apply-status="${index}"]`);
         btn.disabled = true;
         if (statusEl) statusEl.textContent = 'Creating branch and pull request…';
+        try {
         const res = await fetch('/api/studio/ai/apply', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -999,6 +939,7 @@ export function createAssistant(): AssistantHandle {
           return;
         }
         render(container);
+        } catch { if (statusEl) statusEl.textContent = 'Could not confirm the GitHub result. Check your pull requests before retrying; the request may have reached GitHub.'; btn.disabled = false; }
       };
     });
   }

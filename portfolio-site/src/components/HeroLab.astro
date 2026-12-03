@@ -1,5 +1,5 @@
 ---
-import { heroProgramLines as program, heroWords as words } from '../data/hero-lab';
+import { heroProgramLines as program, heroWords as words, heroPrograms } from '../data/hero-lab';
 ---
 
 <section class="hero-lab" data-hero-lab aria-labelledby="hero-lab-title">
@@ -27,10 +27,10 @@ import { heroProgramLines as program, heroWords as words } from '../data/hero-la
 
   <figure class="lab-code">
     <figcaption>
-      <span>main.tg</span>
-      <span>6 lines · the real thing</span>
+      <label class="lab-example-label">Example<select data-lab-example aria-label="TongaLang example">{heroPrograms.map(example => <option value={example.id}>{example.name}</option>)}</select></label>
+      <span data-lab-line-count>6 lines · the real thing</span>
     </figcaption>
-    <pre><code>{program.map((line, index) => (
+    <pre><code data-lab-source>{program.map((line, index) => (
       <span data-lab-line={index}>{line}</span>
     ))}</code></pre>
   </figure>
@@ -257,4 +257,9 @@ import { heroProgramLines as program, heroWords as words } from '../data/hero-la
       transition: none;
     }
   }
+</style>
+
+<style>
+.lab-example-label { display: grid; gap: .35rem; font: inherit; min-width: 0; }
+.lab-example-label select { width: 100%; max-width: 230px; font: inherit; font-size: .75rem; color: var(--text); background: var(--surface, #101c30); border: 1px solid var(--line-strong); padding: .45rem; border-radius: 4px; }
 </style>

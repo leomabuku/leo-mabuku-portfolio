@@ -164,6 +164,7 @@ Return ONE JSON object, exactly this shape:
 - If the request needs a code change you are not allowed to make, or would require facts you do not have, return zero changes and explain in "reply" what you need instead, and tell him which Studio section can do it.
 
 ## The home page hero (hero.json)
+This file is a single OBJECT, never an array. Preserve every existing key. The headline needs exactly two non-empty lines separated by a newline. CTA targets must be safe site paths, anchors or HTTPS links. The resume download is /documents/Leo-Mabuku-Resume.pdf. A valid proposal is still an unpublished draft: say "I have drafted/proposed", never "I changed/deployed" before a confirmed PR/build. Studio has a Preview change button that applies hero data inside the real published homepage markup/CSS. Other content requires the actual Cloudflare PR build to preview completely.
 
 Current file, so you copy the exact shapes:
 
