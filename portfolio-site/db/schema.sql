@@ -55,6 +55,35 @@ CREATE INDEX IF NOT EXISTS idx_visit_events_path ON visit_events (path, day);
 CREATE INDEX IF NOT EXISTS idx_visit_events_created ON visit_events (created_at DESC);
 
 -- ---------------------------------------------------------------------------
+-- Meaningful actions, as opposed to page loads.
+--
+-- One row per measured thing rather than a second table: every report in the
+-- intelligence work is "how many of X per Y between two dates", and X is a row
+-- here either way. Keeping it in this table means the privacy handling, the
+-- geography, the device derivation and the indexes are written once.
+--
+-- `event` is 'page_view' for every row that existed before this column did, which
+-- is what those rows are. The ALTERs below are idempotent guards: D1 has no
+-- "ADD COLUMN IF NOT EXISTS", so the runner treats a duplicate-column error as
+-- success (see schema/index.ts).
+--
+-- `target` is what the action was about: a project slug, an article slug, an
+-- outbound host, a document path. `source` is the classified acquisition channel
+-- (search, social, referral, direct, campaign) and is deliberately separate from
+-- the raw referrer_host, which is kept as evidence for how it was classified.
+-- ---------------------------------------------------------------------------
+ALTER TABLE visit_events ADD COLUMN event TEXT NOT NULL DEFAULT 'page_view';
+ALTER TABLE visit_events ADD COLUMN target TEXT;
+ALTER TABLE visit_events ADD COLUMN source TEXT;
+ALTER TABLE visit_events ADD COLUMN utm_source TEXT;
+ALTER TABLE visit_events ADD COLUMN utm_medium TEXT;
+ALTER TABLE visit_events ADD COLUMN utm_campaign TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_visit_events_event ON visit_events (event, day);
+CREATE INDEX IF NOT EXISTS idx_visit_events_target ON visit_events (target, day);
+CREATE INDEX IF NOT EXISTS idx_visit_events_source ON visit_events (source, day);
+
+-- ---------------------------------------------------------------------------
 -- Content revisions: the previous state of every published file.
 --
 -- Rollback needs the OLD content, not a description of the change. The audit

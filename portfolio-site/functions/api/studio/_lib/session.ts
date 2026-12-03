@@ -19,6 +19,13 @@ export interface StudioEnv {
   };
   /** Public site origin, used to judge cross-site requests. */
   PUBLIC_SITE_ORIGIN?: string;
+  /**
+   * Google OAuth client, used by Search Console (Goal 5) and Business Profile
+   * (Goal 8). One client serves both; each service asks for its own scope and
+   * stores its own encrypted refresh token.
+   */
+  GOOGLE_OAUTH_CLIENT_ID?: string;
+  GOOGLE_OAUTH_CLIENT_SECRET?: string;
   /** R2 bucket for uploaded images. Absent until the bucket is bound. */
   STUDIO_MEDIA?: {
     put(

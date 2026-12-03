@@ -1591,6 +1591,26 @@ body[data-page="notes"] article > .section-shell {
 .visit-sep {
   margin-inline: 0.5rem;
 }
+/* Legal links live in the footer so they are reachable from every page, which is
+   also what Google checks before an OAuth app's consent screen may go public. */
+.footer-legal {
+  display: inline-flex;
+  gap: 0.45rem;
+  margin-left: 0.25rem;
+}
+.copyright a,
+.footer-legal a {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+.copyright a:hover,
+.footer-legal a:hover,
+.copyright a:focus-visible,
+.footer-legal a:focus-visible {
+  color: var(--text);
+  border-bottom-color: currentColor;
+}
 /* Quick navigation */
 .command-palette {
   background: var(--bg);
@@ -3131,4 +3151,75 @@ html.lightbox-open {
     display: inline-flex;
     align-items: center;
   }
+}
+
+/* ------------------------------------------------------------------ legal
+   Privacy and terms are read, not skimmed: measure is capped at a comfortable
+   line length, headings are quiet, and links keep the underline so they are
+   visible without relying on colour.
+   ------------------------------------------------------------------------ */
+
+.legal {
+  max-width: 68ch;
+  margin: 0 auto;
+  padding: clamp(2.5rem, 6vw, 4rem) var(--gutter) 6rem;
+}
+
+.legal-block + .legal-block {
+  margin-top: 2.6rem;
+  padding-top: 2.6rem;
+  border-top: 1px solid var(--line);
+}
+
+.legal-block h2 {
+  margin-bottom: 0.9rem;
+  font-size: clamp(1.15rem, 2.2vw, 1.45rem);
+}
+
+.legal-block p {
+  margin-bottom: 0.9rem;
+  color: var(--text-dim);
+  font-size: 0.98rem;
+  line-height: 1.75;
+}
+
+.legal-block p:last-child {
+  margin-bottom: 0;
+}
+
+.legal-block strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.legal-block a {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+
+.legal-block a:hover {
+  text-decoration-thickness: 2px;
+}
+
+.legal-block ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+  color: var(--text-dim);
+  font-size: 0.98rem;
+  line-height: 1.8;
+}
+
+.legal-block li + li {
+  margin-top: 0.4rem;
+}
+
+.legal-block code {
+  padding: 0.1em 0.4em;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  font-family: var(--mono);
+  font-size: 0.88em;
+  color: var(--text);
 }

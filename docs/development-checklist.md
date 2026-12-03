@@ -1,6 +1,6 @@
 # Leo Studio — Development Checklist
 
-Last updated: 3 December 2026 (articles are data; article editor and SEO shipped)
+Last updated: 3 December 2026 (an article can be created in Studio end to end; Goal 3 complete)
 
 **Rule for this document:** a goal is `Completed` only when the whole goal is
 implemented, tested, and verified against the real system. Partially finished
@@ -46,7 +46,7 @@ work stays `In Progress`. Nothing here is marked complete because code exists.
 
 ## Goal 3 — Complete content management
 
-**Status: In Progress** (scoped by Leo's decision, 3 December 2026)
+**Status: Completed** (3 December 2026; navigation and footer editing deferred by Leo's decision and tracked separately as 3.7)
 
 Decision: navigation and footer stay hardcoded for now. Editable nav and footer
 are a separate, later, carefully tested change. Priority is the article editor
@@ -60,6 +60,7 @@ and SEO.
 | 3.4 | Page-level SEO: title, description, social image per article | Completed | `seo` group on the record feeds `BaseLayout`; validated (site-relative social image, no traversal). Per-article `og:type=article` |
 | 3.5 | Structured data review for articles and case studies | Completed | `BlogPosting` for articles and `SoftwareSourceCode` for case studies are now their own JSON-LD nodes. Both used to be spread into the site-wide `Person` node, which told search engines the *person* was called "From an Idea to TongaLang" |
 | 3.6 | Articles appear in the Studio's Notes tab as a real list | Completed | `content.ts` reads the article records; 8 notes, 8 projects on a live server |
+| 3.8 | Create a brand-new article in Studio, end to end | Completed | New-article dialog → `POST /api/studio/notes/create` → the editor opens the new record as a draft → write, preview, publish → it appears on `/notes/`, in the feed, in the sitemap and with `BlogPosting` structured data. Verified on a running Worker with a real local D1: created → indexed → published → **28 pages built with the article present** → undone → back to 27 |
 | 3.7 | Editable navigation and footer | Deferred by decision | |
 
 ### Goal 3 verification, in detail
@@ -103,6 +104,66 @@ Three rules are now enforced where the damage would happen: a publish writes one
 record to one file; the hero and layout travel with the record so an edit cannot
 erase them; and the reading order is editorially fixed by `order`, not re-sorted
 by date at each call site.
+
+### Goal 3 verification: creating an article
+
+Creating an article is the one task where "the API returned 200" means almost
+nothing. Two files have to change together — `notes/<slug>.json` and the
+generated index that imports it — and the article then has to be absent from the
+site while it is unwritten and present the moment it is published. So it was run,
+not read:
+
+1. **Signature.** `scripts/studio-notes-create.test.ts` (22 tests) against the real
+   handler: both files in **one** Git tree so they land in one commit; the index
+   byte-identical to what `npm run notes:index` produces, which is what
+   `notes:check` compares in CI; `force: false` on the ref move, so a branch that
+   moved underneath is reported rather than overwritten; a title already in use
+   gets `-2`; a failed index read creates **no** blob at all; a title with no
+   letters or numbers is refused *before* the token check, so a bad title never
+   reads as a misconfiguration.
+2. **Round trip.** `scripts/article-hero.test.ts` parses and re-renders the hero of
+   all eight published articles: byte-identical for 8/8. Without that, opening an
+   article and pressing Publish would rewrite live markup for no reason.
+3. **The whole flow in a browser DOM** (`studio-article-editor.test.ts`, 19 tests):
+   New article → type a title → the address updates as it is typed → create →
+   the dialog closes and that article is the one open → write → publish → the
+   payload goes to that article's own file, with the typed hero rendered as
+   markup → undo is offered.
+4. **The real runtime.** The built Functions bundle was run under Wrangler with a
+   real local D1, and GitHub was stood in for at the HTTP level so the handler
+   made its real calls. Created a draft → built the site → **the article was
+   absent from `/notes/`, from `rss.xml`, from the sitemap and had no page** →
+   published it → **28 pages built, the article present in all four places with
+   its hero and `BlogPosting`** → undid the release → back to 27 pages and out of
+   the index.
+
+That live run found four defects the 459 unit tests could not:
+
+1. **Undo refused every new article.** The release named the index, and the index
+   was not in the set of paths a restore accepts — so the button History offered
+   always answered "not a file the Studio restores". The index is now restorable,
+   deliberately: it holds no writing of its own and restoring an older copy is
+   exactly how an article leaves the site.
+2. **A creation could never be rolled back as a release.** The release named the
+   new record, whose state *before* the release does not exist; a rollback of a
+   multi-file release stops at the first file it cannot resolve. The release now
+   names only files that have a "before".
+3. **An unreadable file was treated as an absent one.** Restore read "no content"
+   as "this file did not exist", so a failed read could have written an empty file
+   over a live one. That is now a 502.
+4. **A new article would have gone live with placeholder copy.** Creation has to
+   commit something, and `publishedArticles` filtered only on `archived`, so a
+   shell with a placeholder summary would have appeared on `/notes/` and in the
+   feed as soon as Cloudflare deployed. A created article is now `draft: true`:
+   no page, no index entry, no feed item, no sitemap entry. Publishing means
+   clearing that flag, and clearing it re-runs every body rule — an empty article
+   cannot be published.
+
+Two smaller ones, both caught by the new tests rather than by the live run: the
+*Body* fieldset rendered with no control in it (the body is its own group, so the
+lookup never found it), and clearing the eyebrow on publish — the stored eyebrow
+was spread *before* the rebuilt hero, so the generic template overwrote it and the
+topic silently left the eyebrow of every article that named one.
 
 ## Goal 4 — Media management
 
@@ -159,12 +220,106 @@ packages). The first Gradle sync is the real test, and the checklist says so.
 rather than fixtures. Deleting the hero image is refused with 409 unless
 confirmed, and the confirmation names the page that will break.
 
-## Goal 5 — Website intelligence
+## Goal 5 — Website and portfolio intelligence
 
-**Status: Not Started**
+**Status: In Progress** — expanded 2 December 2026 into a Web Intelligence centre
+plus Portfolio Intelligence (a repository-aware assistant), on Leo's instruction.
+Steps 1–7 and 9 are done. Step 5 (Search Console) is **built and tested**; the
+only thing left is Leo's Google authorisation, so it is marked built-but-unauthorised
+rather than complete. Step 8 is partial and step 10 (technical health) is held with
+Goal 6.
 
-Current state: first-party visit tracking and a Visitors tab. Missing: traffic
-sources, referrers, per-page and per-project interest, Search Console.
+### Search Console: what is left
+
+Leo created the Google Cloud project `Portfolio` and a Web-application OAuth
+client on 3 December 2026. Two settings are not visible in the screenshots and
+both fail in ways that look like a bug rather than a missing switch:
+
+1. **The Search Console API must be enabled** on the project (APIs & Services →
+   Library → Search Console API → Enable). Creating an OAuth client does not do
+   it. If it is off, Google sends Leo back with `api_disabled` and the Studio
+   links straight to the library page.
+0. **Branding needs three public links before an External app can be published:**
+   home page, privacy policy, terms of service. Google refuses to publish an app
+   whose consent-screen links 404. `/privacy` and `/terms` now exist and are
+   linked from every footer; `/` is the home page. The app logo is optional and —
+   per the Branding page itself — uploading one *obliges* the app to verification,
+   so it is left empty on purpose.
+
+2. **The consent screen must not be left in Testing.** In Testing a refresh token
+   expires after 7 days, so the connection would appear to work and then die a
+   week later. There are two ways out, and the choice belongs to Leo:
+
+   - **Personal mode** (`console.cloud.google.com/auth/overview/personal`) is
+     built for exactly this: one user, the creator's account. No verification, no
+     unverified-app warning, and *no 7-day token expiry*. It is a one-time choice
+     on a new project — an External project cannot be converted. Because Leo owns
+     the property with `leokmabuku@gmail.com`, and the account that authorises must
+     be the one that created the Personal-mode client, that account has to be the
+     owner. This is the better option if the two-account detail is acceptable.
+   - **Publish the External app** (Audience → Publish app). Tokens then stop
+     expiring even while the app stays unverified; the cost is one "Google hasn't
+     verified this app" screen, clicked past once.
+
+   Whichever is used, the Studio records `refresh_token_expires_in` when Google
+   sends it, shows the days remaining, and says when a connection has expired
+   instead of failing on the next request. The old behaviour — connecting cleanly
+   and dying silently seven days later — is the failure this session removed.
+
+The redirect URI must be registered exactly, including the query string:
+`https://leomabuku.me/api/studio/google/callback?service=search-console`.
+
+Then: Studio → Analytics → Search Console → Connect. The report reads the
+property automatically from the list Google returns, so a URL-prefix property
+works as well as a domain one.
+
+Failures are now diagnosed rather than reported as one message: API disabled, no
+access to the property, an expired Testing-mode token, and an unreachable API each
+say what they are and link to the page that fixes them. Two of those cases were
+found by the tests for this section, not by reasoning about the code.
+
+### AI providers
+
+NVIDIA NIM, SambaNova and Cohere were added on Leo's instruction, each through its
+own key and base URL. All three are **pick-only, never Auto**, and the reason
+differs by provider, which is why the panel says which:
+
+| Provider | Key | Why it is not in Auto |
+|---|---|---|
+| NVIDIA NIM | `NVIDIA_API_KEY` | Free for prototyping at a published rate limit, but the terms exclude commercial use |
+| SambaNova | `SAMBANOVA_API_KEY` | Free tier is rate-limited and can change without notice; the tier-1 gap would also weaken the fallback chain |
+| Cohere | `COHERE_API_KEY` | Trial key is capped at **1,000 calls a month**, so the picker counts against a month, not a day |
+
+Cohere's cap needed a second quota window: the previous code counted every model
+per calendar day, which would have overstated a monthly allowance by thirty times.
+
+| # | Task | Status | Evidence |
+|---|------|--------|----------|
+| 5.1 | Keep collecting first-party visits, and keep them readable | Completed | `visit_events` with a 6-column migration; `db/schema.sql` regenerated; 8 event types and 7 acquisition sources in `src/lib/events.ts` |
+| 5.2 | Traffic sources and referrers, grouped by what they mean | Completed | `classifySource` + `platformFor`, normalised host; **no referrer is `unknown`, never `direct`**; `api/studio/analytics` returns `acquisition` and `referrers` |
+| 5.3 | Per-page, per-article and per-project interest | Completed | `projects` and `articles` in the report, built from page paths plus the project index; verified live against a seeded D1 |
+| 5.4 | Google Search Console: impressions, clicks, CTR, position, queries, pages, countries, devices, sitemaps | **Built; OAuth client created, connection not yet made** | 26 tests: `api/studio/search-console`, `api/studio/google/{connect,callback}`, AES-GCM encrypted refresh token, its own Analytics tab. Leo created the Cloud project and OAuth client on 3 December; the remaining step is the message flow in §"Search Console: what is left" |
+| 5.5 | One screen that answers "what is being read, and from where" | Completed | Two screens: Web intelligence (Overview, Where from, Content, What they did) and Analytics → Recommendations; comparisons never render a percentage from a zero base; under 10 events is labelled too few to call a trend |
+| 5.6 | Technical health: uptime, response times, Core Web Vitals, broken links, sitemap health | Not Started | Coordinated with Goal 6 so monitoring is not built twice. Labels implemented / scheduled / sampled / unavailable |
+| 5.7 | AI-powered analytics over the real report | Completed (analysis) | Analysis mode: Observation, Evidence with metric + date range + source, Interpretation, Recommendation, Expected impact, Confidence and priority; facts separated from hypotheses; findings saved as recommendations |
+| 5.8 | Repository map: searchable index refreshed on code change, files fetched on demand, staleness shown | Completed | `src/lib/repo-map.ts`, `api/studio/repo-map`; 209 files indexed at `ed5dcb1` in a live check; staleness is `null` when GitHub cannot be asked, not `false` |
+| 5.9 | Four modes: Research, Analysis, Planning, Implementation | Completed | `ai/_modes.ts`, enforced in the chat route **and** the publish route (403 `read_only_mode`). Read-only modes cannot produce a proposal that can be published |
+| 5.10 | Recommendation management: save, prioritise, dismiss with a reason, plan, implement, measure, no repeats | Completed | `api/studio/recommendations`; 23 tests. A dismissal needs a reason, a duplicate is refused by name, and measurement says "too early" until the settle window has passed |
+
+### Goal 5 defects found and fixed
+
+Three pre-existing faults surfaced while doing 5.2 and 5.3, all of which produced
+wrong numbers rather than missing ones:
+
+1. The schema runner could only create, so an existing `visit_events` table never
+   gained the new columns. It now applies `ALTER TABLE ... ADD COLUMN` and still
+   reports `alreadyApplied` for statements that were already true.
+2. The analytics query excluded only `page_view`, so `project_view` and
+   `article_view` appeared under "what they did" as though opening a page were a
+   deliberate action. `ACTION_FILTER` excludes all three page-load types.
+3. `changePercent` returned 100 for any first measurement, because the previous
+   period was computed as the current one. The previous window is now a
+   non-overlapping earlier window, and a zero base returns `null`.
 
 ## Goal 6 — Professional operations
 

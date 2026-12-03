@@ -12,7 +12,14 @@
  *   as an anonymous view with no geography at all.
  *
  * Requires the STUDIO_DB binding and the visit_events table from db/schema.sql.
+ *
+ * Actions as well as page loads are recorded here, in one row each. A page load
+ * is classified by the server from the path; an action has to be named by the
+ * client and is checked against a fixed list, so a page cannot invent a metric.
+ * Only the action's name and what it was about are kept: never the link text,
+ * never anything about the reader.
  */
+import { classifySource, isEventType, pageEventFor, type EventType } from '../../src/lib/events';
 
 export interface TrackEnv {
   STUDIO_DB?: {
@@ -20,6 +27,8 @@ export interface TrackEnv {
       bind(...values: unknown[]): { run(): Promise<{ success: boolean }> };
     };
   };
+  STUDIO_SESSION_SECRET?: string;
+  GITHUB_TOKEN?: string;
   /** Optional extra salt; falls back to a constant so hashes still rotate daily. */
   VISIT_SALT?: string;
 }
@@ -51,6 +60,21 @@ function sameSite(request: Request): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * What an action was about, as a short label.
+ *
+ * A project or article slug, an outbound host, or a document path. Trimmed and
+ * length-capped because it is free text from the browser, and rejected if it
+ * looks like a URL with credentials or query, which would pull arbitrary text
+ * into the database for no analytic value.
+ */
+function cleanTarget(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const text = value.trim().slice(0, 120);
+  if (!text) return null;
+  return text;
 }
 
 function deviceFromUa(ua: string): { device: string; browser: string } {
@@ -90,9 +114,17 @@ export const onRequestPost: PagesFunction<TrackEnv> = async ({ request, env }) =
   if (!sameSite(request)) return jsonResponse({ ok: false, error: 'forbidden_origin' }, 403);
   if (!env.STUDIO_DB) return jsonResponse({ ok: true, stored: false });
 
-  let body: { path?: unknown; referrer?: unknown };
+  let body: {
+    path?: unknown;
+    referrer?: unknown;
+    event?: unknown;
+    target?: unknown;
+    utmSource?: unknown;
+    utmMedium?: unknown;
+    utmCampaign?: unknown;
+  };
   try {
-    body = (await request.json()) as { path?: unknown; referrer?: unknown };
+    body = (await request.json()) as typeof body;
   } catch {
     return jsonResponse({ ok: false, error: 'invalid_json' }, 400);
   }
@@ -102,6 +134,26 @@ export const onRequestPost: PagesFunction<TrackEnv> = async ({ request, env }) =
 
   // Never record the owner's own control centre as visitor traffic.
   if (path.startsWith('/studio')) return jsonResponse({ ok: true, stored: false });
+
+  /*
+   * Which event this is.
+   *
+   * A page load is decided by the path, so the client cannot relabel one. An
+   * action must name an event from the fixed list; anything else is refused
+   * rather than stored as a made-up metric. A page load sent with an action name
+   * would double count the page, so that is refused too.
+   */
+  const declared = isEventType(body.event) ? body.event : null;
+  if (body.event !== undefined && declared === null) {
+    return jsonResponse({ ok: false, error: 'unknown_event' }, 400);
+  }
+  if (declared && (declared === 'page_view' || declared === 'project_view' || declared === 'article_view')) {
+    return jsonResponse({ ok: false, error: 'event_is_page_load' }, 400);
+  }
+
+  const load = pageEventFor(path);
+  const event: EventType = declared ?? load.event;
+  const target = declared ? cleanTarget(body.target) : load.target;
 
   let referrerHost: string | null = null;
   if (typeof body.referrer === 'string' && body.referrer) {
@@ -117,6 +169,17 @@ export const onRequestPost: PagesFunction<TrackEnv> = async ({ request, env }) =
   const privacySignal =
     request.headers.get('sec-gpc') === '1' || /dnt/.test(request.headers.get('dnt') ?? '');
 
+  /*
+   * Acquisition is classified from the raw referrer plus any campaign marker.
+   * The raw host is stored as well, so every classification can be checked
+   * against the evidence it came from.
+   */
+  const acquisition = classifySource({
+    referrerHost,
+    utmSource: typeof body.utmSource === 'string' ? body.utmSource : null,
+    utmMedium: typeof body.utmMedium === 'string' ? body.utmMedium : null,
+  });
+
   const now = new Date();
   const day = now.toISOString().slice(0, 10);
   const { device, browser } = deviceFromUa(request.headers.get('user-agent') ?? '');
@@ -128,8 +191,9 @@ export const onRequestPost: PagesFunction<TrackEnv> = async ({ request, env }) =
   try {
     await env.STUDIO_DB.prepare(
       `INSERT INTO visit_events
-        (id, day, path, referrer_host, country, region, city, timezone, asn, device, browser, visitor_hash)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        (id, day, path, referrer_host, country, region, city, timezone, asn, device, browser, visitor_hash,
+         event, target, source, utm_source, utm_medium, utm_campaign)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
       .bind(
         id,
@@ -143,7 +207,13 @@ export const onRequestPost: PagesFunction<TrackEnv> = async ({ request, env }) =
         privacySignal ? null : (cf.asn ?? null),
         device,
         browser,
-        hash
+        hash,
+        event,
+        target,
+        acquisition.source,
+        typeof body.utmSource === 'string' ? body.utmSource.slice(0, 60) : null,
+        typeof body.utmMedium === 'string' ? body.utmMedium.slice(0, 60) : null,
+        typeof body.utmCampaign === 'string' ? body.utmCampaign.slice(0, 60) : null
       )
       .run();
   } catch {

@@ -51,6 +51,15 @@ export interface ArticleRecord {
    * lose the writing; this hides it without losing it.
    */
   archived?: boolean;
+  /**
+   * A draft is an article that exists but has not been written yet.
+   *
+   * Creating one has to commit something, because a commit is the only way the
+   * Studio writes anything — but an empty page with placeholder copy on the notes
+   * page and in the feed is worse than no page. So a draft keeps its file and
+   * stays out of the public lists until its first real publish clears the flag.
+   */
+  draft?: boolean;
   layout: {
     /**
      * Wrapper tag for the hero: "header" for the story-style article, "section"
@@ -103,8 +112,10 @@ export const articles: ArticleRecord[] = (records as unknown as Array<Omit<Artic
   .map((record) => ({ ...record, isoDate: toIsoDate(record.published) }))
   .sort((a, b) => a.order - b.order);
 
-/** Everything the public site shows. Archived articles are excluded. */
-export const publishedArticles: ArticleRecord[] = articles.filter((article) => !article.archived);
+/** Everything the public site shows. Archived and unpublished drafts are excluded. */
+export const publishedArticles: ArticleRecord[] = articles.filter(
+  (article) => !article.archived && !article.draft
+);
 
 export function articleBySlug(slug: string): ArticleRecord | undefined {
   return publishedArticles.find((article) => article.slug === slug);

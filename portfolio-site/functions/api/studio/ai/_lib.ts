@@ -1,4 +1,5 @@
 import type { StudioEnv } from '../_lib/session';
+import { validateArticle } from '../_lib/articles';
 
 export interface AiEnv extends StudioEnv {
   AI_PROVIDER?: string;
@@ -16,6 +17,13 @@ export interface AiEnv extends StudioEnv {
   OPENROUTER_API_KEY?: string;
   CEREBRAS_API_KEY?: string;
   MISTRAL_API_KEY?: string;
+  /** NVIDIA NIM (build.nvidia.com): OpenAI-compatible, free for prototyping at a
+   *  per-account rate limit. Non-commercial terms, so it is never Auto. */
+  NVIDIA_API_KEY?: string;
+  /** SambaNova Cloud: OpenAI-compatible, rate-limited free tier. */
+  SAMBANOVA_API_KEY?: string;
+  /** Cohere trial key: OpenAI compatibility endpoint, 1,000 calls a month. */
+  COHERE_API_KEY?: string;
   /** Optional KV binding used to remember daily request counts per model. */
   STUDIO_CACHE?: {
     get(key: string): Promise<string | null>;
@@ -340,6 +348,12 @@ export interface ModelSpec {
   optIn?: boolean;
   /** True for the endpoint Leo wired up through AI_PROVIDER + AI_API_KEY. */
   ownCompatible?: boolean;
+  /**
+   * The cap is per month, not per day. Cohere's trial key allows 1,000 calls a
+   * month, and reporting that as a daily allowance would overstate the headroom
+   * by a factor of thirty.
+   */
+  quotaWindow?: 'day' | 'month';
 }
 
 /**
@@ -370,6 +384,23 @@ export const MODEL_CATALOGUE: ModelSpec[] = [
   // Gemini: strong at long structured output; free limits are per project, per model, per day.
   { id: 'gemini-flash', label: 'Gemini · 3.8 Flash', provider: 'gemini', model: 'gemini-3.8-flash', dailyQuota: 20, free: true, tier: 3, vision: true, context: 1000000 },
   { id: 'gemini-flash-lite', label: 'Gemini · 3.5 Flash-Lite', provider: 'gemini', model: 'gemini-3.5-flash-lite', dailyQuota: 500, free: true, tier: 2, vision: true, context: 1000000 },
+
+  // NVIDIA NIM: free for prototyping, terms say non-commercial, unpublished
+  // per-account rate limit. Excellent capacity, so it is offered but never
+  // reached by an unattended failover.
+  { id: 'nvidia-nemotron-ultra', label: 'NVIDIA · Nemotron 3 Ultra', provider: 'compatible', model: 'nvidia/nemotron-3-ultra-550b-a55b', dailyQuota: null, free: true, optIn: true, tier: 3, context: 1000000, baseUrl: 'https://integrate.api.nvidia.com/v1' },
+  { id: 'nvidia-glm-flash', label: 'NVIDIA · GLM 5.3 Flash', provider: 'compatible', model: 'z-ai/glm-5.3-flash', dailyQuota: null, free: true, optIn: true, tier: 2, context: 1000000, baseUrl: 'https://integrate.api.nvidia.com/v1' },
+  { id: 'nvidia-nemotron-lightning', label: 'NVIDIA · Nemotron 3.5 Lightning', provider: 'compatible', model: 'nvidia/nemotron-3.5-lightning-30b-a3b', dailyQuota: null, free: true, optIn: true, tier: 1, context: 1000000, baseUrl: 'https://integrate.api.nvidia.com/v1' },
+
+  // SambaNova Cloud: rate-limited free tier, very fast. Tiers 2-3 only: nothing
+  // here is a small model, and its context windows are the smallest of the three.
+  { id: 'sambanova-llama-70b', label: 'SambaNova · Llama 3.3 70B', provider: 'compatible', model: 'Meta-Llama-3.3-70B-Instruct', dailyQuota: null, free: true, optIn: true, tier: 2, context: 128000, baseUrl: 'https://api.sambanova.ai/v1' },
+  { id: 'sambanova-deepseek-v31', label: 'SambaNova · DeepSeek V3.1', provider: 'compatible', model: 'DeepSeek-V3.1', dailyQuota: null, free: true, optIn: true, tier: 3, context: 128000, baseUrl: 'https://api.sambanova.ai/v1' },
+
+  // Cohere: the trial key is free but capped at 1,000 calls a month, which is the
+  // quota reported below. Two models, one for finishing a job and one for cost.
+  { id: 'cohere-command-a-plus', label: 'Cohere · Command A+', provider: 'compatible', model: 'command-a-plus-05-2026', dailyQuota: 1000, quotaWindow: 'month', free: true, optIn: true, tier: 3, context: 256000, baseUrl: 'https://api.cohere.com/compatibility/v1' },
+  { id: 'cohere-command-a', label: 'Cohere · Command A', provider: 'compatible', model: 'command-a-03-2025', dailyQuota: 1000, quotaWindow: 'month', free: true, optIn: true, tier: 2, context: 256000, baseUrl: 'https://api.cohere.com/compatibility/v1' },
 
   { id: 'mistral-small', label: 'Mistral · Small', provider: 'compatible', model: 'mistral-small-latest', dailyQuota: null, free: true, optIn: true, tier: 2, vision: true, context: 128000, baseUrl: 'https://api.mistral.ai/v1' },
 
@@ -511,6 +542,9 @@ function keyForSpec(env: AiEnv, spec: ModelSpec): string | null {
     if (host.includes('openrouter.ai') && env.OPENROUTER_API_KEY?.trim()) return env.OPENROUTER_API_KEY.trim();
     if (host.includes('cerebras.ai') && env.CEREBRAS_API_KEY?.trim()) return env.CEREBRAS_API_KEY.trim();
     if (host.includes('mistral.ai') && env.MISTRAL_API_KEY?.trim()) return env.MISTRAL_API_KEY.trim();
+    if (host.includes('nvidia.com') && env.NVIDIA_API_KEY?.trim()) return env.NVIDIA_API_KEY.trim();
+    if (host.includes('sambanova.ai') && env.SAMBANOVA_API_KEY?.trim()) return env.SAMBANOVA_API_KEY.trim();
+    if (host.includes('cohere.com') && env.COHERE_API_KEY?.trim()) return env.COHERE_API_KEY.trim();
     return null;
   }
 
@@ -629,17 +663,22 @@ export interface QuotaSnapshot {
   id: string;
   used: number;
   dailyQuota: number | null;
+  /** Day unless the provider caps per calendar month. */
+  quotaWindow: 'day' | 'month';
   exhausted: boolean;
 }
 
-function quotaKey(modelId: string): string {
-  return `ai-quota:${new Date().toISOString().slice(0, 10)}:${modelId}`;
+function quotaKey(modelId: string, window: 'day' | 'month' = 'day'): string {
+  const date = new Date().toISOString();
+  // A monthly cap is counted over the calendar month, not the rolling 30 days,
+  // because that is how Cohere counts it.
+  return window === 'month' ? `ai-quota:${date.slice(0, 7)}:${modelId}` : `ai-quota:${date.slice(0, 10)}:${modelId}`;
 }
 
 export async function readQuota(env: AiEnv, spec: ModelSpec): Promise<QuotaSnapshot> {
   let used = 0;
   if (env.STUDIO_CACHE) {
-    const raw = await env.STUDIO_CACHE.get(quotaKey(spec.id)).catch(() => null);
+    const raw = await env.STUDIO_CACHE.get(quotaKey(spec.id, spec.quotaWindow)).catch(() => null);
     const parsed = Number.parseInt(raw ?? '0', 10);
     used = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
   }
@@ -647,6 +686,7 @@ export async function readQuota(env: AiEnv, spec: ModelSpec): Promise<QuotaSnaps
     id: spec.id,
     used,
     dailyQuota: spec.dailyQuota,
+    quotaWindow: spec.quotaWindow ?? 'day',
     exhausted: spec.dailyQuota !== null && used >= spec.dailyQuota,
   };
 }
@@ -655,7 +695,11 @@ export async function bumpQuota(env: AiEnv, spec: ModelSpec): Promise<void> {
   if (!env.STUDIO_CACHE) return;
   const current = await readQuota(env, spec);
   await env.STUDIO_CACHE
-    .put(quotaKey(spec.id), String(current.used + 1), { expirationTtl: 60 * 60 * 26 })
+    .put(quotaKey(spec.id, spec.quotaWindow), String(current.used + 1), {
+      // A day window expires in a day and a bit; a month window must not expire
+      // mid-month, or the monthly count would silently reset.
+      expirationTtl: spec.quotaWindow === 'month' ? 60 * 60 * 24 * 35 : 60 * 60 * 26,
+    })
     .catch(() => undefined);
 }
 
@@ -1031,10 +1075,15 @@ export interface Proposal {
 }
 
 /** Files the assistant is allowed to write to. Everything else is rejected. */
+/*
+ * `src/data/notes.ts` used to be here. It is now a derived array: it maps the
+ * article records to the listing shape and holds no writing of its own, so a
+ * model rewriting it could only damage it. Articles are edited as records
+ * instead, which is what the Studio's article editor already does.
+ */
 const ALLOWED_DATA_FILES = new Set([
   'portfolio-site/src/data/profile.json',
   'portfolio-site/src/data/projects.json',
-  'portfolio-site/src/data/notes.ts',
   // The rest of the editor's sections, so the assistant can act on the same
   // content the Studio Site Editor can already publish.
   'portfolio-site/src/data/experience.json',
@@ -1045,7 +1094,8 @@ const ALLOWED_DATA_FILES = new Set([
   'portfolio-site/src/data/hero.json',
 ]);
 
-const NOTE_PAGE_PATTERN = /^portfolio-site\/src\/pages\/notes\/[a-z0-9-]{2,80}\.astro$/;
+/** One article record. The page and the index are generated and not writable. */
+const ARTICLE_RECORD_PATTERN = /^portfolio-site\/src\/content\/notes\/[a-z0-9]+(?:-[a-z0-9]+)*\.json$/;
 const MAX_FILE_BYTES = 120_000;
 const MAX_FILES = 4;
 
@@ -1155,45 +1205,24 @@ function checkJsonShape(path: string, parsed: unknown): string | null {
   return null;
 }
 
-/** Cheap structural check for notes.ts, which is TypeScript rather than JSON. */
-function checkNotesFile(content: string): string | null {
-  if (!content.includes('export const notes')) return 'notes.ts must still export `notes`';
-  if (!content.includes('NoteItem')) return 'notes.ts must keep the NoteItem interface';
-  if (!/export\s+interface\s+NoteItem\b/.test(content) && !/import[^;]*NoteItem/.test(content)) {
-    return 'notes.ts must declare the NoteItem interface it uses';
+/*
+ * An article record goes through the same validator the Studio's article editor
+ * and the save path use. Duplicating the rules here would let a proposal pass a
+ * check that publishing then rejects, which is worse than no check: it looks
+ * approved. The record is validated standalone (no existing list), so the only
+ * thing that cannot be checked here is a slug collision, which the save path
+ * catches.
+ */
+function checkArticleRecord(path: string, content: string): string | null {
+  const slug = path.split('/').pop()!.replace(/\.json$/, '');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    return 'an article record must be valid JSON';
   }
-
-  // Every record needs a title, href, date, reading time, dek, topic and tags.
-  const records = content.split(/\n\s*\{\s*\n/).slice(1);
-  for (const [index, record] of records.entries()) {
-    for (const field of ['title', 'href', 'date', 'readingTime', 'dek', 'topic', 'tags']) {
-      if (!new RegExp(`\\b${field}\\s*:`).test(record)) {
-        return `note ${index + 1} is missing ${field}. Keep every key in every note record`;
-      }
-    }
-  }
-
-  // A note must use the same layout as the rest of the site. NoteLayout was
-  // an invented component that does not exist, and it failed the build.
-  if (records.length === 0) return 'notes.ts has no note records';
-  return null;
-}
-
-const EXISTING_NOTE_LAYOUTS = ['BaseLayout'];
-
-function checkNotePage(content: string): string | null {
-  if (!content.includes('---')) return 'Astro pages need frontmatter';
-  if (/<script[^>]*src=["']https?:/i.test(content)) return 'external scripts are not allowed';
-
-  const imported = [...content.matchAll(/import\s+\w+\s+from\s+['"](\.\.\/[^'"]+)['"]/g)].map((m) => m[1]);
-  if (imported.length === 0) return 'a note page must import a layout, the same way the other notes do';
-
-  // Only layouts that already exist in the repository may be imported.
-  const known = imported.some((path) => EXISTING_NOTE_LAYOUTS.some((layout) => path.endsWith(`${layout}.astro`)));
-  if (!known) return `a note page must use an existing layout (${EXISTING_NOTE_LAYOUTS.join(', ')}), not ${imported[0]}`;
-
-  if (!/class=["'][^"']*\bprose\b/.test(content)) return 'a note page must use class="prose" for body copy';
-  if (!/<h1[\s>]/.test(content)) return 'a note page needs one <h1> in the hero';
+  const verdict = validateArticle(parsed, slug, []);
+  if (!verdict.ok) return verdict.issue;
   return null;
 }
 
@@ -1223,13 +1252,8 @@ function checkContent(change: ProposedChange): string | null {
     }
   }
 
-  if (change.path.endsWith('notes.ts')) {
-    const problem = checkNotesFile(change.content);
-    if (problem) return problem;
-  }
-
-  if (change.path.endsWith('.astro')) {
-    const problem = checkNotePage(change.content);
+  if (ARTICLE_RECORD_PATTERN.test(change.path)) {
+    const problem = checkArticleRecord(change.path, change.content);
     if (problem) return problem;
   }
 
@@ -1257,7 +1281,12 @@ export function validateProposal(raw: unknown): { proposal: Proposal | null; iss
     const content = typeof change.content === 'string' ? change.content : '';
     if (!path) return { proposal: null, issue: 'missing file path' };
     if (/\.\./.test(path)) return { proposal: null, issue: 'path traversal blocked' };
-    if (!ALLOWED_DATA_FILES.has(path) && !NOTE_PAGE_PATTERN.test(path)) {
+    // The generated index is excluded by name: it matches the folder pattern but
+    // is written by `scripts/generate-notes-index.mjs`, not by a person.
+    if (path === 'portfolio-site/src/content/notes/_index.generated.ts') {
+      return { proposal: null, issue: 'that file is generated; edit the article record instead' };
+    }
+    if (!ALLOWED_DATA_FILES.has(path) && !ARTICLE_RECORD_PATTERN.test(path)) {
       return { proposal: null, issue: `path not allowed: ${path}` };
     }
     if (changes.some((c) => c.path === path)) return { proposal: null, issue: `duplicate file: ${path}` };

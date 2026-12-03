@@ -1,4 +1,6 @@
 import { studioFetch } from './studio-api.ts';
+import { heroFromFields, heroToFields } from '../lib/article-hero.ts';
+import { articleForm, readArticleForm, updateArticleCounts, type ArticleRecordFields } from './studio-article-fields.ts';
 
 /**
  * Site Editor: pick an existing section of the portfolio, change what is really
@@ -31,17 +33,76 @@ const NESTED_KEYS: Record<string, [string, string]> = {
   indexDek: ['index', 'dek'],
 };
 
-/** Flat form values → the record shape the validator and the page expect. */
+/**
+ * Flat form values → the record the file holds.
+ *
+ * Three things happen here, and all three have caused a bug when they were
+ * missed: the SEO and index boxes are grouped back into their nested objects, the
+ * three typed hero fields are turned into the four markup blocks the page reads
+ * (by the same functions the page itself uses), and the derived fields the form
+ * does not own are dropped so they cannot go stale in the file.
+ */
 function foldNested(values: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = { ...values };
+
   for (const [flat, [group, key]] of Object.entries(NESTED_KEYS)) {
     const typed = out[flat];
     delete out[flat];
     if (typeof typed !== 'string') continue;
     const trimmed = typed.trim();
-    if (!trimmed) continue;
+    if (!trimmed) {
+      // A box emptied on purpose removes the override, so the page falls back to
+      // its own title and description rather than to a blank one.
+      const current = out[group] as Record<string, unknown> | undefined;
+      if (current) {
+        const next = { ...current };
+        delete next[key];
+        if (Object.keys(next).length === 0) delete out[group];
+        else out[group] = next;
+      }
+      continue;
+    }
     out[group] = { ...((out[group] as Record<string, unknown> | undefined) ?? {}), [key]: trimmed };
   }
+
+  const heading = typeof out.heroHeading === 'string' ? out.heroHeading : undefined;
+  const standfirst = typeof out.heroStandfirst === 'string' ? out.heroStandfirst : undefined;
+  const chips = Array.isArray(out.heroChips) ? (out.heroChips as unknown[]).map(String) : undefined;
+  delete out.heroHeading;
+  delete out.heroStandfirst;
+  delete out.heroChips;
+
+  if (heading !== undefined || standfirst !== undefined || chips !== undefined) {
+    const existingHero = (out.hero as Record<string, unknown> | undefined) ?? {};
+    const previous = heroToFields({
+      headingRaw: String(existingHero.headingRaw ?? ''),
+      standfirstRaw: String(existingHero.standfirstRaw ?? ''),
+      chipsRaw: String(existingHero.chipsRaw ?? ''),
+    });
+    const built = heroFromFields({
+      heading: heading ?? previous.heading,
+      standfirst: standfirst ?? previous.standfirst,
+      chips: chips ?? previous.chips,
+    });
+    /*
+     * The eyebrow keeps its stored template: it holds the date and reading-time
+     * placeholders, and it is not edited by hand. It is set *after* the spread,
+     * because `built` always carries its own eyebrow and spreading it last put
+     * the generic one back — which quietly dropped the topic from the eyebrow of
+     * every article that named one.
+     */
+    out.hero = {
+      ...built,
+      eyebrowRaw:
+        typeof existingHero.eyebrowRaw === 'string' && existingHero.eyebrowRaw.trim()
+          ? existingHero.eyebrowRaw
+          : built.eyebrowRaw,
+    };
+  }
+
+  // `isoDate` is derived from `published` when the record is read. Storing a
+  // stale copy would mean a corrected date never reaches structured data.
+  delete out.isoDate;
   return out;
 }
 
@@ -332,17 +393,25 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
 
     const editable = record?.fields ?? {};
     /*
-     * `hidden` fields are part of the record but not part of the form: the hero
-     * markup and the layout flags travel with the record so a publish cannot
-     * erase them, and they are shown read-only below rather than edited here.
-     * They are stripped out of the form rather than rendered as inputs, because
-     * a textarea holding a whole hero invites exactly the edit the preview
-     * cannot show.
+     * An article is not a list of unrelated fields, so it does not get the
+     * generic controls. Its form is laid out the way the page is: what the piece
+     * is, then the hero as it reads, then the body, then what search engines see.
+     * Building that out of one-box-per-field controls would put the headline in
+     * the same column as the reading time.
+     *
+     * Note that `hidden` fields are absent from both forms: the layout flags and
+     * the waypoints travel with the record so a publish cannot erase them, but
+     * they are not drawn, because a textarea holding a whole hero invites exactly
+     * the edit the preview cannot show.
      */
-    const fields = section.fields
-      .filter((f) => f.type !== 'hidden' && f.key in editable)
-      .map((f) => fieldControl(f, editable[f.key], record?.id ?? 'record'))
-      .join('');
+    const isArticleSection = section.id === 'articles';
+    const fields =
+      isArticleSection && record
+        ? articleForm(record)
+        : section.fields
+            .filter((f) => f.type !== 'hidden' && f.key in editable)
+            .map((f) => fieldControl(f, editable[f.key], record?.id ?? 'record'))
+            .join('');
 
     panel.innerHTML = `
       <h2>Site Editor</h2>
@@ -377,6 +446,13 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
               <p class="studio-editor-meta">${section.pages.map(escapeHtml).join(' · ')}</p>
             </div>
             <div class="studio-editor-actions">
+              ${
+                isArticleSection
+                  ? `<button type="button" class="studio-btn secondary" data-new-article>
+                       <i class="ph ph-plus" aria-hidden="true"></i><span>New article</span>
+                     </button>`
+                  : ''
+              }
               ${dirty ? '<span class="studio-badge">Unsaved draft</span>' : ''}
               <button type="button" class="studio-btn secondary" data-editor-reset ${dirty ? '' : 'disabled'}>Discard</button>
               <button type="button" class="studio-btn secondary" data-editor-preview-open>
@@ -404,6 +480,44 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
             </div>
           </div>
         </section>
+        ${
+          isArticleSection
+            ? `<div class="studio-new-article" data-new-article-sheet hidden>
+                 <form data-new-article-form>
+                   <div class="studio-new-article-head">
+                     <p class="studio-eyebrow" style="margin:0;">New article</p>
+                     <button type="button" class="studio-btn secondary" data-new-article-close>
+                       <i class="ph ph-x" aria-hidden="true"></i><span>Cancel</span>
+                     </button>
+                   </div>
+                   <label class="studio-field">
+                     <span class="studio-field-label">Working title</span>
+                     <input name="workingTitle" required maxlength="120" placeholder="What I learned building the water map" />
+                     <span class="studio-field-help">
+                       This becomes the page title. The web address is made from it as you type.
+                     </span>
+                   </label>
+                   <p class="studio-new-article-url" data-new-article-url>
+                     Web address: <code>/notes/…</code>
+                   </p>
+                   <label class="studio-field">
+                     <span class="studio-field-label">Topic</span>
+                     <input name="topic" maxlength="60" placeholder="Programming Languages" />
+                     <span class="studio-field-help">One short label. You can change it later.</span>
+                   </label>
+                   <p class="studio-field-help">
+                     This creates the article as a draft with a starting headline, then opens it here.
+                     A draft has no page and is not in the notes index, the feed or the sitemap, so nothing
+                     half-written is public. Write it, turn the draft switch off, and publish.
+                   </p>
+                   <p class="studio-editor-status" data-new-article-status></p>
+                   <div class="studio-new-article-actions">
+                     <button type="submit" class="studio-btn" data-new-article-create>Create the article</button>
+                   </div>
+                 </form>
+               </div>`
+            : ''
+        }
         <div class="studio-preview-sheet" data-preview-sheet hidden>
           <div class="studio-preview-sheet-bar">
             <p class="studio-eyebrow" style="margin:0;">Preview before publishing</p>
@@ -442,6 +556,12 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
         const box = form.querySelector<HTMLInputElement>(`input[type="checkbox"][name="${CSS.escape(`${record.id}::archived`)}"]`);
         if (box) next.archived = box.checked;
       }
+      if (field.key === 'draft') {
+        // Present only while the article is a draft, so a published article keeps
+        // no `draft` key at all rather than gaining `draft: false`.
+        const box = form.querySelector<HTMLInputElement>(`input[type="checkbox"][name="${CSS.escape(`${record.id}::draft`)}"]`);
+        if (box) next.draft = box.checked;
+      }
     }
 
     for (const [name, raw] of data.entries()) {
@@ -449,7 +569,7 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
       if (!key) continue;
       const field = section.fields.find((f) => f.key === key);
       const value = String(raw);
-      if (field?.key === 'archived') {
+      if (field?.key === 'archived' || field?.key === 'draft') {
         // Handled above, from the checkbox state rather than the value sent.
         continue;
       } else if (field?.key === 'order') {
@@ -567,6 +687,11 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
           archived
             ? '<p class="pv-note"><strong>Archived.</strong> This article is not in the notes index or the feed, and its page is not built.</p>'
             : ''
+        }
+        ${
+          values.draft === true
+            ? '<p class="pv-note"><strong>Draft.</strong> There is no page for this yet. It is not in the notes index, the feed or the sitemap until you turn the draft switch off and publish.</p>'
+            : ''
         }`;
     } else if (section.id === 'skills') {
       body = `
@@ -606,7 +731,10 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
     const record = activeRecordId ? section.records.find((r) => r.id === activeRecordId) : section.records[0];
     if (form && record) {
       form.addEventListener('input', () => {
-        const values = readForm(form, section, record);
+        const values =
+          section.id === 'articles'
+            ? readArticleForm(form, record)
+            : readForm(form, section, record);
         /*
          * What a draft is depends on what a publish writes.
          *
@@ -624,9 +752,13 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
           drafts.set(section.id, section.records.map((r) => (r.id === record.id ? values : r.fields)));
         }
         persistDrafts();
+        if (section.id === 'articles') updateArticleCounts(form);
         updatePreview(section, record);
       });
     }
+
+    // --- New article: name it, create it, open it -------------------------
+    bindNewArticle(section);
 
     for (const btn of panel.querySelectorAll<HTMLButtonElement>('[data-section]')) {
       btn.addEventListener('click', () => {
@@ -972,6 +1104,201 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
       } finally {
         saveBtn.disabled = false;
         saveBtn.textContent = original;
+      }
+    });
+  }
+
+  /**
+   * Creating an article.
+   *
+   * A new article is a file plus a line in the index, which the API writes in one
+   * commit. This function is only the conversation around it: name the piece, see
+   * the web address it will get, and then open the new article in the form so the
+   * hero and body can be written.
+   *
+   * The important detail is what happens after creation. The new record is not in
+   * `manifest.sections` — that was read before it existed — so it is added to the
+   * page's own working copy and opened, rather than asking Leo to reload and find
+   * his article somewhere in the list.
+   */
+  function bindNewArticle(section: Section): void {
+    if (section.id !== 'articles') return;
+
+    const sheet = panel.querySelector<HTMLElement>('[data-new-article-sheet]');
+    const form = panel.querySelector<HTMLFormElement>('[data-new-article-form]');
+    const status = panel.querySelector<HTMLElement>('[data-new-article-status]');
+    const urlPreview = panel.querySelector<HTMLElement>('[data-new-article-url]');
+    if (!sheet || !form) return;
+
+    const titleInput = form.querySelector<HTMLInputElement>('input[name="workingTitle"]');
+    const createButton = form.querySelector<HTMLButtonElement>('[data-new-article-create]');
+
+    /**
+     * The web address, shown while typing.
+     *
+     * This mirrors the server's slugify closely enough to be useful, and the
+     * server remains the authority: a title that becomes nothing is refused there
+     * with a sentence rather than here with silence.
+     */
+    function slugPreview(title: string): string {
+      return title
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/['\u2019]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 60)
+        .replace(/-+$/g, '');
+    }
+
+    function refreshPreview(): void {
+      const slug = slugPreview(titleInput?.value ?? '');
+      if (urlPreview) {
+        urlPreview.innerHTML = slug
+          ? `Web address: <code>/notes/${escapeHtml(slug)}/</code>`
+          : 'Web address: <code>/notes/…</code>';
+      }
+    }
+
+    titleInput?.addEventListener('input', refreshPreview);
+
+    panel.querySelector('[data-new-article]')?.addEventListener('click', () => {
+      sheet.hidden = false;
+      if (status) status.textContent = '';
+      refreshPreview();
+      titleInput?.focus();
+    });
+
+    panel.querySelector('[data-new-article-close]')?.addEventListener('click', () => {
+      sheet.hidden = true;
+    });
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const title = titleInput?.value.trim() ?? '';
+      const topic = form.querySelector<HTMLInputElement>('input[name="topic"]')?.value.trim() ?? '';
+
+      if (title.length < 3) {
+        if (status) {
+          status.className = 'studio-editor-status is-error';
+          status.textContent = 'Give the article a working title first — a word or two is enough.';
+        }
+        return;
+      }
+
+      if (createButton) {
+        createButton.disabled = true;
+        createButton.textContent = 'Creating…';
+      }
+      if (status) {
+        status.className = 'studio-editor-status';
+        status.textContent = 'Writing the article file and adding it to the index…';
+      }
+
+      try {
+        const res = await studioFetch<{
+          slug?: string;
+          path?: string;
+          title?: string;
+          order?: number;
+          revisionId?: string | null;
+          undo?: { restores?: string; leaves?: string };
+        }>('/api/studio/notes/create', {
+          method: 'POST',
+          body: JSON.stringify({ title, topic }),
+        });
+
+        const created = res.data ?? ({} as Record<string, unknown>);
+        if (!res.ok || !created.slug) {
+          if (status) {
+            status.className = 'studio-editor-status is-error';
+            status.textContent = res.message;
+          }
+          return;
+        }
+
+        const slug = created.slug;
+
+        /*
+         * Add the new article to this page's copy of the section, then open it.
+         *
+         * The fields have to match the shape the manifest would have sent, or the
+         * form would open blank: the starting hero is the same placeholder the
+         * server wrote, so the writer sees the page they are about to fill in
+         * rather than empty boxes.
+         */
+        section.records.push({
+          id: slug,
+          path: created.path ?? `portfolio-site/src/content/notes/${slug}.json`,
+          title: created.title ?? title,
+          subtitle: 'Just created · not yet published',
+          fields: {
+            title: created.title ?? title,
+            description:
+              'A short summary of the article, in one or two sentences. It is what search results and the notes index show.',
+            published: new Intl.DateTimeFormat('en-GB', {
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric',
+              timeZone: 'UTC',
+            }).format(new Date()),
+            readingTime: '1 min read',
+            topic: topic || 'Notes',
+            tags: [],
+            order: created.order ?? section.records.length + 1,
+            archived: false,
+            layout: { heroTag: 'section', articleClass: '', showAvailabilityBanner: false },
+            hero: {
+              eyebrowRaw: '<p class="eyebrow">Notes · {published} · {readingTime}</p>',
+              headingRaw: '',
+              standfirstRaw: '',
+              chipsRaw: '',
+            },
+            waypoints: null,
+            prose: '',
+            heroHeading: '',
+            heroStandfirst: '',
+            heroChips: [],
+            seoTitle: '',
+            seoDescription: '',
+            seoImage: '',
+            // It is not on the site yet, and the form has to say so: the draft
+            // switch is only drawn for a record that is a draft.
+            draft: true,
+          },
+        });
+
+        sheet.hidden = true;
+        activeRecordId = slug;
+        draw();
+
+        const notice = panel.querySelector<HTMLElement>('[data-editor-status]');
+        if (notice) {
+          notice.className = 'studio-editor-status is-ok';
+          notice.innerHTML = `Created <code>/notes/${escapeHtml(slug)}/</code> as a draft. Write the hero and the body, turn the draft switch off, then publish. Nothing is on the public site yet.${
+            created.historyRecorded === false
+              ? '<br /><strong>Version history is not recording</strong> (the database is missing or unreachable), so there is no undo for this change. It is still in Git.'
+              : ''
+          }${
+            created.undo?.leaves
+              ? ` <span class="studio-muted">Its file is at ${escapeHtml(
+                  created.path ?? 'its own path in the repository'
+                )}; undoing the first publish leaves the file there and takes the article off the site.</span>`
+              : ''
+          }`;
+        }
+      } catch {
+        if (status) {
+          status.className = 'studio-editor-status is-error';
+          status.textContent =
+            'Could not reach the server. Nothing was created — reload the page and try again so the article list is current.';
+        }
+      } finally {
+        if (createButton) {
+          createButton.disabled = false;
+          createButton.textContent = 'Create the article';
+        }
       }
     });
   }

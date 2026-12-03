@@ -1837,3 +1837,121 @@ body.studio-sheet-open { overflow: hidden; }
   line-height: 1.55;
   min-height: 16rem;
 }
+
+/* Analytics: the four views of one report. */
+.studio-analytics-tabs {
+  display: flex;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--st-border-soft);
+  margin-bottom: 1.25rem;
+}
+
+.studio-analytics-tabs button {
+  font: inherit;
+  font-size: 0.82rem;
+  padding: 0.45rem 0.7rem;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--st-muted);
+  cursor: pointer;
+}
+
+.studio-analytics-tabs button[aria-pressed="true"] {
+  color: var(--st-text);
+  border-bottom-color: var(--st-accent);
+  font-weight: 600;
+}
+
+/* A project or article name in a report: a link, but not a loud one. */
+.studio-plain-link {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px dotted var(--st-border);
+}
+
+.studio-plain-link:hover {
+  border-bottom-color: var(--st-accent);
+}
+
+/* Two numbers in one cell (github + demo) need a little air. */
+.studio-bar-value span + span {
+  margin-left: 0.3rem;
+}
+
+/* Assistant: the four modes. The bar is the promise; the server is the enforcement. */
+.studio-mode-bar {
+  display: flex;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--st-border-soft);
+  margin: 0.75rem 0 0;
+}
+
+.studio-mode-bar button {
+  font: inherit;
+  font-size: 0.82rem;
+  padding: 0.4rem 0.7rem;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--st-muted);
+  cursor: pointer;
+}
+
+.studio-mode-bar button[aria-selected="true"] {
+  color: var(--st-text);
+  border-bottom-color: var(--st-accent);
+  font-weight: 600;
+}
+
+.studio-mode-hint {
+  margin: 0.45rem 0 0;
+  font-size: 0.8rem;
+  color: var(--st-muted);
+}
+
+.studio-evidence {
+  margin: 0.7rem 0 0;
+  font-size: 0.82rem;
+  color: var(--st-muted);
+}
+
+.studio-evidence summary {
+  cursor: pointer;
+}
+
+.studio-evidence-files {
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.studio-evidence-files code {
+  font-size: 0.8rem;
+  color: var(--st-text);
+}
+
+.studio-evidence-gap {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.6rem;
+  border-left: 2px solid var(--st-danger, #b4544b);
+  background: var(--st-bg);
+  color: var(--st-text);
+}
+
+/* Analysis findings: a list that can be kept, not a paragraph to retype. */
+.studio-findings {
+  margin: 0.75rem 0 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--st-border-soft);
+  border-radius: 8px;
+  background: var(--st-bg);
+}
+
+.studio-findings ol li .studio-muted {
+  display: block;
+  margin-top: 0.1rem;
+}

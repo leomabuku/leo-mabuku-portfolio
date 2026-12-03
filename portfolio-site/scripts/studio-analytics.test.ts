@@ -99,7 +99,9 @@ describe('GET /api/studio/analytics', () => {
     const res = await get('?days=30', { STUDIO_SESSION_SECRET: SECRET, STUDIO_DB: db });
     const data = (await res.json()) as { totals: Record<string, number> };
     expect(data.totals.views).toBe(412);
-    expect(data.totals.visitors).toBe(97);
+    // Named for what it measures: a distinct count of day-scoped hashes, not a
+    // count of people, because the hash rotates at midnight.
+    expect(data.totals.dailyUniqueVisitors).toBe(97);
     expect(data.totals.unreadMessages).toBe(3);
   });
 
@@ -210,5 +212,149 @@ describe('GET /api/visits', () => {
     const res = await visitsGet({ env: { VISITS: broken }, request: new Request(`${ORIGIN}/api/visits`) } as never);
     expect(res.status).toBe(200);
     expect(((await res.json()) as { available: boolean }).available).toBe(false);
+  });
+});
+
+/* ------------------------- the intelligence report ------------------------ */
+
+/**
+ * What the added reports must get right.
+ *
+ * The failure mode here is not a crash, it is a number that looks reasonable and
+ * means nothing: a percentage against an empty period, an "unknown" folded into
+ * "direct", a click counted twice because it was recorded two ways. Each of these
+ * is asserted on its own.
+ */
+describe('the acquisition and performance report', () => {
+  /*
+   * Caller rows are spread FIRST. The stand-in answers with the first needle that
+   * matches in object order, and the two totals keys below are prefixes of longer
+   * queries, so anything after them can never be reached.
+   */
+  const dbWith = (rows: Record<string, unknown[]>) =>
+    analyticsDb({
+      ...rows,
+      'COUNT(*) AS views FROM visit_events': [{ views: 40 }],
+      'COUNT(DISTINCT visitor_hash) AS visitors': [{ visitors: 25 }],
+    });
+
+  it('classifies the rows written before the migration, from their stored host', async () => {
+    // No `source` column value: the host is all there is, and it is enough.
+    const db = dbWith({
+      'SELECT referrer_host, source, COUNT(*) AS count': [
+        { referrer_host: 'www.google.com', source: null, count: 12 },
+        { referrer_host: 'www.linkedin.com', source: null, count: 5 },
+        { referrer_host: 'news.ycombinator.com', source: null, count: 2 },
+        { referrer_host: null, source: null, count: 21 },
+      ],
+    });
+    const res = await get('?days=30', { STUDIO_SESSION_SECRET: SECRET, STUDIO_DB: db });
+    const data = (await res.json()) as { acquisition: Array<{ source: string; views: number }> };
+    expect(data.acquisition).toEqual(
+      expect.arrayContaining([
+        { source: 'search', views: 12 },
+        { source: 'social', views: 5 },
+        { source: 'referral', views: 2 },
+        // Not "direct": a stripped referrer is not a typed address.
+        { source: 'unknown', views: 21 },
+      ])
+    );
+  });
+
+  it('keeps a missing previous period as null, not as a 100% rise', async () => {
+    const db = dbWith({
+      'SELECT COUNT(*) AS views, COUNT(DISTINCT visitor_hash) AS visitors FROM visit_events': [
+        { views: 0, visitors: 0 },
+      ],
+    });
+    const res = await get('?days=7', { STUDIO_SESSION_SECRET: SECRET, STUDIO_DB: db });
+    const data = (await res.json()) as { comparison: { views: { changePercent: number | null } } };
+    expect(data.comparison.views.changePercent).toBeNull();
+    expect(data.comparison.views.previous).toBe(0);
+  });
+
+  it('compares against the window immediately before, not an overlapping one', async () => {
+    const db = dbWith({});
+    await get('?days=30', { STUDIO_SESSION_SECRET: SECRET, STUDIO_DB: db });
+    const comparison = db.seen.find((q) => q.includes('created_at < datetime'));
+    expect(comparison).toBeTruthy();
+    // Both bounds are bound placeholders, so neither window can drift from the
+    // other: they are computed from the same `days`.
+    expect((comparison.match(/datetime\('now', \?\)/g) ?? []).length).toBe(2);
+    expect(comparison).toContain('created_at >= datetime');
+  });
+
+  it('builds per-project rows from the pages that belong to them', async () => {
+    const db = dbWith({
+      // Grouped by path only, so this cannot also match the comparison query.
+      'GROUP BY path ORDER BY views DESC': [
+        { path: '/work/tongalang/', views: 9, visitors: 7 },
+        { path: '/work/', views: 20, visitors: 15 },
+        { path: '/notes/from-an-idea-to-tongalang/', views: 4, visitors: 3 },
+      ],
+    });
+    const res = await get('?days=30', { STUDIO_SESSION_SECRET: SECRET, STUDIO_DB: db });
+    const data = (await res.json()) as {
+      projects: Array<{ slug: string; views: number }>;
+      articles: Array<{ slug: string; views: number }>;
+    };
+    // The project index page is not a project.
+    expect(data.projects).toEqual([{ slug: 'tongalang', views: 9, visitors: 7, githubClicks: 0, demoClicks: 0, externalClicks: 0 }]);
+    expect(data.articles.map((a) => a.slug)).toEqual(['from-an-idea-to-tongalang']);
+  });
+
+  it('does not count one click twice when it is recorded by both target and path', async () => {
+    const db = dbWith({
+      'GROUP BY path ORDER BY views DESC': [{ path: '/work/tongalang/', views: 10, visitors: 8 }],
+      // The SQL is collapsed to single spaces by the stand-in, so the needles
+      // match on the clause rather than on the original indentation.
+      'GROUP BY event, target': [{ event: 'github_click', target: 'tongalang', count: 3 }],
+      'GROUP BY path, event': [{ path: '/work/tongalang/', event: 'github_click', count: 3 }],
+    });
+    const res = await get('?days=30', { STUDIO_SESSION_SECRET: SECRET, STUDIO_DB: db });
+    const data = (await res.json()) as { projects: Array<{ githubClicks: number }> };
+    expect(data.projects[0].githubClicks).toBe(3);
+  });
+
+  it('returns a zero for every declared event, so a missing metric is visible as zero', async () => {
+    const res = await get('?days=30', { STUDIO_SESSION_SECRET: SECRET, STUDIO_DB: dbWith({}) });
+    const data = (await res.json()) as { events: Record<string, number> };
+    for (const key of ['page_view', 'project_view', 'article_view', 'github_click', 'demo_click', 'cv_download', 'contact_submit']) {
+      expect(typeof data.events[key], key).toBe('number');
+    }
+  });
+
+  it('still loads when the event columns are not there yet', async () => {
+    // A deployment mid-migration: the extra queries fail, the report does not.
+    const def = analyticsDb({});
+    const failing = {
+      prepare(query: string) {
+        if (query.includes("event != 'page_view'") || query.includes('GROUP BY event') || query.includes('GROUP BY source')) {
+          throw new Error('no such column: event');
+        }
+        return def.prepare(query);
+      },
+    };
+    const res = await get('?days=30', { STUDIO_SESSION_SECRET: SECRET, STUDIO_DB: failing });
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as { ok: boolean; events: Record<string, number> };
+    expect(data.ok).toBe(true);
+    expect(data.events.github_click).toBe(0);
+  });
+});
+
+describe('page loads are not actions', () => {
+  it('keeps project and article views out of the action tables', async () => {
+    const db = analyticsDb({});
+    await get('?days=30', { STUDIO_SESSION_SECRET: SECRET, STUDIO_DB: db });
+    const actionQueries = db.seen.filter((q) => q.includes('GROUP BY event, target') || q.includes('GROUP BY path, event'));
+    expect(actionQueries).toHaveLength(2);
+    for (const query of actionQueries) {
+      // A project page being opened is a load, not something a reader chose to do.
+      for (const load of ["'page_view'", "'project_view'", "'article_view'"]) {
+        expect(query).toContain(load);
+      }
+      expect(query).toContain('NOT IN');
+    }
   });
 });
