@@ -1,6 +1,6 @@
 # Leo Studio — Development Checklist
 
-Last updated: 3 December 2026
+Last updated: 3 December 2026 (commit 0e83515)
 
 **Rule for this document:** a goal is `Completed` only when the whole goal is
 implemented, tested, and verified against the real system. Partially finished
@@ -97,6 +97,12 @@ notifications.
 **Status: Not Started**
 
 ---
+
+### Goal 1 status note
+All engineering tasks are complete and verified. Two items remain outside code:
+the `GITHUB_TOKEN` scope (blocked on Leo issuing a token) and the
+`refresh-portfolio` diagnosis (needs GitHub run logs). Both are tracked below.
+Goal 1 will move to Completed when those two close, not before.
 
 ### Goal 1 evidence
 293 tests across 20 files, of which 44 are security tests describing attacks
