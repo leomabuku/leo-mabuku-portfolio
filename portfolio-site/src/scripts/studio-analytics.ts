@@ -464,6 +464,15 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
           ${share(data.browsers ?? [], 'browser') ? `<p class="studio-muted" style="font-size:0.82rem;margin-top:0.5rem;">${escapeHtml(share(data.browsers ?? [], 'browser'))}</p>` : ''}`,
       },
       {
+        id: 'search',
+        label: 'Search Console',
+        body: `
+          <h2 style="font-size:1.15rem;">Search Console</h2>
+          <div data-search-console>
+            <p class="studio-muted">Loading Search Console…</p>
+          </div>`,
+      },
+      {
         id: 'recommendations',
         label: 'Recommendations',
         body: `
@@ -487,6 +496,7 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
       if (!host) return;
       host.innerHTML = current.body;
       if (current.id === 'recommendations') void drawRecommendations(host);
+      if (current.id === 'search') void drawSearchConsole(host);
     };
 
     panel.innerHTML = `
@@ -535,6 +545,186 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
     }
 
     bindRange();
+  };
+
+  /**
+   * Google's numbers, on their own screen.
+   *
+   * This is a separate tab rather than a card inside Overview for one reason: the
+   * brief requires that Search Console data never be mistaken for the site's own
+   * visits. Separate route, separate screen, its own dates, and a note that says
+   * the two will not match. The connect flow lives here too, because it is the
+   * only place that needs it.
+   */
+  const drawSearchConsole = async (host: HTMLElement) => {
+    const target = host.querySelector<HTMLElement>('[data-search-console]');
+    if (!target) return;
+
+    interface ScRow {
+      key: string;
+      clicks: number;
+      impressions: number;
+      ctr: number;
+      position: number;
+    }
+    interface ScPayload {
+      ok: boolean;
+      connected?: boolean;
+      configured?: boolean;
+      message?: string;
+      missing?: string[];
+      note?: string;
+      site?: string;
+      sites?: string[];
+      days?: number;
+      period?: { startDate: string; endDate: string; note?: string };
+      totals?: { clicks: number; impressions: number; ctr: number; position: number };
+      previous?: { clicks: number; impressions: number; ctr: number; position: number; period: { startDate: string; endDate: string } } | null;
+      queries?: ScRow[];
+      pages?: ScRow[];
+      countries?: ScRow[];
+      devices?: ScRow[];
+      definitions?: Record<string, string>;
+      sitemaps?: { state: string; items: Array<{ path: string; lastSubmitted: string | null; errors: number; warnings: number }>; note: string };
+    }
+
+    // Search Console allows 7, 28 or 90 days. The range buttons offer 7/30/90/365,
+    // so the nearest allowed window is used and the tab prints the dates Google
+    // actually covered, rather than leaving 30 to look like 28.
+    const scDays = days <= 7 ? 7 : days <= 30 ? 28 : 90;
+
+    const load = async () => {
+      const res = await fetch(`/api/studio/search-console?days=${scDays}`);
+      return (await res.json().catch(() => null)) as ScPayload | null;
+    };
+
+    const rowTable = (rows: ScRow[] | undefined, label: string, empty: string) => {
+      if (!rows || rows.length === 0) return `<p class="studio-muted">${escapeHtml(empty)}</p>`;
+      return `<div class="studio-table-wrap"><table class="studio-table">
+        <thead><tr><th>${escapeHtml(label)}</th><th>Clicks</th><th>Impressions</th><th>CTR</th><th>Position</th></tr></thead>
+        <tbody>${rows
+          .map(
+            (row) =>
+              `<tr><td>${escapeHtml(row.key)}</td><td>${row.clicks}</td><td>${row.impressions}</td><td>${row.ctr}%</td><td>${
+                row.position || '—'
+              }</td></tr>`
+          )
+          .join('')}</tbody></table></div>`;
+    };
+
+    const delta = (current: number | undefined, previous: number | undefined) => {
+      if (current === undefined || previous === undefined) return '';
+      if (previous === 0) return current > 0 ? 'no clicks in the period before' : '';
+      const change = Math.round(((current - previous) / previous) * 1000) / 10;
+      return `${change >= 0 ? 'up' : 'down'} ${Math.abs(change)}% on the period before`;
+    };
+
+    const render = (data: ScPayload | null) => {
+      if (!data?.ok) {
+        target.innerHTML = `<div class="studio-alert"><p class="studio-error" style="margin:0;">${escapeHtml(
+          data?.message ?? 'Search Console could not be loaded.'
+        )}</p></div>`;
+        return;
+      }
+
+      if (!data.configured || !data.connected) {
+        target.innerHTML = `
+          <p class="studio-muted" style="margin-top:0;">${escapeHtml(data.message ?? '')}</p>
+          ${
+            data.missing && data.missing.length > 0
+              ? `<div class="studio-alert"><p style="margin:0;font-size:0.86rem;">Add these in Cloudflare Pages, then reload:
+                  <code>${data.missing.map((name) => escapeHtml(name)).join('</code> <code>')}</code></p></div>`
+              : ''
+          }
+          ${
+            data.configured
+              ? `<p class="studio-muted" style="font-size:0.85rem;">Connecting opens Google in a new page and asks for read-only access to search performance. The token is stored encrypted on the server; it is never sent to this page.</p>
+                 <a class="studio-btn" href="/api/studio/google/connect?service=search-console">Connect Search Console</a>`
+              : ''
+          }
+          <p class="studio-muted" style="font-size:0.82rem;margin-top:1rem;">${escapeHtml(data.note ?? '')}</p>`;
+        return;
+      }
+
+      const totals = data.totals ?? { clicks: 0, impressions: 0, ctr: 0, position: 0 };
+      const previous = data.previous;
+      const definitions = data.definitions ?? {};
+
+      target.innerHTML = `
+        <p class="studio-muted" style="margin-top:0;font-size:0.85rem;">
+          <strong>${escapeHtml(data.site ?? '')}</strong> · ${escapeHtml(data.period?.startDate ?? '')} to ${escapeHtml(
+            data.period?.endDate ?? ''
+          )} · measured by Google
+        </p>
+        <p class="studio-muted" style="font-size:0.82rem;">${escapeHtml(data.period?.note ?? '')}</p>
+        <div class="studio-grid">
+          ${['clicks', 'impressions', 'ctr', 'position']
+            .map(
+              (key) => `
+            <div class="studio-card" title="${escapeHtml(definitions[key] ?? '')}">
+              <div class="label">${escapeHtml(key === 'ctr' ? 'CTR' : key.charAt(0).toUpperCase() + key.slice(1))}</div>
+              <div class="value">${
+                key === 'ctr' ? `${totals.ctr}%` : key === 'position' ? totals.position || '—' : totals[key]
+              }</div>
+              ${
+                previous && key !== 'position'
+                  ? `<div class="studio-muted" style="font-size:0.72rem;">${escapeHtml(
+                      delta(totals[key], previous[key as keyof typeof previous] as number)
+                    )}</div>`
+                  : previous && key === 'position'
+                    ? `<div class="studio-muted" style="font-size:0.72rem;">was ${previous.position || '—'}</div>`
+                    : ''
+              }
+            </div>`
+            )
+            .join('')}
+        </div>
+        <div class="studio-privacy-note">
+          <strong>This is not your visit data.</strong> ${escapeHtml(data.note ?? '')}
+        </div>
+        <h2 style="font-size:1.1rem;margin-top:1.6rem;">Queries</h2>
+        ${rowTable(data.queries, 'Query', 'Google reported no queries in this range. That can mean the site is not being shown, not that nobody searched.')}
+        <h2 style="font-size:1.1rem;margin-top:1.6rem;">Pages</h2>
+        ${rowTable(data.pages, 'Page', 'Google reported no pages in this range.')}
+        <h2 style="font-size:1.1rem;margin-top:1.6rem;">Countries</h2>
+        ${rowTable(data.countries, 'Country', 'No country data in this range.')}
+        <h2 style="font-size:1.1rem;margin-top:1.6rem;">Devices</h2>
+        ${rowTable(data.devices, 'Device', 'No device data in this range.')}
+        <h2 style="font-size:1.1rem;margin-top:1.6rem;">Sitemaps</h2>
+        <p class="studio-muted" style="margin-top:0;font-size:0.85rem;">${escapeHtml(data.sitemaps?.note ?? '')}</p>
+        ${
+          data.sitemaps && data.sitemaps.items.length > 0
+            ? `<ul style="font-size:0.85rem;">${data.sitemaps.items
+                .map(
+                  (item) =>
+                    `<li><code>${escapeHtml(item.path)}</code> · submitted ${escapeHtml(
+                      item.lastSubmitted ? item.lastSubmitted.slice(0, 10) : 'unknown'
+                    )} · ${item.errors} errors, ${item.warnings} warnings</li>`
+                )
+                .join('')}</ul>`
+            : ''
+        }
+        <p style="margin-top:1.2rem;"><button type="button" class="studio-btn secondary" data-sc-disconnect style="font-size:0.8rem;">Disconnect Google</button>
+        <span class="studio-muted" data-sc-status style="font-size:0.8rem;margin-left:0.5rem;"></span></p>`;
+
+      target.querySelector<HTMLButtonElement>('[data-sc-disconnect]')?.addEventListener('click', async () => {
+        const statusEl = target.querySelector<HTMLElement>('[data-sc-status]');
+        if (statusEl) statusEl.textContent = 'Disconnecting…';
+        const res = await fetch('/api/studio/google/connect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ service: 'search-console' }),
+        });
+        const result = (await res.json().catch(() => null)) as { ok?: boolean; message?: string } | null;
+        if (!res.ok || !result?.ok) {
+          if (statusEl) statusEl.textContent = result?.message ?? 'Could not disconnect.';
+          return;
+        }
+        render(await load());
+      });
+    };
+
+    render(await load());
   };
 
   /**

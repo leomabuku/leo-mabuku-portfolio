@@ -25,6 +25,8 @@ interface ModelOption {
   optIn?: boolean;
   used: number;
   dailyQuota: number | null;
+  /** Day unless the provider caps per calendar month (Cohere's trial key). */
+  quotaWindow?: 'day' | 'month';
   exhausted: boolean;
 }
 
@@ -846,7 +848,9 @@ export function createAssistant(): AssistantHandle {
 
   function quotaLabel(model: ModelOption): string {
     if (model.dailyQuota === null) return model.free ? 'free tier' : 'paid key';
-    return `${model.used} of ${model.dailyQuota} today`;
+    return model.quotaWindow === 'month'
+      ? `${model.used} of ${model.dailyQuota} this month`
+      : `${model.used} of ${model.dailyQuota} today`;
   }
 
   /**
@@ -1161,7 +1165,7 @@ export function createAssistant(): AssistantHandle {
 
         if (!data.configured) {
           parts.push(
-            'No AI model available. Add a Workers AI binding, or one of GROQ_API_KEY, GEMINI_API_KEY, MISTRAL_API_KEY, OPENROUTER_API_KEY in Cloudflare Pages, then redeploy.'
+            'No AI model available. Add a Workers AI binding, or one of GROQ_API_KEY, GEMINI_API_KEY, MISTRAL_API_KEY, OPENROUTER_API_KEY, NVIDIA_API_KEY, SAMBANOVA_API_KEY, COHERE_API_KEY in Cloudflare Pages, then redeploy.'
           );
         } else {
           parts.push(freeCount > 0 ? `${freeCount} free model${freeCount === 1 ? '' : 's'} ready` : 'Models configured');
@@ -1188,7 +1192,7 @@ export function createAssistant(): AssistantHandle {
           warn.hidden = suspicious.length === 0 && (data.keys?.present?.length ?? 0) > 0;
           warn.textContent =
             suspicious.length > 0
-              ? `These variables are set but not read: ${suspicious.join(', ')}. The Studio reads GEMINI_API_KEY, GROQ_API_KEY, MISTRAL_API_KEY, OPENROUTER_API_KEY, DEEPSEEK_API_KEY and CEREBRAS_API_KEY exactly.`
+              ? `These variables are set but not read: ${suspicious.join(', ')}. The Studio reads GEMINI_API_KEY, GROQ_API_KEY, MISTRAL_API_KEY, OPENROUTER_API_KEY, DEEPSEEK_API_KEY, CEREBRAS_API_KEY, NVIDIA_API_KEY, SAMBANOVA_API_KEY and COHERE_API_KEY exactly.`
               : '';
         }
       }

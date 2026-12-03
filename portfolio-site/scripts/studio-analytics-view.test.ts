@@ -314,3 +314,105 @@ describe('the recommendations tab', () => {
     expect(calls.length).toBe(before);
   });
 });
+
+/** Search Console has its own tab, and its own warning. */
+describe('the search console tab', () => {
+  const stubSearch = (payload: unknown) => {
+    stub(report());
+    const original = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).includes('/api/studio/search-console')) return new Response(JSON.stringify(payload));
+        return original(input as RequestInfo, init);
+      })
+    );
+  };
+
+  it('says Google is not connected, and offers the connect step, rather than showing zeros', async () => {
+    stubSearch({ ok: true, connected: false, configured: true, source: 'search-console', message: 'Search Console is not connected yet.', note: 'x' });
+    await renderAnalytics(panel);
+    tab('search');
+    await vi.waitFor(() => {
+      if ((panel.textContent ?? '').includes('Loading Search Console')) throw new Error('still loading');
+    });
+    expect(text()).toContain('not connected');
+    expect(panel.querySelector('a[href="/api/studio/google/connect?service=search-console"]')).not.toBeNull();
+  });
+
+  it('names the missing secrets when Google is not configured', async () => {
+    stubSearch({
+      ok: true,
+      connected: false,
+      configured: false,
+      missing: ['GOOGLE_OAUTH_CLIENT_ID', 'GOOGLE_OAUTH_CLIENT_SECRET'],
+      message: 'Google is not configured on this deployment.',
+      note: 'x',
+    });
+    await renderAnalytics(panel);
+    tab('search');
+    await vi.waitFor(() => {
+      if ((panel.textContent ?? '').includes('Loading Search Console')) throw new Error('still loading');
+    });
+    expect(text()).toContain('GOOGLE_OAUTH_CLIENT_ID');
+    expect(panel.querySelector('a[href*="google/connect"]')).toBeNull();
+  });
+
+  it('shows Google numbers with their own dates and says they are not visit data', async () => {
+    stubSearch({
+      ok: true,
+      connected: true,
+      configured: true,
+      source: 'search-console',
+      site: 'sc-domain:leomabuku.me',
+      days: 28,
+      note: "Search Console data is measured by Google. It is not this site's own visit data.",
+      period: { startDate: '2026-11-01', endDate: '2026-11-29', note: 'Search Console finalises data about 3 days late.' },
+      totals: { clicks: 12, impressions: 400, ctr: 3, position: 11.2 },
+      previous: { clicks: 6, impressions: 200, ctr: 3, position: 12, period: { startDate: '2026-10-04', endDate: '2026-10-31' } },
+      queries: [{ key: 'tongalang', clicks: 5, impressions: 100, ctr: 5, position: 8 }],
+      pages: [],
+      countries: [],
+      devices: [],
+      definitions: { clicks: 'Clicks on a leomabuku.me result in Google Search. Not visits to the site.' },
+      sitemaps: { state: 'read', items: [{ path: 'https://leomabuku.me/sitemap.xml', lastSubmitted: '2026-11-20T00:00:00Z', errors: 0, warnings: 1 }], note: 'What Google knows about the submitted sitemaps.' },
+    });
+    await renderAnalytics(panel);
+    tab('search');
+    await vi.waitFor(() => {
+      if ((panel.textContent ?? '').includes('Loading Search Console')) throw new Error('still loading');
+    });
+    expect(text()).toContain('sc-domain:leomabuku.me');
+    expect(text()).toContain('2026-11-01');
+    expect(text()).toContain('measured by Google');
+    expect(text()).toContain('not your visit data');
+    expect(text()).toContain('up 100% on the period before');
+    expect(text()).toContain('tongalang');
+    expect(text()).toContain('sitemap.xml');
+  });
+
+  it('never folds Google numbers into the site totals on Overview', async () => {
+    stubSearch({
+      ok: true,
+      connected: true,
+      configured: true,
+      site: 'sc-domain:leomabuku.me',
+      note: 'measured by Google',
+      period: { startDate: '2026-11-01', endDate: '2026-11-29' },
+      totals: { clicks: 9999, impressions: 9999, ctr: 1, position: 5 },
+      queries: [],
+      pages: [],
+      countries: [],
+      devices: [],
+    });
+    await renderAnalytics(panel);
+    tab('search');
+    await vi.waitFor(() => {
+      if ((panel.textContent ?? '').includes('Loading Search Console')) throw new Error('still loading');
+    });
+    tab('overview');
+    // 412 is the report's own views; the 9999 clicks must not appear here.
+    expect(text()).toContain('412');
+    expect(text()).not.toContain('9999');
+  });
+});

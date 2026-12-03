@@ -281,6 +281,7 @@ describe('the evidence block the model receives', () => {
         analytics: null,
         analyticsDays: null,
         recommendations: [],
+        searchConsole: null,
       })
     ).toBe('');
   });
@@ -297,5 +298,44 @@ describe('the evidence block the model receives', () => {
     const described = describeInvestigation(result);
     expect(JSON.stringify(described)).not.toContain('SECRET_INTERNAL_DETAIL');
     expect(described.files[0].path).toContain('contact.ts');
+  });
+});
+
+describe('Search Console in the evidence', () => {
+  it('keeps Google data in its own block, with the warning that it is not visit data', () => {
+    const prompt = evidencePrompt({
+      usedMap: false,
+      commit: null,
+      stale: null,
+      staleReason: null,
+      files: [],
+      problems: [],
+      analytics: { ok: true, totals: { views: 10 } },
+      analyticsDays: 28,
+      recommendations: [],
+      searchConsole: { connected: true, totals: { clicks: 3, impressions: 40 } },
+    });
+    expect(prompt).toContain('Google Search Console, separate from the analytics above');
+    expect(prompt).toContain('must never be added to the analytics totals');
+    expect(prompt).toContain('"clicks": 3');
+    // The two blocks are ordered, not merged: site data first, Google after.
+    expect(prompt.indexOf('Leo Studio analytics')).toBeLessThan(prompt.indexOf('Google Search Console'));
+  });
+
+  it('says search data is unavailable rather than leaving the model to estimate it', () => {
+    const prompt = evidencePrompt({
+      usedMap: false,
+      commit: null,
+      stale: null,
+      staleReason: null,
+      files: [],
+      problems: [],
+      analytics: null,
+      analyticsDays: null,
+      recommendations: [],
+      searchConsole: { connected: false, message: 'Search Console is not connected yet.' },
+    });
+    expect(prompt).toContain('Not available for this question');
+    expect(prompt).toContain('Do not estimate search data');
   });
 });

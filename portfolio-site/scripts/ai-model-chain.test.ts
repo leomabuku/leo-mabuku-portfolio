@@ -6,6 +6,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  bumpQuota,
+  configForPick,
   isRecoverable,
   modelChain,
   readQuota,
@@ -204,5 +206,81 @@ describe('failure classification', () => {
     for (const error of ['workers_ai_failed: 5007: No such model', 'compatible_404: model not found', '410 gone']) {
       expect(isRecoverable({ ok: false, error } as ChatFailure)).toBe(true);
     }
+  });
+});
+
+/**
+ * The three providers Leo added on 2 December 2026: NVIDIA NIM, SambaNova and
+ * Cohere. Each is OpenAI-compatible, so the only real work is the key, the base
+ * URL and the quota window — and the rule that free-for-prototyping is not the
+ * same as free to bill, which is why none of them may be reached by Auto.
+ */
+describe('the added providers', () => {
+  const PROVIDERS = [
+    { key: 'NVIDIA_API_KEY', prefix: 'nvidia-', host: 'integrate.api.nvidia.com/v1', name: 'NVIDIA' },
+    { key: 'SAMBANOVA_API_KEY', prefix: 'sambanova-', host: 'api.sambanova.ai/v1', name: 'SambaNova' },
+    { key: 'COHERE_API_KEY', prefix: 'cohere-', host: 'api.cohere.com/compatibility/v1', name: 'Cohere' },
+  ];
+
+  for (const provider of PROVIDERS) {
+    it(`reaches ${provider.name} through its own key and base URL`, () => {
+      const list = usableModels(env({ [provider.key]: 'k' }));
+      const owned = list.filter((spec) => spec.id.startsWith(provider.prefix));
+      expect(owned.length).toBeGreaterThan(0);
+      for (const spec of owned) {
+        expect(spec.provider).toBe('compatible');
+        expect(spec.baseUrl).toContain(provider.host);
+        expect(spec.model).toBeTruthy();
+      }
+      // A key for one provider must not unlock another's models.
+      expect(list.some((spec) => !spec.id.startsWith(provider.prefix) && spec.id.includes('-'))).toBe(false);
+    });
+
+    it(`keeps ${provider.name} out of Auto`, () => {
+      const ids = modelChain(env({ [provider.key]: 'k' })).map((spec) => spec.id);
+      expect(ids.filter((id) => id.startsWith(provider.prefix))).toEqual([]);
+      // But a model Leo picks is still reachable: configForPick resolves it
+      // against the key and returns the endpoint it would call.
+      const first = usableModels(env({ [provider.key]: 'k' })).find((spec) => spec.id.startsWith(provider.prefix))!;
+      const config = configForPick(env({ [provider.key]: 'k' }), first.id);
+      expect(config?.model).toBe(first.model);
+      expect(config?.baseUrl).toContain(provider.host);
+      // And without the key there is nothing to call, rather than a silent
+      // fallback to another provider's model.
+      expect(configForPick(env({}), first.id)).toBeNull();
+    });
+  }
+
+  it('lists NVIDIA as pick-only, because its terms exclude commercial use', () => {
+    const nvidia = usableModels(env({ NVIDIA_API_KEY: 'k' })).filter((spec) => spec.id.startsWith('nvidia-'));
+    expect(nvidia.every((spec) => spec.optIn === true)).toBe(true);
+  });
+
+  it('counts Cohere against a monthly cap, not a daily one', async () => {
+    const cohere = usableModels(env({ COHERE_API_KEY: 'k' })).filter((spec) => spec.id.startsWith('cohere-'));
+    expect(cohere[0].dailyQuota).toBe(1000);
+    expect(cohere[0].quotaWindow).toBe('month');
+
+    const cache = fakeCache();
+    // The count is written under the current month, so it does not reset at
+    // midnight and restart the 1,000-call allowance every day. Auto never reaches
+    // an opt-in model, so the chain is seeded with the spec directly.
+    const spec = usableModels(env({ COHERE_API_KEY: 'k' })).find((entry) => entry.id === 'cohere-command-a')!;
+    await runChain(
+      env({ COHERE_API_KEY: 'k', STUDIO_CACHE: cache }),
+      { order: [spec] },
+      async () => 'ok',
+      (used) => bumpQuota(env({ COHERE_API_KEY: 'k', STUDIO_CACHE: cache }), used)
+    );
+    const month = new Date().toISOString().slice(0, 7);
+    expect([...cache.store.keys()].some((key) => key.startsWith(`ai-quota:${month}:cohere-`))).toBe(true);
+  });
+
+  it('reports the window with the quota, so the panel does not say "today" for a month', async () => {
+    const spec = usableModels(env({ COHERE_API_KEY: 'k' })).find((entry) => entry.id === 'cohere-command-a')!;
+    const snapshot = await readQuota(env({ COHERE_API_KEY: 'k' }), spec);
+    expect(snapshot.quotaWindow).toBe('month');
+    const daily = usableModels(env({ GROQ_API_KEY: 'g' })).find((entry) => entry.id?.startsWith('groq-'))!;
+    expect((await readQuota(env({ GROQ_API_KEY: 'g' }), daily)).quotaWindow).toBe('day');
   });
 });

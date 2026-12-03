@@ -17,6 +17,13 @@ export interface AiEnv extends StudioEnv {
   OPENROUTER_API_KEY?: string;
   CEREBRAS_API_KEY?: string;
   MISTRAL_API_KEY?: string;
+  /** NVIDIA NIM (build.nvidia.com): OpenAI-compatible, free for prototyping at a
+   *  per-account rate limit. Non-commercial terms, so it is never Auto. */
+  NVIDIA_API_KEY?: string;
+  /** SambaNova Cloud: OpenAI-compatible, rate-limited free tier. */
+  SAMBANOVA_API_KEY?: string;
+  /** Cohere trial key: OpenAI compatibility endpoint, 1,000 calls a month. */
+  COHERE_API_KEY?: string;
   /** Optional KV binding used to remember daily request counts per model. */
   STUDIO_CACHE?: {
     get(key: string): Promise<string | null>;
@@ -341,6 +348,12 @@ export interface ModelSpec {
   optIn?: boolean;
   /** True for the endpoint Leo wired up through AI_PROVIDER + AI_API_KEY. */
   ownCompatible?: boolean;
+  /**
+   * The cap is per month, not per day. Cohere's trial key allows 1,000 calls a
+   * month, and reporting that as a daily allowance would overstate the headroom
+   * by a factor of thirty.
+   */
+  quotaWindow?: 'day' | 'month';
 }
 
 /**
@@ -371,6 +384,23 @@ export const MODEL_CATALOGUE: ModelSpec[] = [
   // Gemini: strong at long structured output; free limits are per project, per model, per day.
   { id: 'gemini-flash', label: 'Gemini · 3.8 Flash', provider: 'gemini', model: 'gemini-3.8-flash', dailyQuota: 20, free: true, tier: 3, vision: true, context: 1000000 },
   { id: 'gemini-flash-lite', label: 'Gemini · 3.5 Flash-Lite', provider: 'gemini', model: 'gemini-3.5-flash-lite', dailyQuota: 500, free: true, tier: 2, vision: true, context: 1000000 },
+
+  // NVIDIA NIM: free for prototyping, terms say non-commercial, unpublished
+  // per-account rate limit. Excellent capacity, so it is offered but never
+  // reached by an unattended failover.
+  { id: 'nvidia-nemotron-ultra', label: 'NVIDIA · Nemotron 3 Ultra', provider: 'compatible', model: 'nvidia/nemotron-3-ultra-550b-a55b', dailyQuota: null, free: true, optIn: true, tier: 3, context: 1000000, baseUrl: 'https://integrate.api.nvidia.com/v1' },
+  { id: 'nvidia-glm-flash', label: 'NVIDIA · GLM 5.3 Flash', provider: 'compatible', model: 'z-ai/glm-5.3-flash', dailyQuota: null, free: true, optIn: true, tier: 2, context: 1000000, baseUrl: 'https://integrate.api.nvidia.com/v1' },
+  { id: 'nvidia-nemotron-lightning', label: 'NVIDIA · Nemotron 3.5 Lightning', provider: 'compatible', model: 'nvidia/nemotron-3.5-lightning-30b-a3b', dailyQuota: null, free: true, optIn: true, tier: 1, context: 1000000, baseUrl: 'https://integrate.api.nvidia.com/v1' },
+
+  // SambaNova Cloud: rate-limited free tier, very fast. Tiers 2-3 only: nothing
+  // here is a small model, and its context windows are the smallest of the three.
+  { id: 'sambanova-llama-70b', label: 'SambaNova · Llama 3.3 70B', provider: 'compatible', model: 'Meta-Llama-3.3-70B-Instruct', dailyQuota: null, free: true, optIn: true, tier: 2, context: 128000, baseUrl: 'https://api.sambanova.ai/v1' },
+  { id: 'sambanova-deepseek-v31', label: 'SambaNova · DeepSeek V3.1', provider: 'compatible', model: 'DeepSeek-V3.1', dailyQuota: null, free: true, optIn: true, tier: 3, context: 128000, baseUrl: 'https://api.sambanova.ai/v1' },
+
+  // Cohere: the trial key is free but capped at 1,000 calls a month, which is the
+  // quota reported below. Two models, one for finishing a job and one for cost.
+  { id: 'cohere-command-a-plus', label: 'Cohere · Command A+', provider: 'compatible', model: 'command-a-plus-05-2026', dailyQuota: 1000, quotaWindow: 'month', free: true, optIn: true, tier: 3, context: 256000, baseUrl: 'https://api.cohere.com/compatibility/v1' },
+  { id: 'cohere-command-a', label: 'Cohere · Command A', provider: 'compatible', model: 'command-a-03-2025', dailyQuota: 1000, quotaWindow: 'month', free: true, optIn: true, tier: 2, context: 256000, baseUrl: 'https://api.cohere.com/compatibility/v1' },
 
   { id: 'mistral-small', label: 'Mistral · Small', provider: 'compatible', model: 'mistral-small-latest', dailyQuota: null, free: true, optIn: true, tier: 2, vision: true, context: 128000, baseUrl: 'https://api.mistral.ai/v1' },
 
@@ -512,6 +542,9 @@ function keyForSpec(env: AiEnv, spec: ModelSpec): string | null {
     if (host.includes('openrouter.ai') && env.OPENROUTER_API_KEY?.trim()) return env.OPENROUTER_API_KEY.trim();
     if (host.includes('cerebras.ai') && env.CEREBRAS_API_KEY?.trim()) return env.CEREBRAS_API_KEY.trim();
     if (host.includes('mistral.ai') && env.MISTRAL_API_KEY?.trim()) return env.MISTRAL_API_KEY.trim();
+    if (host.includes('nvidia.com') && env.NVIDIA_API_KEY?.trim()) return env.NVIDIA_API_KEY.trim();
+    if (host.includes('sambanova.ai') && env.SAMBANOVA_API_KEY?.trim()) return env.SAMBANOVA_API_KEY.trim();
+    if (host.includes('cohere.com') && env.COHERE_API_KEY?.trim()) return env.COHERE_API_KEY.trim();
     return null;
   }
 
@@ -630,17 +663,22 @@ export interface QuotaSnapshot {
   id: string;
   used: number;
   dailyQuota: number | null;
+  /** Day unless the provider caps per calendar month. */
+  quotaWindow: 'day' | 'month';
   exhausted: boolean;
 }
 
-function quotaKey(modelId: string): string {
-  return `ai-quota:${new Date().toISOString().slice(0, 10)}:${modelId}`;
+function quotaKey(modelId: string, window: 'day' | 'month' = 'day'): string {
+  const date = new Date().toISOString();
+  // A monthly cap is counted over the calendar month, not the rolling 30 days,
+  // because that is how Cohere counts it.
+  return window === 'month' ? `ai-quota:${date.slice(0, 7)}:${modelId}` : `ai-quota:${date.slice(0, 10)}:${modelId}`;
 }
 
 export async function readQuota(env: AiEnv, spec: ModelSpec): Promise<QuotaSnapshot> {
   let used = 0;
   if (env.STUDIO_CACHE) {
-    const raw = await env.STUDIO_CACHE.get(quotaKey(spec.id)).catch(() => null);
+    const raw = await env.STUDIO_CACHE.get(quotaKey(spec.id, spec.quotaWindow)).catch(() => null);
     const parsed = Number.parseInt(raw ?? '0', 10);
     used = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
   }
@@ -648,6 +686,7 @@ export async function readQuota(env: AiEnv, spec: ModelSpec): Promise<QuotaSnaps
     id: spec.id,
     used,
     dailyQuota: spec.dailyQuota,
+    quotaWindow: spec.quotaWindow ?? 'day',
     exhausted: spec.dailyQuota !== null && used >= spec.dailyQuota,
   };
 }
@@ -656,7 +695,11 @@ export async function bumpQuota(env: AiEnv, spec: ModelSpec): Promise<void> {
   if (!env.STUDIO_CACHE) return;
   const current = await readQuota(env, spec);
   await env.STUDIO_CACHE
-    .put(quotaKey(spec.id), String(current.used + 1), { expirationTtl: 60 * 60 * 26 })
+    .put(quotaKey(spec.id, spec.quotaWindow), String(current.used + 1), {
+      // A day window expires in a day and a bit; a month window must not expire
+      // mid-month, or the monthly count would silently reset.
+      expirationTtl: spec.quotaWindow === 'month' ? 60 * 60 * 24 * 35 : 60 * 60 * 26,
+    })
     .catch(() => undefined);
 }
 

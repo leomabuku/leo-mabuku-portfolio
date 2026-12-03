@@ -67,6 +67,9 @@ const KEY_NAMES: Array<{ variable: string; provider: string; label: string }> = 
   { variable: 'GEMINI_API_KEY', provider: 'gemini', label: 'Gemini' },
   { variable: 'GROQ_API_KEY', provider: 'groq', label: 'Groq' },
   { variable: 'MISTRAL_API_KEY', provider: 'mistral', label: 'Mistral' },
+  { variable: 'NVIDIA_API_KEY', provider: 'nvidia', label: 'NVIDIA NIM' },
+  { variable: 'SAMBANOVA_API_KEY', provider: 'sambanova', label: 'SambaNova' },
+  { variable: 'COHERE_API_KEY', provider: 'cohere', label: 'Cohere' },
   { variable: 'OPENROUTER_API_KEY', provider: 'openrouter', label: 'OpenRouter' },
   { variable: 'DEEPSEEK_API_KEY', provider: 'deepseek', label: 'DeepSeek' },
   { variable: 'CEREBRAS_API_KEY', provider: 'cerebras', label: 'Cerebras' },
@@ -128,6 +131,7 @@ export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
           optIn: Boolean(spec.optIn),
           used: quota.used,
           dailyQuota: quota.dailyQuota,
+          quotaWindow: quota.quotaWindow,
           exhausted: quota.exhausted,
         };
       })

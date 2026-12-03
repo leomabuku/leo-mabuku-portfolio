@@ -26,6 +26,7 @@ import { REPO } from '../_lib/github';
 import type { StudioEnv } from '../_lib/session';
 import { findFiles, type RepoFile, type RepoMap } from '../../../../src/lib/repo-map';
 import { onRequestGet as analyticsGet } from '../analytics';
+import { onRequestGet as searchConsoleGet } from '../search-console/index';
 
 export interface EvidenceFile {
   path: string;
@@ -55,6 +56,12 @@ export interface Investigation {
   analyticsDays: number | null;
   /** What has already been decided, so a completed idea is not suggested again. */
   recommendations: KnownRecommendation[];
+  /**
+   * Google Search Console, when the Studio is connected to it and the question is
+   * about search. Kept in its own field so the two measurement systems cannot be
+   * summed by accident, here or in the prompt.
+   */
+  searchConsole: unknown | null;
 }
 
 export interface InvestigateInput {
@@ -217,6 +224,7 @@ export async function investigate(input: InvestigateInput): Promise<Investigatio
 
   let analytics: unknown | null = null;
   let analyticsDays: number | null = null;
+  let searchConsole: unknown | null = null;
 
   if (input.wantsData && input.cookie) {
     analyticsDays = input.days ?? windowFor(input.question);
@@ -235,7 +243,24 @@ export async function investigate(input: InvestigateInput): Promise<Investigatio
     }
   }
 
-  return { usedMap, commit, stale, staleReason, files, problems, analytics, analyticsDays, recommendations };
+  // Search Console is only read when the question is about search, and only when
+  // it is connected: the route answers 200 with `connected: false` otherwise, and
+  // that answer is passed through rather than turned into empty numbers.
+  if (input.wantsData && /search|google|query|queries|impression|ranking|position|seo|sitemap|index/i.test(input.question)) {
+    try {
+      const res = await searchConsoleGet({
+        request: new Request(`${input.origin}/api/studio/search-console?days=${analyticsDays ?? 28}`, {
+          headers: input.cookie ? { cookie: input.cookie } : {},
+        }),
+        env: input.env,
+      } as never);
+      if (res.ok) searchConsole = await res.json();
+    } catch {
+      problems.push('Search Console could not be read for this question.');
+    }
+  }
+
+  return { usedMap, commit, stale, staleReason, files, problems, analytics, analyticsDays, recommendations, searchConsole };
 }
 
 /**
@@ -269,6 +294,19 @@ export function evidencePrompt(investigation: Investigation): string {
   if (investigation.analytics) {
     parts.push(
       `\n### Leo Studio analytics, last ${investigation.analyticsDays} days\nThis is this site's own visit data, measured by its own tracker. It is not Search Console data.\n\`\`\`json\n${JSON.stringify(investigation.analytics, null, 2)}\n\`\`\``
+    );
+  }
+
+  if (investigation.searchConsole) {
+    const sc = investigation.searchConsole as { connected?: boolean; message?: string; totals?: unknown };
+    parts.push(
+      sc.connected
+        ? `\n### Google Search Console, separate from the analytics above\nMeasured by Google for queries that showed the site in search results. These are not visits to the site, must never be added to the analytics totals, and will not match them. Do not compare a Search Console click with a Leo Studio page view.\n\`\`\`json\n${JSON.stringify(
+            investigation.searchConsole,
+            null,
+            2
+          )}\n\`\`\``
+        : `\n### Google Search Console\nNot available for this question. ${sc.message ?? 'It is not connected.'} Do not estimate search data.`
     );
   }
 
@@ -310,5 +348,6 @@ export function describeInvestigation(investigation: Investigation): {
     analytics: investigation.analyticsDays === null ? null : { days: investigation.analyticsDays },
     problems: investigation.problems,
     recommendationsConsidered: investigation.recommendations.filter((item) => item.status !== 'open').length,
+    searchConsole: Boolean(investigation.searchConsole),
   };
 }
