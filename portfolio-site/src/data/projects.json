@@ -814,7 +814,7 @@
       "Built the assistant: a repository map narrowed per question, four modes enforced in the route rather than the prompt, and read-only modes that cannot produce a publishable proposal.",
       "Implemented privacy-first analytics: no IP, no cookie, no user-agent string, a visitor hash that rotates daily, and an explicit \\u201cnot measured\\u201d basis for uptime.",
       "Integrated Google Search Console as a separate source, reported beside the site\\u2019s own numbers and never added to them.",
-      "Wrote the test suites that found the real defects: 714 tests across 44 files, including the live checks that found two sitemap bugs a stub could not."
+      "Wrote the test suites that found the real defects: 719 tests across 44 files, including the live checks that found two sitemap bugs a stub could not."
     ],
     "features": [
       "Pre-rendered Astro site on Cloudflare Pages",
@@ -857,8 +857,31 @@
       "Opportunity pipeline for incoming work",
       "Native Android client against the same API"
     ],
-    "evidence": "The site is public and every claim here is checkable: the case studies, the notes and the CV are generated from the same records, the Studio is visible only at /studio behind owner-only GitHub OAuth, and the test suite (714 tests, 44 files) runs on every push and every pull request.",
+    "media": [
+      {
+        "type": "image",
+        "src": "/images/projects/portfolio-website/studio-gate.jpg",
+        "alt": "The Leo Studio sign-in screen: the lm mark above a single Sign in with GitHub button.",
+        "caption": "The only way in: one OAuth button, restricted to a single GitHub identity, with no password and no sign-up path.",
+        "layout": "portrait"
+      },
+      {
+        "type": "image",
+        "src": "/images/projects/portfolio-website/studio-planning-modes.jpg",
+        "alt": "The four assistant modes with Planning selected, captioned: changes are refused by the server, not just by the prompt.",
+        "caption": "Read-only modes enforced in the route, not the prompt: the publish endpoint returns 403 for a planning turn, and a test asserts it.",
+        "layout": "portrait"
+      },
+      {
+        "type": "image",
+        "src": "/images/projects/portfolio-website/studio-proposal.jpg",
+        "alt": "A proposed change card naming one file and its path, with line and byte counts, and Send to GitHub as PR and Ask for a tweak buttons.",
+        "caption": "Every edit leaves as a branch and a pull request. There is no control in the Studio that writes to master directly.",
+        "layout": "portrait"
+      }
+    ],
+    "evidence": "The site is public and every claim here is checkable: the case studies, the notes and the CV are generated from the same records, the Studio is visible only at /studio behind owner-only GitHub OAuth, and the test suite (719 tests, 44 files) runs on every push and every pull request.",
     "updatedOn": "2026-12-03",
-    "updateSummary": "Added the technical health screen: response-time histograms, Core Web Vitals, and a sitemap crawl that distinguishes a broken page from an unreachable host."
+    "updateSummary": "Added three screens to the case study — the owner-only door, the mode refusal and the pull-request gate — and corrected the test count to the suite's real size."
   }
 ]
