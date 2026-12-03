@@ -1,6 +1,6 @@
 import type { AiEnv } from './_lib';
 import { completeChat, configForPick, resolveAiWith, runChain, usableModels } from './_lib';
-import { jsonResponse, verifySession } from '../_lib/session';
+import { jsonResponse, unauthorizedMessage, verifyAnySession } from '../_lib/session';
 
 /**
  * GET /api/studio/ai/check
@@ -9,8 +9,12 @@ import { jsonResponse, verifySession } from '../_lib/session';
  * of making Leo guess after he saves his variables.
  */
 export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
-  const session = await verifySession(request, env);
-  if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
+  const session = await verifyAnySession(request, env);
+  if (!session) {
+    // A phone that was signed out or has an expired token must be told which, so
+    // the app can send the user to sign-in with a reason instead of a dead screen.
+    return jsonResponse({ ok: false, error: 'unauthorized', message: unauthorizedMessage(request, env) }, 401);
+  }
 
   const params = new URL(request.url).searchParams;
   const picked = { provider: params.get('provider') ?? undefined, model: params.get('model') ?? undefined };

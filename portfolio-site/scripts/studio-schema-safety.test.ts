@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { SCHEMA_STATEMENTS } from '../functions/api/studio/schema/_statements';
 
 describe('schema safety', () => {
-  it('has 14 statements', () => expect(SCHEMA_STATEMENTS.length).toBe(14));
+  it('has 17 statements', () => expect(SCHEMA_STATEMENTS.length).toBe(17));
 
   it('never drops, deletes or alters anything', () => {
     for (const s of SCHEMA_STATEMENTS) {

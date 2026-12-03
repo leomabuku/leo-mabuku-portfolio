@@ -109,6 +109,30 @@ export function parseCookies(header: string | null): Record<string, string> {
   return out;
 }
 
+/** The bearer token on a request, if it has one. */
+export function readBearer(request: Request): string | null {
+  const header = request.headers.get('authorization');
+  if (!header) return null;
+  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
+  return match ? match[1].trim() : null;
+}
+
+/**
+ * The identity behind any request, web or native.
+ *
+ * Reads are authenticated the same way mutations are, so one helper covers the
+ * whole Studio and no endpoint has to remember that phones exist.
+ */
+export async function verifyAnySession(request: Request, env: StudioEnv): Promise<StudioSession | null> {
+  const bearer = readBearer(request);
+  if (bearer) {
+    const { verifyToken } = await import('./mobile');
+    const check = await verifyToken(env, bearer);
+    return check.valid ? check.session : null;
+  }
+  return verifySession(request, env);
+}
+
 export async function verifySession(request: Request, env: StudioEnv): Promise<StudioSession | null> {
   const secret = env.STUDIO_SESSION_SECRET?.trim();
   if (!secret) return null;
@@ -210,7 +234,24 @@ export function jsonResponse(data: unknown, status = 200, headers: Record<string
 export type MutationGuard = { ok: true; session: StudioSession } | { ok: false; response: Response };
 
 export async function guardMutation(request: Request, env: StudioEnv): Promise<MutationGuard> {
-  const session = await verifySession(request, env);
+  // A bearer token is the native app, which has no browser origin. The CSRF
+  // check exists because a browser attaches cookies automatically; a header
+  // credential cannot be attached by another site, so the threat it defends
+  // against does not exist for this path. The token itself is the authorisation.
+  const bearer = readBearer(request);
+  if (bearer) {
+    const { verifyToken } = await import('./mobile');
+    const check = await verifyToken(env, bearer);
+    if (!check.valid || !check.session) {
+      return {
+        ok: false,
+        response: jsonResponse({ ok: false, error: 'unauthorized', message: check.reason ?? 'Sign in again.' }, 401),
+      };
+    }
+    return { ok: true, session: check.session };
+  }
+
+  const session = await verifyAnySession(request, env);
   if (!session) return { ok: false, response: jsonResponse({ ok: false, error: 'unauthorized' }, 401) };
 
   const verdict = checkMutationAllowed({
@@ -260,4 +301,18 @@ export async function revokeAllSessions(env: StudioEnv, actor: string): Promise<
   } catch {
     return false;
   }
+}
+
+/**
+ * Why a request was refused, in a sentence the app can show.
+ *
+ * A bare 401 is fine for a browser, which has its own sign-in page. The Android
+ * app needs to know whether to send the user to sign in, or to tell them the
+ * device was signed out on purpose. Both matter and they are different screens.
+ */
+export function unauthorizedMessage(request: Request, env: StudioEnv): string {
+  if (readBearer(request)) return 'This device is signed out or its sign-in expired. Sign in again.';
+  const cookies = parseCookies(request.headers.get('cookie'));
+  if (cookies[COOKIE_NAME]) return 'Your session has expired. Sign in to the Studio again.';
+  return 'Sign in to the Studio.';
 }

@@ -1,5 +1,5 @@
 import type { StudioEnv } from '../_lib/session';
-import { guardMutation, jsonResponse, verifySession, writeAuditLog } from '../_lib/session';
+import { guardMutation, jsonResponse, unauthorizedMessage, verifyAnySession, writeAuditLog } from '../_lib/session';
 import { diffContent, getRevision, listRecentRevisions, listRevisions } from '../_lib/history';
 
 /**
@@ -77,8 +77,12 @@ export const onRequestGet: PagesFunction<HistoryEnv> = async ({ request, env }) 
  * exactly which fields go back to which values.
  */
 export const onRequestPost: PagesFunction<HistoryEnv> = async ({ request, env }) => {
-  const session = await verifySession(request, env);
-  if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
+  const session = await verifyAnySession(request, env);
+  if (!session) {
+    // A phone that was signed out or has an expired token must be told which, so
+    // the app can send the user to sign-in with a reason instead of a dead screen.
+    return jsonResponse({ ok: false, error: 'unauthorized', message: unauthorizedMessage(request, env) }, 401);
+  }
 
   let body: { id?: unknown };
   try {

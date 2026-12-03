@@ -14,4 +14,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   "CREATE TABLE IF NOT EXISTS content_releases ( id TEXT PRIMARY KEY, paths TEXT NOT NULL, file_count INTEGER NOT NULL DEFAULT 0, title TEXT, commit_sha TEXT, branch TEXT, pr_url TEXT, pr_number INTEGER, source TEXT NOT NULL DEFAULT 'editor', actor TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', status_detail TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')) );",
   "CREATE INDEX IF NOT EXISTS idx_content_releases_created ON content_releases (created_at DESC);",
   "CREATE TABLE IF NOT EXISTS studio_state ( key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP );",
+  "CREATE TABLE IF NOT EXISTS studio_mobile_tokens ( token_hash TEXT PRIMARY KEY, label TEXT NOT NULL, actor TEXT NOT NULL, issued_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, last_used_at INTEGER, revoked_at INTEGER );",
+  "CREATE INDEX IF NOT EXISTS idx_mobile_tokens_actor ON studio_mobile_tokens (actor);",
+  "CREATE INDEX IF NOT EXISTS idx_mobile_tokens_expires ON studio_mobile_tokens (expires_at);",
 ];
