@@ -534,16 +534,19 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
           body: JSON.stringify({ filename: file.name, data }),
         });
         const result = (await res.json().catch(() => null)) as
-          | { ok: boolean; url?: string; message?: string; note?: string }
+          | { ok: boolean; url?: string; message?: string; note?: string; storage?: string }
           | null;
         if (!res.ok || !result?.ok || !result.url) {
           imageStatus(name, result?.message || 'Upload failed.', 'error');
           return;
         }
         setImageValue(name, result.url);
+        // With R2 the file is already live, so the field only has to be saved.
         imageStatus(
           name,
-          `Uploaded. The path is in the field. Publishing this section makes it live${result.note ? ` — ${result.note}` : ''}`,
+          result.storage === 'r2'
+            ? `Uploaded and already live at ${result.url}. Publish this section so the page points at it.`
+            : `Uploaded. Publish this section to put the path on the page.${result.note ? ` ${result.note}` : ''}`,
           'ok'
         );
       } catch {

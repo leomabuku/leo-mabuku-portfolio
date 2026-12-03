@@ -13,6 +13,19 @@ export interface StudioEnv {
       all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
     };
   };
+  /** R2 bucket for uploaded images. Absent until the bucket is bound. */
+  STUDIO_MEDIA?: {
+    put(
+      key: string,
+      value: ArrayBuffer | Uint8Array,
+      options?: { httpMetadata?: { contentType?: string; cacheControl?: string } }
+    ): Promise<unknown>;
+    get(key: string): Promise<{ body: ReadableStream; httpMetadata?: { contentType?: string } } | null>;
+    list(options?: { prefix?: string; limit?: number }): Promise<{
+      objects: Array<{ key: string; size: number; uploaded?: Date | string }>;
+    }>;
+    delete(key: string): Promise<void>;
+  };
 }
 
 export interface StudioSession {

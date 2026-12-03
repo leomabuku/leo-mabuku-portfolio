@@ -119,6 +119,7 @@ Every proposal is shown in two forms before publishing: a **preview card rendere
 | `AI_MAX_TOKENS` | no | Output ceiling, 1024 to 32000. Default 16000, which fits a full rewrite of `projects.json` (about 46 KB). |
 | `AI_BASE_URL` | only for `compatible` | Base URL of an OpenAI-compatible API, for example `https://api.groq.com/openai/v1`. `AI_PROVIDER` may be omitted when this is set. |
 | `GITHUB_TOKEN` | yes, to publish | Fine-grained token with **Contents: Read and write** on `leomabuku/leo-mabuku-portfolio`. Also used by the Site Editor. |
+| `STUDIO_MEDIA` (R2 binding) | recommended | Bind an R2 bucket as `STUDIO_MEDIA` (Settings → Functions → Bindings → R2 bucket). Uploaded images are written there and served from `/uploads/<name>` immediately, with a year-long immutable cache, so a new portrait is live before any rebuild and the repository does not grow. Without it, uploads fall back to `public/uploads` through GitHub. |
 
 Ready-made values for `compatible`:
 
@@ -199,6 +200,12 @@ npx wrangler d1 execute STUDIO_DB --remote --file=portfolio-site/db/schema.sql
 
 After editing `db/schema.sql`, run `npm run schema` in `portfolio-site` to regenerate the TypeScript copy the endpoint uses.
 
+## Image uploads
+
+`POST /api/studio/media/upload` takes `{ filename, data }` with base64 image data, sniffs the real type from the bytes (JPEG, PNG, WebP, AVIF), caps at 4 MB and generates a dated, ASCII filename. It prefers the `STUDIO_MEDIA` R2 bucket and falls back to `portfolio-site/public/uploads` on GitHub; the response states which one was used and whether the file is already live. `GET /api/studio/media/list` feeds the editor's image picker from R2 plus the repository artwork.
+
+Uploads are deliberately never written over `public/images/portrait.webp`: a multi-megabyte phone photo committed there would stay in git history forever. `/uploads/<name>` is served by `functions/uploads/[[path]].ts`, which wins over the bundled asset, so an R2 image is available the moment it is stored.
+
 ## Site Editor
 
 `/studio/` → **Site Editor** lists every section that actually exists in `src/data`, with the records inside it, the pages that render it, and a live preview of the values as you type. **Publish to site** commits only that file to `master` through the GitHub Contents API, so Cloudflare Pages rebuilds in about two minutes.
@@ -212,5 +219,7 @@ In development only, add `?qa=1` to a route and select **Audit this page** to ru
 ## Hosting
 
 Cloudflare Pages: build root `portfolio-site`, command `npm run build`, output `dist`, Node 22. Pushes to `master` deploy automatically. Use a dedicated branch and verify before merging.
+
+Everything except the content store is already Cloudflare: Pages serves the site and runs the functions, D1 (`STUDIO_DB`) holds submissions, audit logs and analytics, KV (`STUDIO_CACHE`) holds model quota counts, Workers AI answers without a key, and R2 (`STUDIO_MEDIA`) holds uploads. Content publishing still commits to GitHub through `GITHUB_TOKEN`, because the Astro build reads the data files at build time; moving that to a Cloudflare-only path means moving the build itself (Workers Builds plus a git-less content store), and is tracked as the remaining migration step.
 
 The legacy visits endpoint remains in `functions/api/visits.ts`; the rebuilt interface does not request it. Existing historical design/QA records are retained and should not be mistaken for verification of the current rebuild.
