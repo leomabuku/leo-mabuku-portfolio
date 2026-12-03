@@ -29,6 +29,12 @@ describe("actual TongaLang in WebAssembly", () => {
     expect(run(heroProgram)).toEqual({ ok: true, output: "20\n96\n" });
   });
 
+  it("runs the loop option and reports the diagnostic option as a real error", async () => {
+    const { heroPrograms } = await import("../src/data/hero-lab.ts");
+    expect(run(heroPrograms.find(p => p.id === "loop").lines.join("\n"))).toEqual({ ok: true, output: "1\n2\n3\n4\n5\n" });
+    const diagnostic = run(heroPrograms.find(p => p.id === "diagnostic").lines.join("\n"));
+    expect(diagnostic.ok).toBe(false); expect(diagnostic.error.length).toBeGreaterThan(0);
+  });
   it("evaluates changed arbitrary source rather than canned output", () => {
     expect(run("mulimo matalikilo() { amba(7 * (9 + 3)) }")).toEqual({
       ok: true,

@@ -1,7 +1,7 @@
 {
   "eyebrow": "Hello, I’m Leo.",
   "headline": "I start with a question.\nThen I build my way through it.",
-  "description": "I’m Leo, a software developer and Computer Science graduate in Kitwe. My projects range from a programming language to Android apps and connected tools. They often start with a question in my studies or a job in my own business.",
+  "description": "I’m Leo, a software developer and Computer Science graduate in Kitwe. I build tools for real problems, including SubTrack BH, the Android app I use to run my internet service for 37 paying subscribers. My work spans web products, connected systems and a programming language.",
   "portrait": "/uploads/104c3a9f-a0db-49ef-a7f0-9cd31fd0b6fc-1-all-18851-2026-12-03.png",
   "portraitAlt": "Leo Mabuku",
   "captionName": "Leo Mabuku",
@@ -10,8 +10,8 @@
   "toplineRight": "Kitwe, Zambia / Open to opportunities",
   "primaryCtaLabel": "Follow my work",
   "primaryCtaHref": "#selected-work",
-  "secondaryCtaLabel": "How I got here",
-  "secondaryCtaHref": "/about/",
+  "secondaryCtaLabel": "Download my resume",
+  "secondaryCtaHref": "/documents/Leo-Mabuku-Resume.pdf",
   "highlightTitle": "My team was one of six winning teams",
   "highlightBody": "GreenCode Hackathon · Zambia 2026\nBuilt SmartWater Zambia with my team in 48 hours.",
   "highlightHref": "/work/smartwater-zambia/"

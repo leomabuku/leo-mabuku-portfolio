@@ -1,3 +1,5 @@
+import { onRequestGet as previewGet } from '../functions/api/studio/ai/preview';
+import hero from '../src/data/hero.json';
 /**
  * End-to-end shape of the assistant: prompt in, validated proposal out, and an
  * atomic commit plus pull request when Leo approves it. Fetch is mocked so the
@@ -143,6 +145,18 @@ describe('POST /api/studio/ai/chat', () => {
     expect(((await res.json()) as { error: string }).error).toBe('not_configured');
   });
 
+  it('repairs malformed hero drafts before offering a PR action', async () => {
+    let completions = 0;
+    stubFetch((url, init) => {
+      if (!url.includes('api.openai.com')) return jsonRes({}, 500);
+      completions++;
+      if (completions === 2) expect(String(init?.body)).toContain('failed validation');
+      return jsonRes({ choices: [{ message: { content: JSON.stringify({ reply: 'Here is a draft to review.', changes: [{ path: 'portfolio-site/src/data/hero.json', content: JSON.stringify(completions === 1 ? { headline: 'Incomplete' } : hero) }] }) } }] });
+    });
+    const res = await callChat({ mode: 'implement', messages: [{ role: 'user', content: 'Update my hero resume CTA' }] });
+    const data = await res.json(); expect(data.ok).toBe(true); expect(completions).toBe(2); expect(JSON.parse(data.proposal.changes[0].content).secondaryCtaHref).toBe('/documents/Leo-Mabuku-Resume.pdf');
+  });
+
   it('sends the site context and returns a proposal', async () => {
     let sentPrompt = '';
     stubFetch((url, init) => {
@@ -233,6 +247,19 @@ describe('POST /api/studio/ai/chat', () => {
 });
 
 describe('POST /api/studio/ai/apply', () => {
+  it('publishes the real hero object to an atomic PR rather than rejecting it as an array', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push(`${init?.method ?? 'GET'} ${String(input)}`);
+      return githubHappyPath(String(input));
+    });
+    const res = await callApply({ mode: 'implement', proposal: { title: 'Hero resume CTA', changes: [{ path: 'portfolio-site/src/data/hero.json', content: JSON.stringify(hero) }] } });
+    expect(res.status).toBe(200);
+    expect((await res.json()).prNumber).toBe(77);
+    expect(calls.some(c => c.startsWith('POST ') && c.endsWith('/pulls'))).toBe(true);
+    expect(calls.some(c => c.startsWith('PATCH ') && c.includes('heads/master'))).toBe(false);
+  });
+
   it('needs a GitHub token', async () => {
     const res = await callApply(
       { proposal: { changes: [{ path: 'portfolio-site/src/data/profile.json', content: profileJson }] } },
@@ -554,5 +581,30 @@ describe('the publish route and modes', () => {
     const data = (await res.json()) as { ok: boolean; prNumber: number };
     expect(data.ok).toBe(true);
     expect(data.prNumber).toBe(77);
+  });
+});
+
+
+describe('actual Cloudflare PR preview lookup', () => {
+  const preview = async (pr = '77', signedIn = true) => previewGet({ request: new Request(`${ORIGIN}/api/studio/ai/preview?pr=${pr}`, { headers: signedIn ? { cookie: await cookieFor() } : {} }), env: env() } as never);
+  it('requires an owner session', async () => expect((await preview('77', false)).status).toBe(401));
+  it('refuses arbitrary URL or path queries before contacting GitHub', async () => {
+    stubFetch(() => { throw new Error('must not fetch'); }); expect((await preview('../secret')).status).toBe(400); expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it('returns the actual successful Pages check URL for the PR head, never a guessed branch slug', async () => {
+    stubFetch(url => url.endsWith('/pulls/77') ? jsonRes({ head: { sha: 'a'.repeat(40) } }) : jsonRes({ check_runs: [{ name: 'Cloudflare Pages', status: 'completed', conclusion: 'success', output: { summary: "<a href='https://1234abcd.leo-mabuku-portfolio.pages.dev'>Preview</a>" } }] }));
+    const data = await (await preview()).json(); expect(data.url).toBe('https://1234abcd.leo-mabuku-portfolio.pages.dev'); expect(data.sha).toBe('a'.repeat(40));
+  });
+  it('reports a build in progress instead of displaying the published site as an after preview', async () => {
+    stubFetch(url => url.endsWith('/pulls/77') ? jsonRes({ head: { sha: 'a'.repeat(40) } }) : jsonRes({ check_runs: [{ name: 'Cloudflare Pages', status: 'in_progress' }] }));
+    const data = await (await preview()).json(); expect(data.pending).toBe(true); expect(data.url).toBeUndefined();
+  });
+  it('does not return an arbitrary URL from check output', async () => {
+    stubFetch(url => url.endsWith('/pulls/77') ? jsonRes({ head: { sha: 'a'.repeat(40) } }) : jsonRes({ check_runs: [{ name: 'Cloudflare Pages', status: 'completed', conclusion: 'success', output: { summary: "<a href='https://evil.example/'>Preview</a>" } }] }));
+    expect((await (await preview()).json()).url).toBeUndefined();
+  });
+  it('distinguishes a failed build', async () => {
+    stubFetch(url => url.endsWith('/pulls/77') ? jsonRes({ head: { sha: 'a'.repeat(40) } }) : jsonRes({ check_runs: [{ name: 'Cloudflare Pages', status: 'completed', conclusion: 'failure' }] }));
+    expect((await preview()).status).toBe(409);
   });
 });

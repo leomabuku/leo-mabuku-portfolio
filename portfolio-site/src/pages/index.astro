@@ -5,6 +5,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import HackathonSpotlight from '../components/HackathonSpotlight.astro';
 import { profile } from '../data/site';
 import hero from '../data/hero.json';
+import { validateHomeHero } from '../lib/home-hero';
+const heroCheck = validateHomeHero(hero);
+if (heroCheck.ok === false) throw new Error(heroCheck.issue);
 
 // The hero is editable from the Studio, so its copy and portrait come from
 // hero.json rather than being hard-coded here. Two-line headlines split on \n.
@@ -26,10 +29,10 @@ const disciplines = [
         <p class="identity-description">{hero.description}</p>
         <a class="hero-achievement" href={hero.highlightHref} aria-label={`Explore ${hero.highlightTitle}`}>
           <span class="hero-achievement-mark" aria-hidden="true">✦</span>
-          <span><strong>{hero.highlightTitle}</strong><small>{highlightLines[0]}{highlightLines[1] ? <><br/>{highlightLines[1]}</> : null}</small></span>
+          <span><strong>{hero.highlightTitle}</strong><small>{highlightLines.map((line, index) => <>{index > 0 && <br/>}{line}</>)}</small></span>
           <span aria-hidden="true">↗</span>
         </a>
-        <div class="actions"><a class="button" href={hero.primaryCtaHref}>{hero.primaryCtaLabel} <span aria-hidden="true">↘</span></a><a class="text-link" href={hero.secondaryCtaHref}>{hero.secondaryCtaLabel} <span aria-hidden="true">↗</span></a></div>
+        <div class="actions"><a class="button" href={hero.primaryCtaHref}>{hero.primaryCtaLabel} <span aria-hidden="true">↘</span></a><a class="text-link" href={hero.secondaryCtaHref} download={hero.secondaryCtaHref === '/documents/Leo-Mabuku-Resume.pdf'} data-intent={hero.secondaryCtaHref.endsWith('.pdf') ? 'cv_download' : undefined}>{hero.secondaryCtaLabel} <span aria-hidden="true">↗</span></a><a class="text-link" href="/contact/">Contact me <span aria-hidden="true">↗</span></a></div>
         <p class="identity-current"><span class="status-dot" aria-hidden="true"></span>{profile.status}</p>
       </div>
       <figure class="identity-portrait">

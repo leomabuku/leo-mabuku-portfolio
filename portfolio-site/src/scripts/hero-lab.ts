@@ -6,7 +6,7 @@
  * as the full playground (`public/tongalang-worker.js`).
  */
 
-import { heroProgram } from '../data/hero-lab';
+import { heroPrograms } from '../data/hero-lab';
 
 let cleanup: (() => void) | undefined;
 
@@ -23,8 +23,8 @@ export function initializeHeroLab() {
 
   const controller = new AbortController();
   const query = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector);
-  const words = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-lab-word]'));
-  const lines = Array.from(root.querySelectorAll<HTMLElement>('[data-lab-line]'));
+  let words = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-lab-word]'));
+  let lines = Array.from(root.querySelectorAll<HTMLElement>('[data-lab-line]'));
   const meaning = query<HTMLElement>('[data-lab-meaning]');
   const run = query<HTMLButtonElement>('[data-lab-run]');
   const stop = query<HTMLButtonElement>('[data-lab-stop]');
@@ -33,6 +33,8 @@ export function initializeHeroLab() {
   const time = query<HTMLElement>('[data-lab-time]');
   if (!meaning || !run || !stop || !output || !status || !time) return;
 
+  const exampleSelect = query<HTMLSelectElement>('[data-lab-example]');
+  let activeExample = heroPrograms[0];
   let worker: Worker | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let started = 0;
@@ -65,6 +67,7 @@ export function initializeHeroLab() {
   const setBusy = (value: boolean) => {
     busy = value;
     run.disabled = value;
+    if (exampleSelect) exampleSelect.disabled = value;
     stop.hidden = !value;
     root.setAttribute('aria-busy', String(value));
   };
@@ -93,8 +96,30 @@ export function initializeHeroLab() {
     element.addEventListener(event, handler, { signal: controller.signal });
   };
 
-  words.forEach((word) => {
-    on(word, 'click', () => highlight(word));
+  on(root, 'click', event => {
+    const button = (event.target as Element).closest<HTMLButtonElement>('[data-lab-word]');
+    if (button && root.contains(button)) highlight(button);
+  });
+  if (exampleSelect) on(exampleSelect, 'change', () => {
+    if (busy) return;
+    activeExample = heroPrograms.find(example => example.id === exampleSelect.value) ?? heroPrograms[0];
+    const code = query<HTMLElement>('[data-lab-source]')!;
+    code.replaceChildren(...activeExample.lines.map((text, i) => {
+      const line = document.createElement('span'); line.dataset.labLine = String(i); line.textContent = text; return line;
+    }));
+    const keys = query<HTMLElement>('.lab-keys')!;
+    keys.replaceChildren(...activeExample.words.map(entry => {
+      const item = document.createElement('li'); const button = document.createElement('button');
+      button.type = 'button'; button.dataset.labWord = entry.word; button.dataset.labLines = entry.lines.join(','); button.dataset.labNote = entry.note;
+      const label = document.createElement('code'); label.textContent = entry.word; const gloss = document.createElement('small'); gloss.textContent = entry.gloss;
+      button.append(label, gloss); item.append(button); return item;
+    }));
+    words = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-lab-word]'));
+    lines = Array.from(root.querySelectorAll<HTMLElement>('[data-lab-line]'));
+    clearHighlight();
+    query<HTMLElement>('[data-lab-line-count]')!.textContent = `${activeExample.lines.length} lines · the real thing`;
+    output.textContent = 'Output appears here after a run.'; output.dataset.error = 'false'; time.textContent = '';
+    setStatus(activeExample.diagnostic ? 'Deliberately incomplete source. Run it to see the real parser error.' : 'Example changed. Press run to execute this source.', 'quiet');
   });
 
   on(root, 'keydown', (event) => {
@@ -147,7 +172,7 @@ export function initializeHeroLab() {
         () => fail('The runtime download timed out. Check your connection and run again.'),
         300000,
       );
-      worker.postMessage({ source: heroProgram, input: '' });
+      worker.postMessage({ source: activeExample.lines.join('\n'), input: '' });
     } catch (error) {
       fail(error instanceof Error ? error.message : String(error));
     }
