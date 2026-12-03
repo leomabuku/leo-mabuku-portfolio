@@ -1,6 +1,7 @@
 import type { StudioEnv } from '../_lib/session';
 import { guardMutation, jsonResponse, verifySession, writeAuditLog } from '../_lib/session';
 import { createRelease, getRelease, getRevision, recordRevision, stampRevisionCommit, updateRelease } from '../_lib/history';
+import { articleSlugFromPath, validateArticle } from '../_lib/articles';
 
 /**
  * POST /api/studio/history/restore
@@ -104,6 +105,7 @@ export const onRequestPost: PagesFunction<RestoreEnv> = async ({ request, env })
   }
 
   // ---- 1. Work out which files go back to what -------------------------
+  /** `target` is the content to put back; `path` is the file it belongs to. */
   const targets: Array<{ path: string; target: string; label: string }> = [];
 
   if (revisionId) {
@@ -164,11 +166,36 @@ export const onRequestPost: PagesFunction<RestoreEnv> = async ({ request, env })
   }
 
   for (const target of targets) {
-    if (!RESTORABLE.has(target.path)) {
+    // An article is restorable when its path names one. Restoring is publishing,
+    // so the restored record goes through the same article validation as a save
+    // further down; an older revision that would no longer be valid is refused
+    // rather than written back.
+    if (!RESTORABLE.has(target.path) && articleSlugFromPath(target.path) === null) {
       return jsonResponse(
         { ok: false, error: 'path_not_allowed', message: `${target.path} is not a file the Studio restores.` },
         400
       );
+    }
+  }
+
+  for (const target of targets) {
+    const slug = articleSlugFromPath(target.path);
+    if (slug === null) continue;
+    // An empty target is the state *before* the file existed: undoing that is a
+    // delete, which is handled where the write happens.
+    if (target.target.trim() === '') continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(target.target);
+    } catch {
+      return jsonResponse(
+        { ok: false, error: 'invalid_content', message: `The stored version of ${slug} is not valid JSON, so it cannot be restored.` },
+        400
+      );
+    }
+    const checked = validateArticle(parsed, slug);
+    if (!checked.ok) {
+      return jsonResponse({ ok: false, error: 'invalid_content', message: checked.issue }, 400);
     }
   }
 
@@ -289,6 +316,20 @@ export const onRequestPost: PagesFunction<RestoreEnv> = async ({ request, env })
       return jsonResponse({ ok: false, error: 'github_sha_missing', message: entry.path }, 502);
     }
 
+    /*
+     * A revision whose "before" is empty means the publish it undoes *created*
+     * the file. Putting that state back means deleting the file, not writing an
+     * empty one: an empty JSON file is a build failure, and a deleted article
+     * that was never supposed to exist should leave no trace in the folder.
+     */
+    const deletes = entry.target.trim() === '';
+    if (deletes && articleSlugFromPath(entry.path) === null) {
+      return jsonResponse(
+        { ok: false, error: 'nothing_to_restore', message: `${entry.path} did not exist before that change, and only article files can be removed by an undo.` },
+        400
+      );
+    }
+
     // The restore is recorded first, so it can itself be undone.
     const undoRevisionId = await recordRevision(env, {
       path: entry.path,
@@ -299,14 +340,20 @@ export const onRequestPost: PagesFunction<RestoreEnv> = async ({ request, env })
     });
 
     const put = await fetch(`https://api.github.com/repos/${REPO}/contents/${entry.path}`, {
-      method: 'PUT',
+      method: deletes ? 'DELETE' : 'PUT',
       headers,
-      body: JSON.stringify({
-        message: `content: restore ${entry.path.split('/').pop()} from history`,
-        content: toBase64(entry.target),
-        sha: freshPayload.sha,
-        branch: BRANCH,
-      }),
+      body: deletes
+        ? JSON.stringify({
+            message: `content: remove ${entry.path.split('/').pop()} — undo of its creation`,
+            sha: freshPayload.sha,
+            branch: BRANCH,
+          })
+        : JSON.stringify({
+            message: `content: restore ${entry.path.split('/').pop()} from history`,
+            content: toBase64(entry.target),
+            sha: freshPayload.sha,
+            branch: BRANCH,
+          }),
     });
 
     if (!put.ok) {

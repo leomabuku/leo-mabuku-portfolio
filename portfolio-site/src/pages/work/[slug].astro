@@ -53,7 +53,7 @@ const sections = [
 
 const num = (id: string) => String(sections.findIndex((section) => section.id === id) + 1).padStart(2, '0');
 ---
-<BaseLayout title={`${project.name} Case Study | Leo Mabuku`} description={project.shortDescription} image={project.media?.[0]?.src} schema={projectSchema}>
+<BaseLayout title={`${project.name} Case Study | Leo Mabuku`} description={project.shortDescription} image={project.media?.[0]?.src} nodeSchema={projectSchema}>
   <article class="case-study" data-project-slug={project.slug}>
     <header class="case-hero section-shell">
       <a class="back-link" href="/work/"><i class="ph ph-arrow-left" aria-hidden="true"></i> Back to work</a>

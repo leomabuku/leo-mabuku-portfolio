@@ -13,10 +13,12 @@
     "resume": "node scripts/build-resume.mjs",
     "resume:upload": "node scripts/resume-source.mjs upload",
     "resume:revert": "node scripts/resume-source.mjs revert",
-    "prebuild": "node scripts/prepare-runtime.mjs && node scripts/build-resume.mjs",
-    "predev": "node scripts/prepare-runtime.mjs",
+    "prebuild": "node scripts/prepare-runtime.mjs && node scripts/build-resume.mjs && node scripts/generate-notes-index.mjs",
+    "predev": "node scripts/prepare-runtime.mjs && node scripts/generate-notes-index.mjs",
     "audit": "node scripts/audit-html.mjs",
-    "schema": "node scripts/generate-schema.mjs"
+    "schema": "node scripts/generate-schema.mjs",
+    "notes:index": "node scripts/generate-notes-index.mjs",
+    "notes:check": "node scripts/generate-notes-index.mjs --check"
   },
   "dependencies": {
     "@astrojs/check": "^0.9.4",

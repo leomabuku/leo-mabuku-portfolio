@@ -1,0 +1,31 @@
+{
+  "slug": "leo-studio-capabilities",
+  "title": "Leo Studio: what it can edit, and what it refuses | Leo Mabuku",
+  "description": "A short walkthrough of Leo Studio, the private control centre behind this site: what it edits, how every change is reviewed before it is published, and the rules it will not break.",
+  "published": "2 December 2026",
+  "readingTime": "5 min read",
+  "order": 8,
+  "topic": "Building",
+  "tags": [
+    "studio",
+    "capabilities",
+    "portfolio"
+  ],
+  "index": {
+    "title": "Leo Studio: Capabilities Overview",
+    "dek": "What Leo Studio can edit, generate and manage on this portfolio, and the rules it follows before anything is published."
+  },
+  "layout": {
+    "articleClass": "",
+    "showAvailabilityBanner": false,
+    "heroTag": "section"
+  },
+  "hero": {
+    "eyebrowRaw": "<p class=\"eyebrow\">Notes · {published} · {readingTime}</p>",
+    "headingRaw": "<h1>Leo Studio:<br><em>what it can edit.</em></h1>",
+    "standfirstRaw": "<p>This site has a private control centre behind it, and I use it from my phone. Here is what it is allowed to touch, and why nothing reaches the live site without a review.</p>",
+    "chipsRaw": "<div class=\"page-hero-status\" aria-hidden=\"true\"><span>Edit</span><span>Review</span><span>Publish</span></div>"
+  },
+  "waypoints": null,
+  "prose": "\n      <h2>Two ways in</h2>\n      <p>There is a <strong>Site Editor</strong> for structured changes: profile fields, projects, experience, education, certifications, skill groups and hackathons. Each section has a form, a live card showing the wording the way the public site renders it, and a Preview button before anything is published.</p>\n      <p>Then there is the <strong>Assistant</strong>, which takes a plain-language request. It reads the real content files, drafts the exact file contents, and shows both a preview card and the raw text so I can check the wording in context. It proposes; it never publishes on its own.</p>\n\n      <h2>What it will not do</h2>\n      <p>The assistant is deliberately narrow. It can only write the content files the site validates: <code>profile.json</code>, <code>projects.json</code>, <code>experience.json</code>, <code>education.json</code>, <code>certifications.json</code>, <code>skillGroups.json</code>, <code>hackathons.json</code>, the note index and a note article page. Configuration, workflow files, images and anything outside that list are rejected before a network call is made.</p>\n      <p>It also cannot invent facts. Every claim about employers, dates, clients, metrics or grades has to come from the data already in the repository. That rule exists because a portfolio is only worth reading if it is true.</p>\n\n      <h2>How publishing works</h2>\n      <p>Every approved change becomes a branch and a pull request on GitHub, never a direct push to the live branch. That gives one more review step, a build that validates the data before it can reach visitors, and an easy way to undo a mistake by closing the pull request.</p>\n      <p>Several language models sit behind the assistant, and it fails over between them. When one is throttled or out of its free allowance the next one takes the request, and the panel says which model actually answered. If a model ever returns malformed data, the build catches it rather than the visitor.</p>\n      "
+}

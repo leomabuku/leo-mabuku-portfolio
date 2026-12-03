@@ -1756,3 +1756,84 @@ body.studio-sheet-open { overflow: hidden; }
   cursor: copy;
   user-select: all;
 }
+
+/* --- Article archive switch -------------------------------------------- */
+
+/*
+ * The archive control decides whether an article is on the site, so it is a
+ * switch with a sentence beside it rather than a checkbox with a label. On a
+ * phone the target is the whole row, and the current state is written out in
+ * words instead of being encoded only in the position of a knob.
+ */
+.studio-field-switch { gap: 0.45rem; }
+
+.studio-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--st-border-soft);
+  border-radius: 8px;
+  background: var(--st-bg);
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.studio-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+
+.studio-switch-track {
+  flex: 0 0 auto;
+  width: 42px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--st-border-soft);
+  position: relative;
+  transition: background 0.18s ease;
+}
+
+.studio-switch-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--st-text);
+  transition: transform 0.18s ease;
+}
+
+.studio-switch input:checked + .studio-switch-track {
+  background: var(--st-accent-line);
+}
+
+.studio-switch input:checked + .studio-switch-track::after {
+  transform: translateX(18px);
+}
+
+.studio-switch input:focus-visible + .studio-switch-track {
+  outline: 2px solid var(--st-accent-line);
+  outline-offset: 2px;
+}
+
+.studio-switch-text { font-size: 0.86rem; color: var(--st-text); }
+
+/*
+ * Long article bodies get a monospace editor.
+ *
+ * Prose fields are HTML, and HTML is read by its indentation and its tags. A
+ * proportional font hides both, which is how a missing closing tag gets found by
+ * the validator instead of by eye.
+ */
+.studio-field textarea[data-long-text] {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  min-height: 16rem;
+}

@@ -7,6 +7,7 @@ import certifications from '../../../../src/data/certifications.json';
 import skillGroups from '../../../../src/data/skillGroups.json';
 import hackathons from '../../../../src/data/hackathons.json';
 import { notes } from '../../../../src/data/notes';
+import { articles } from '../../../../src/data/notes-content';
 
 /**
  * GET /api/studio/site/manifest
@@ -195,11 +196,92 @@ export const onRequestGet: PagesFunction = async () => {
       'Notes index',
       'portfolio-site/src/data/notes.ts',
       ['/notes/'],
-      'The writing index. Individual articles live in src/pages/notes/.',
+      'The writing index. It is generated from the articles below, so edit the article rather than this list.',
       notes as unknown as Json[],
       ['title'],
       ['date', 'topic']
     ),
+    /*
+     * Articles are files, not a single JSON section, so they cannot go through
+     * `listSection` — each one is published into its own file at its own path.
+     * They are listed here anyway, because the Studio's job is to show Leo
+     * everything the site contains, and "the articles are somewhere else" is how
+     * a writer ends up with no way to open their own work.
+     */
+    {
+      id: 'articles',
+      label: 'Articles',
+      file: 'portfolio-site/src/content/notes/<slug>.json',
+      kind: 'list',
+      pages: ['/notes/<slug>/'],
+      description:
+        'The writing itself: one file per article. Editing one changes only that article, and every publish can be undone from History.',
+      fields: [
+        { key: 'title', type: 'string', required: true },
+        { key: 'description', type: 'text', required: true },
+        { key: 'published', type: 'string', required: true },
+        { key: 'readingTime', type: 'string', required: true },
+        { key: 'topic', type: 'string', required: true },
+        { key: 'tags', type: 'list', required: false },
+        { key: 'order', type: 'number', required: false },
+        { key: 'archived', type: 'string', required: false },
+        { key: 'layout', type: 'hidden', required: true },
+        { key: 'hero', type: 'hidden', required: true },
+        { key: 'waypoints', type: 'hidden', required: false },
+        { key: 'prose', type: 'text', required: true },
+        /*
+         * Editing the archived copy is optional and can wait until Leo wants to
+         * tune how the piece reads in the index. A blank box keeps the article's
+         * own title and description, which is the honest default: the listing
+         * should not silently differ from the page.
+         */
+        { key: 'indexTitle', type: 'string', required: false },
+        { key: 'indexDek', type: 'text', required: false },
+        /*
+         * SEO overrides. Blank means "use the article's own title and
+         * description", which is what every article does today.
+         */
+        { key: 'seoTitle', type: 'string', required: false },
+        { key: 'seoDescription', type: 'text', required: false },
+        { key: 'seoImage', type: 'string', required: false },
+      ],
+      records: articles.map((article) => ({
+        id: article.slug,
+        // The file this article is published into. The editor writes here, so a
+        // save changes one article and nothing else.
+        path: `portfolio-site/src/content/notes/${article.slug}.json`,
+        title: article.title.replace(/\s\|\sLeo Mabuku$/, ''),
+        subtitle: `${article.published} · ${article.readingTime} · ${article.topic}${article.archived ? ' · archived' : ''}`,
+        fields: {
+          title: article.title,
+          description: article.description,
+          published: article.published,
+          readingTime: article.readingTime,
+          topic: article.topic,
+          tags: article.tags,
+          // A number, not text: the record stores a number, and a string here
+          // meant publishing an unchanged article failed validation with
+          // "the reading order must be a number".
+          order: article.order,
+          archived: Boolean(article.archived),
+          /*
+           * The hero and the layout are part of the record, and publishing sends
+           * the record back. They are not drawn as form controls — the hero is a
+           * carefully written block and the layout is a per-article decision —
+           * but they must travel with the record or a publish would erase them.
+           */
+          layout: article.layout,
+          hero: article.hero,
+          waypoints: article.waypoints,
+          prose: article.prose,
+          indexTitle: article.index?.title ?? '',
+          indexDek: article.index?.dek ?? '',
+          seoTitle: article.seo?.title ?? '',
+          seoDescription: article.seo?.description ?? '',
+          seoImage: article.seo?.image ?? '',
+        },
+      })),
+    },
   ];
 
   return new Response(
@@ -212,6 +294,7 @@ export const onRequestGet: PagesFunction = async () => {
         { path: '/work/', label: 'Work index', sections: ['projects'] },
         { path: '/work/<slug>/', label: 'Project case study', sections: ['projects'] },
         { path: '/notes/', label: 'Notes index', sections: ['notes'] },
+        { path: '/notes/<slug>/', label: 'Article', sections: ['articles'] },
         { path: '/about/', label: 'About', sections: ['profile', 'experience', 'education', 'certifications', 'skills', 'hackathons'] },
         { path: '/resume/', label: 'Résumé', sections: ['profile', 'experience', 'education', 'certifications', 'skills'] },
         { path: '/contact/', label: 'Contact', sections: ['profile'] },

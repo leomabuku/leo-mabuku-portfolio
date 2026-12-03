@@ -1,6 +1,6 @@
 # Leo Studio — Development Checklist
 
-Last updated: 3 December 2026 (Android auth live)
+Last updated: 3 December 2026 (articles are data; article editor and SEO shipped)
 
 **Rule for this document:** a goal is `Completed` only when the whole goal is
 implemented, tested, and verified against the real system. Partially finished
@@ -52,13 +52,57 @@ Decision: navigation and footer stay hardcoded for now. Editable nav and footer
 are a separate, later, carefully tested change. Priority is the article editor
 and SEO.
 
-| # | Task | Status |
-|---|------|--------|
-| 3.1 | Article editor: create, edit, publish a note page | Not Started |
-| 3.2 | Article drafting and preview before publish | Not Started |
-| 3.3 | Page-level SEO: title, description, social image per page | Not Started |
-| 3.4 | Structured data review for notes and projects | Not Started |
-| 3.5 | Editable navigation and footer | Deferred by decision |
+| # | Task | Status | Evidence |
+|---|------|--------|----------|
+| 3.1 | Articles become data instead of eight hand-written pages | Completed | `src/content/notes/<slug>.json` × 8, extracted byte for byte by `scripts/migrate-notes.mjs`; one route, `src/pages/notes/[slug].astro`. Every rendered article compared against the pre-migration build: 8/8 identical in parsed tags, attributes and text |
+| 3.2 | Article editor: open, edit, archive, publish a note | Completed | `articles` section in `site/manifest.ts`; `_lib/articles.ts` validation shared by save and restore; `studio-editor.ts` publishes one record to one file; 9 browser-level tests in `studio-article-editor.test.ts`, 21 handler tests in `studio-articles.test.ts` |
+| 3.3 | Publishing an article is recorded and reversible | Completed | Save path records a revision; undoing the publish that *created* an article deletes the file instead of writing an empty one (`history/restore.ts`) |
+| 3.4 | Page-level SEO: title, description, social image per article | Completed | `seo` group on the record feeds `BaseLayout`; validated (site-relative social image, no traversal). Per-article `og:type=article` |
+| 3.5 | Structured data review for articles and case studies | Completed | `BlogPosting` for articles and `SoftwareSourceCode` for case studies are now their own JSON-LD nodes. Both used to be spread into the site-wide `Person` node, which told search engines the *person* was called "From an Idea to TongaLang" |
+| 3.6 | Articles appear in the Studio's Notes tab as a real list | Completed | `content.ts` reads the article records; 8 notes, 8 projects on a live server |
+| 3.7 | Editable navigation and footer | Deferred by decision | |
+
+### Goal 3 verification, in detail
+
+The eight article pages were the reason this could not be rushed: they are
+indexed, and a silent markup change is a real cost. So the pages were rendered
+before the migration, saved, and compared afterwards by parsing both and
+comparing every tag, every attribute and the full text of `<main>`.
+
+That comparison is what found four defects the build could not:
+
+1. **The same 7/1 split in the hero wrapper.** Seven articles used `<section>`
+   and one used `<header>`; the extraction dropped the tag and the new route
+   emitted `<header>` for all eight.
+2. **`<br>` became `<br/>`** through reserialisation.
+3. **One code sample lost two lines.** Astro had been reading `{ … }` inside a
+   `<pre>` as an expression and silently dropping it. The rendered page had been
+   wrong since the article was written; the record now holds what the author
+   wrote.
+4. **A JS template literal was showing as text** — the old pages wrapped one code
+   sample in `` {`…`} `` to escape the braces, and that wrapper was rendered.
+
+Running the real Cloudflare runtime, rather than only the unit tests, found two
+more that would have taken the whole Studio down in production:
+
+5. **`import.meta.glob` does not exist in the Functions bundle.** It is an
+   Astro/Vite transform; a plain bundler leaves it `undefined`, so every API
+   route threw on start. Replaced with a generated static import list
+   (`scripts/generate-notes-index.mjs`, run before every build).
+6. **The manifest sent `order` as text**, so publishing an unchanged article was
+   refused with "the reading order must be a number".
+
+The browser-level tests found two the handler tests could not:
+
+7. **A draft for an article was stored as the whole list**, so the first publish
+   of an edit would have written an array into an article file.
+8. **The success message was erased by the redraw** that follows a publish, so
+   Leo would have seen a publish with no confirmation and no undo button.
+
+Three rules are now enforced where the damage would happen: a publish writes one
+record to one file; the hero and layout travel with the record so an edit cannot
+erase them; and the reading order is editorially fixed by `order`, not re-sorted
+by date at each call site.
 
 ## Goal 4 — Media management
 
@@ -159,7 +203,7 @@ notifications.
 ---
 
 ### Goal 1 evidence
-293 tests across 20 files, of which 44 are security tests describing attacks
+410 tests across 29 files, of which 44 are security tests describing attacks
 (forged origin, tampered payload, expired session, wrong GitHub account, replay
 of a revoked cookie, unconfigured secret, rate limit) and 11 are protocol
 contract tests. Build clean, HTML audit clean.
@@ -179,6 +223,12 @@ origin check silently broke "Sign out", because the client posted with no body.
 3. **GitHub token**: already fine-grained and connected. Verify rather than replace.
    Done — verified live.
 4. **Next feature**: Media panel first, then the article editor and publishing.
+   Both are done; articles are now files the Studio edits directly.
+5. **Articles live in the repository, not in D1.** One JSON file per article,
+   containing the prose as finished HTML. A draft state is not stored on the
+   server: an edit is a per-browser draft until it is published, and publishing
+   is a commit that can be undone. This keeps one source of truth for each page
+   and keeps the public site building with no network calls.
 
 ## Blockers and decisions needed
 

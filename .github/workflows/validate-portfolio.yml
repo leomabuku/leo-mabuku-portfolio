@@ -41,6 +41,11 @@ jobs:
           cache-dependency-path: portfolio-site/package-lock.json
       - name: Install locked dependencies
         run: npm ci
+      # The list of article files is generated and committed. If someone adds an
+      # article and forgets to regenerate it, the site builds without that article
+      # and nobody notices — so the drift is a hard failure here.
+      - name: Check the article index is up to date
+        run: npm run notes:check
       - name: Run unit tests
         run: npm test
       - name: Run Astro checks and production build
