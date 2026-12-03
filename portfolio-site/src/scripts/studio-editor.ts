@@ -1,3 +1,5 @@
+import { studioFetch } from './studio-api.ts';
+
 /**
  * Site Editor: pick an existing section of the portfolio, change what is really
  * there, preview it, publish.
@@ -673,23 +675,21 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
       }
 
       try {
-        const putRes = await fetch('/api/studio/site/save', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: section.file, content }),
-        });
-        const result = (await putRes.json().catch(() => null)) as
-          | {
-              ok: boolean;
-              message?: string;
-              commitUrl?: string | null;
-              error?: string;
-              revisionId?: string | null;
-              undoAvailable?: boolean;
-            }
-          | null;
+        const putRes = await studioFetch<{ message?: string; commitUrl?: string | null; revisionId?: string | null; undoAvailable?: boolean }>(
+          '/api/studio/site/save',
+          { method: 'PUT', body: JSON.stringify({ path: section.file, content }) }
+        );
+        // `data` is the server's JSON; on failure the helper has already turned
+        // the response into a readable sentence, so `result` may be null here.
+        const result = (putRes.data ?? {}) as {
+          message?: string;
+          commitUrl?: string | null;
+          error?: string;
+          revisionId?: string | null;
+          undoAvailable?: boolean;
+        };
 
-        if (putRes.ok && result?.ok) {
+        if (putRes.ok) {
           drafts.delete(section.id);
           persistDrafts();
           if (statusEl) {
@@ -722,9 +722,9 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
 
         // Explain the failure in the reader's terms, never a bare status code.
         const reason =
-          result?.error === 'not_configured'
+          result.error === 'not_configured'
             ? 'Publishing needs GITHUB_TOKEN in Cloudflare Pages → Settings → Variables and Secrets, then a redeploy.'
-            : (result?.message ?? `GitHub rejected the change (${putRes.status}).`);
+            : putRes.message;
         if (statusEl) {
           statusEl.className = 'studio-editor-status is-error';
           statusEl.textContent = reason;
@@ -760,20 +760,15 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
     }
 
     try {
-      const res = await fetch('/api/studio/history/restore', {
+      const res = await studioFetch<{ message?: string }>('/api/studio/history/restore', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ revisionId }),
       });
-      const data = (await res.json().catch(() => null)) as
-        | { ok: boolean; message?: string; error?: string }
-        | null;
 
-      statusEl.className = `studio-editor-status ${res.ok && data?.ok ? 'is-ok' : 'is-error'}`;
-      statusEl.textContent =
-        res.ok && data?.ok
-          ? `${data.message ?? 'Restored.'} Reload the editor to see the previous values.`
-          : (data?.message ?? 'The undo did not complete. Open History to try again.');
+      statusEl.className = `studio-editor-status ${res.ok ? 'is-ok' : 'is-error'}`;
+      statusEl.textContent = res.ok
+        ? `${res.message} Reload the editor to see the previous values.`
+        : `${res.message} Open History to try again.`;
     } catch {
       statusEl.className = 'studio-editor-status is-error';
       statusEl.textContent = 'Could not reach the server. The publish is still live; try History when you are back online.';

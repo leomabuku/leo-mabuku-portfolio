@@ -417,6 +417,10 @@ async function selectTab(tab: string) {
   }
   else if (tab === 'notes') await renderNotes();
   else if (tab === 'audit') await renderAudit();
+  else if (tab === 'settings') {
+    const { renderSettings } = await import('./studio-settings.ts');
+    await renderSettings(panelEl);
+  }
 }
 
 async function init() {
@@ -447,7 +451,12 @@ loginBtn?.addEventListener('click', () => {
 });
 
 async function signOut() {
-  await fetch('/api/studio/auth/logout', { method: 'POST' });
+  // Sent through studioFetch so it carries the headers the server now requires.
+  // A bare POST with no body was refused once the origin check was added, and
+  // sign-out silently stopped working — exactly the kind of failure that looks
+  // like success.
+  const { studioFetch } = await import('./studio-api.ts');
+  await studioFetch('/api/studio/auth/logout', { method: 'POST', body: '{}' });
   window.location.reload();
 }
 

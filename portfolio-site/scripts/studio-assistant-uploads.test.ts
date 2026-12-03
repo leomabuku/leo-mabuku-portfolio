@@ -11,6 +11,8 @@ import { onRequestPost as uploadPost } from '../functions/api/studio/media/uploa
 import { chainForTask, classifyTask, wantsWebSearch } from '../functions/api/studio/ai/_lib';
 
 const SECRET = 'test-secret';
+/** Studio mutations must come from the site's own origin. */
+const ORIGIN = 'https://leomabuku.me';
 
 const sign = async (payload: string) => {
   const key = await crypto.subtle.importKey(
@@ -58,7 +60,8 @@ const post = async (body: unknown, overrides: Record<string, unknown> = {}) =>
   chatPost({
     request: new Request('https://leomabuku.me/api/studio/ai/chat', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: await cookieFor() },
+      headers: {
+        origin: 'https://leomabuku.me', 'content-type': 'application/json', cookie: await cookieFor() },
       body: JSON.stringify(body),
     }),
     env: env(overrides),
@@ -67,7 +70,8 @@ const post = async (body: unknown, overrides: Record<string, unknown> = {}) =>
 const uploadRequest = async (body: unknown) =>
   new Request('https://leomabuku.me/api/studio/media/upload', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', cookie: await cookieFor() },
+    headers: {
+        origin: 'https://leomabuku.me', 'content-type': 'application/json', cookie: await cookieFor() },
     body: JSON.stringify(body),
   });
 

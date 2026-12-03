@@ -1,5 +1,5 @@
 import type { StudioEnv } from '../_lib/session';
-import { jsonResponse, verifySession, writeAuditLog } from '../_lib/session';
+import { guardMutation, jsonResponse, verifySession, writeAuditLog } from '../_lib/session';
 import { SCHEMA_STATEMENTS } from './_statements';
 
 /**
@@ -26,6 +26,7 @@ const TABLES = [
   'visit_events',
   'content_revisions',
   'content_releases',
+  'studio_state',
 ];
 
 export const onRequestGet: PagesFunction<SchemaEnv> = async ({ request, env }) => {
@@ -48,8 +49,9 @@ export const onRequestGet: PagesFunction<SchemaEnv> = async ({ request, env }) =
 };
 
 export const onRequestPost: PagesFunction<SchemaEnv> = async ({ request, env }) => {
-  const session = await verifySession(request, env);
-  if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
+  const guard = await guardMutation(request, env);
+  if (!guard.ok) return guard.response;
+  const session = guard.session;
 
   if (!env.STUDIO_DB) {
     return jsonResponse(

@@ -8,6 +8,8 @@ import { onRequestGet, onRequestPost } from '../functions/api/studio/schema/inde
 import { SCHEMA_STATEMENTS } from '../functions/api/studio/schema/_statements';
 
 const SECRET = 'test-secret';
+/** Studio mutations must come from the site's own origin. */
+const ORIGIN = 'https://leomabuku.me';
 
 const sign = async (payload: string) => {
   const key = await crypto.subtle.importKey(
@@ -78,7 +80,7 @@ describe('POST /api/studio/schema', () => {
     const res = await onRequestPost({
       request: new Request('https://leomabuku.me/api/studio/schema', {
         method: 'POST',
-        headers: { cookie: await cookie() },
+        headers: { cookie: await cookie(), 'content-type': 'application/json' , origin: ORIGIN },
       }),
       env: { STUDIO_SESSION_SECRET: SECRET } as never,
     } as never);
@@ -90,7 +92,7 @@ describe('POST /api/studio/schema', () => {
     const res = await onRequestPost({
       request: new Request('https://leomabuku.me/api/studio/schema', {
         method: 'POST',
-        headers: { cookie: await cookie() },
+        headers: { cookie: await cookie(), 'content-type': 'application/json' , origin: ORIGIN },
       }),
       env: { STUDIO_SESSION_SECRET: SECRET, STUDIO_DB: db } as never,
     } as never);

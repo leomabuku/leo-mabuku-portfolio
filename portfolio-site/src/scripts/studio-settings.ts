@@ -1,0 +1,149 @@
+/**
+ * Settings: the page that answers "is the Studio actually working?"
+ *
+ * Every row here is a live check, not a statement of intent. A feature is only
+ * shown as ready if the binding it needs is present on this deployment, so the
+ * page cannot claim a database exists when it does not.
+ */
+import { studioFetch } from './studio-api.ts';
+
+interface SchemaState {
+  ok: boolean;
+  dbConnected: boolean;
+  tables: string[];
+  expected: string[];
+}
+
+const REQUIRED_TABLES = [
+  ['studio_messages', 'Contact messages'],
+  ['studio_audit_logs', 'Audit log and history trail'],
+  ['visit_events', 'Visitor analytics'],
+  ['content_revisions', 'Content history (rollback)'],
+  ['content_releases', 'Publishing history'],
+  ['studio_state', 'Session revocation'],
+] as const;
+
+export async function renderSettings(panel: HTMLElement): Promise<void> {
+  panel.innerHTML = '<h2>Settings</h2><p class="studio-muted">Checking the deployment…</p>';
+
+  const [me, schema] = await Promise.all([
+    studioFetch<{ authenticated: boolean; configured: boolean; user?: { login: string; name: string } }>(
+      '/api/studio/auth/me'
+    ),
+    studioFetch<SchemaState>('/api/studio/schema'),
+  ]);
+
+  const present = new Set(schema.data?.tables ?? []);
+  const missing = REQUIRED_TABLES.filter(([table]) => !present.has(table));
+  const dbConnected = schema.data?.dbConnected ?? false;
+
+  panel.innerHTML = `
+    <h2>Settings</h2>
+
+    <section class="studio-card" style="margin-bottom:1rem;">
+      <div class="label">Signed in as</div>
+      <div class="value" style="font-size:1.15rem;">${escapeHtml(me.data?.user?.name ?? 'Not signed in')}</div>
+      <p class="studio-muted" style="margin:0.35rem 0 0;font-size:0.85rem;">
+        @${escapeHtml(me.data?.user?.login ?? 'unknown')} ·
+        only this account can use the Studio
+      </p>
+    </section>
+
+    <h3 style="font-size:1rem;margin:1.5rem 0 0.6rem;">Database</h3>
+    ${
+      !dbConnected
+        ? `<div class="studio-alert">
+             <p class="studio-error" style="margin:0;">The database is not connected.</p>
+             <p class="studio-muted" style="margin:0.5rem 0 0;font-size:0.85rem;">
+               Bind <code>STUDIO_DB</code> to the D1 database in Cloudflare Pages → Settings → Functions,
+               then redeploy. Publishing still works; only the records and history are unavailable.
+             </p>
+           </div>`
+        : missing.length === 0
+          ? `<p class="studio-ok" style="font-size:0.9rem;">
+               <i class="ph ph-check-circle" aria-hidden="true"></i>
+               All ${REQUIRED_TABLES.length} tables are present.
+             </p>`
+          : `<div class="studio-alert">
+               <p class="studio-error" style="margin:0;">
+                 ${missing.length} table${missing.length === 1 ? ' is' : 's are'} missing:
+                 ${missing.map(([, label]) => escapeHtml(label)).join(', ')}.
+               </p>
+               <p class="studio-muted" style="margin:0.5rem 0 0.85rem;font-size:0.85rem;">
+                 Creating them only adds empty tables. Existing messages, visits and audit rows are never touched.
+               </p>
+               <button type="button" class="studio-btn" id="studio-create-tables">Create the missing tables</button>
+               <p class="studio-muted" id="studio-create-status" style="margin:0.5rem 0 0;font-size:0.84rem;"></p>
+             </div>`
+    }
+
+    <div class="studio-list" style="margin-top:0.75rem;">
+      ${REQUIRED_TABLES.map(
+        ([table, label]) => `
+        <div class="studio-row">
+          <div>
+            <strong>${escapeHtml(label)}</strong>
+            <p class="studio-muted" style="margin:0.15rem 0 0;font-size:0.82rem;"><code>${escapeHtml(table)}</code></p>
+          </div>
+          <span class="studio-badge ${present.has(table) ? 'ok' : ''}">
+            ${present.has(table) ? 'Ready' : 'Missing'}
+          </span>
+        </div>`
+      ).join('')}
+    </div>
+
+    <h3 style="font-size:1rem;margin:2rem 0 0.6rem;">Sessions</h3>
+    <p class="studio-muted" style="font-size:0.86rem;margin:0 0 0.75rem;">
+      Signing out everywhere ends every session on every device, including this one.
+      Use it if a phone or laptop was lost.
+    </p>
+    <button type="button" class="studio-btn secondary" id="studio-revoke-all">Sign out everywhere</button>
+    <p class="studio-muted" id="studio-revoke-status" style="margin:0.5rem 0 0;font-size:0.84rem;"></p>
+  `;
+
+  panel.querySelector('#studio-create-tables')?.addEventListener('click', async (event) => {
+    const button = event.currentTarget as HTMLButtonElement;
+    const status = panel.querySelector<HTMLElement>('#studio-create-status');
+    button.disabled = true;
+    if (status) status.textContent = 'Creating tables…';
+
+    const result = await studioFetch<{ ok: boolean; applied?: number; failures?: Array<{ error: string }> }>(
+      '/api/studio/schema',
+      { method: 'POST', body: '{}' }
+    );
+    if (status) {
+      status.textContent =
+        result.ok && result.data?.ok
+          ? `Done. ${result.data.applied ?? 0} statements applied. Publishing history is now on.`
+          : (result.data?.failures?.[0]?.error ?? result.message);
+    }
+    if (result.ok && result.data?.ok) setTimeout(() => void renderSettings(panel), 900);
+    else button.disabled = false;
+  });
+
+  panel.querySelector('#studio-revoke-all')?.addEventListener('click', async (event) => {
+    const button = event.currentTarget as HTMLButtonElement;
+    const status = panel.querySelector<HTMLElement>('#studio-revoke-status');
+    if (
+      !window.confirm(
+        'Sign out on every device, including this one?\n\nAny session that is currently signed in will stop working immediately.'
+      )
+    ) {
+      return;
+    }
+    button.disabled = true;
+    if (status) status.textContent = 'Signing out everywhere…';
+    const result = await studioFetch('/api/studio/auth/revoke', { method: 'POST', body: '{}' });
+    if (status) status.textContent = result.ok ? 'Done. Signing you out…' : result.message;
+    if (result.ok) setTimeout(() => window.location.reload(), 900);
+    else button.disabled = false;
+  });
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}

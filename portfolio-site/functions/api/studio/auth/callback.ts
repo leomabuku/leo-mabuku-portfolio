@@ -1,5 +1,39 @@
 import type { StudioEnv } from '../_lib/session';
 import { createSessionCookie, parseCookies, writeAuditLog } from '../_lib/session';
+import { timingSafeEqual } from '../_lib/security';
+
+const MAX_ATTEMPTS = 20;
+const WINDOW_MINUTES = 10;
+
+/**
+ * Counts recent sign-in attempts from this client.
+ *
+ * Throttling exists because the OAuth callback is a public endpoint that spends
+ * a real GitHub API call and writes audit rows. Without a limit, anyone can make
+ * the Studio do that repeatedly. The counter lives in the audit table rather than
+ * a new table: it is already there, already indexed by time, and costs nothing.
+ *
+ * A database problem must never block a legitimate sign-in, so any failure here
+ * is treated as "no attempts recorded".
+ */
+async function recentAttempts(env: StudioEnv, clientId: string): Promise<number> {
+  if (!env.STUDIO_DB) return 0;
+  try {
+    const row = await env.STUDIO_DB.prepare(
+      "SELECT COUNT(*) AS n FROM studio_audit_logs WHERE action = 'auth.attempt' AND target = ? " +
+        "AND created_at >= datetime('now', ?)"
+    )
+      .bind(clientId, `-${WINDOW_MINUTES} minutes`)
+      .first<{ n: number }>();
+    return Number(row?.n ?? 0);
+  } catch {
+    return 0;
+  }
+}
+
+async function recordAttempt(env: StudioEnv, clientId: string, detail: string): Promise<void> {
+  await writeAuditLog(env, 'anonymous', 'auth.attempt', clientId, detail);
+}
 
 export const onRequestGet: PagesFunction<StudioEnv> = async ({ request, env }) => {
   const url = new URL(request.url);
@@ -8,9 +42,17 @@ export const onRequestGet: PagesFunction<StudioEnv> = async ({ request, env }) =
   const state = url.searchParams.get('state');
   const cookies = parseCookies(request.headers.get('cookie'));
 
-  if (!code || !state || !cookies.studio_oauth_state || state !== cookies.studio_oauth_state) {
+  const clientKey = request.headers.get('cf-connecting-ip') ?? request.headers.get('x-forwarded-for') ?? 'unknown';
+
+  if (!code || !state || !cookies.studio_oauth_state || !timingSafeEqual(state, cookies.studio_oauth_state)) {
+    await recordAttempt(env, clientKey, 'state mismatch');
     return Response.redirect(`${url.origin}/studio/?error=oauth_state`, 302);
   }
+
+  if ((await recentAttempts(env, clientKey)) >= MAX_ATTEMPTS) {
+    return Response.redirect(`${url.origin}/studio/?error=rate_limited`, 302);
+  }
+  await recordAttempt(env, clientKey, 'callback received');
 
   const clientId = env.GITHUB_CLIENT_ID?.trim();
   const clientSecret = env.GITHUB_CLIENT_SECRET?.trim();

@@ -1,5 +1,5 @@
 import type { StudioEnv } from './_lib/session';
-import { jsonResponse, verifySession, writeAuditLog } from './_lib/session';
+import { guardMutation, jsonResponse, verifySession, writeAuditLog } from './_lib/session';
 
 interface ReplyEnv extends StudioEnv {
   RESEND_API_KEY?: string;
@@ -7,8 +7,9 @@ interface ReplyEnv extends StudioEnv {
 }
 
 export const onRequestPost: PagesFunction<ReplyEnv> = async ({ request, env }) => {
-  const session = await verifySession(request, env);
-  if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
+  const guard = await guardMutation(request, env);
+  if (!guard.ok) return guard.response;
+  const session = guard.session;
 
   const apiKey = env.RESEND_API_KEY?.trim();
   if (!apiKey) return jsonResponse({ ok: false, error: 'resend_not_configured' }, 503);

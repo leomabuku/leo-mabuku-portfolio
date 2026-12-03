@@ -1,5 +1,6 @@
 import type { StudioEnv } from '../_lib/session';
 import { jsonResponse, verifySession } from '../_lib/session';
+import { buildUsageIndex, usageFor } from './_usage';
 
 /**
  * GET /api/studio/media/list
@@ -27,6 +28,12 @@ export interface MediaFile {
   folder: 'r2' | 'uploads' | 'images';
   bytes: number | null;
   uploaded: boolean;
+  /** Places on the public site that reference this image. */
+  usedIn: Array<{ where: string; file: string; pages: string[] }>;
+  /** True when nothing on the site points at it. */
+  unused: boolean;
+  /** Only uploads can be deleted from the Studio; repository art cannot. */
+  deletable: boolean;
 }
 
 export const onRequestGet: PagesFunction<MediaEnv> = async ({ request, env }) => {
@@ -80,11 +87,26 @@ export const onRequestGet: PagesFunction<MediaEnv> = async ({ request, env }) =>
 
   files.sort((a, b) => Number(b.uploaded) - Number(a.uploaded) || a.url.localeCompare(b.url));
 
+  // Usage is computed from the content files, so an image the editor has not
+  // published yet still shows as unused, and one used anywhere is never offered
+  // for silent deletion.
+  const index = buildUsageIndex();
+  const enriched: MediaFile[] = files.map((file) => {
+    const usedIn = usageFor(index, file.url);
+    return {
+      ...file,
+      usedIn,
+      unused: usedIn.length === 0,
+      deletable: file.url.startsWith('/uploads/'),
+    };
+  });
+
   return jsonResponse({
     ok: true,
-    count: files.length,
+    count: enriched.length,
     storage: env.STUDIO_MEDIA ? 'r2' : token ? 'github' : 'none',
-    files: files.slice(0, 200),
+    files: enriched.slice(0, 200),
+    unusedCount: enriched.filter((file) => file.unused && file.deletable).length,
     note: notes.length ? notes.join(' ') : undefined,
   });
 };

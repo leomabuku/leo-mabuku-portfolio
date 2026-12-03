@@ -1,5 +1,5 @@
 import type { StudioEnv } from './_lib/session';
-import { jsonResponse, verifySession, writeAuditLog } from './_lib/session';
+import { guardMutation, jsonResponse, verifySession, writeAuditLog } from './_lib/session';
 import profile from '../../../src/data/profile.json';
 
 interface ProfileEnv extends StudioEnv {
@@ -10,8 +10,9 @@ const REPO = 'leomabuku/leo-mabuku-portfolio';
 const FILE_PATH = 'portfolio-site/src/data/profile.json';
 
 export const onRequestGet: PagesFunction<ProfileEnv> = async ({ request, env }) => {
-  const session = await verifySession(request, env);
-  if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
+  const guard = await guardMutation(request, env);
+  if (!guard.ok) return guard.response;
+  const session = guard.session;
 
   return jsonResponse({
     ok: true,

@@ -1,5 +1,5 @@
 import type { StudioEnv } from '../_lib/session';
-import { jsonResponse, verifySession, writeAuditLog } from '../_lib/session';
+import { guardMutation, jsonResponse, verifySession, writeAuditLog } from '../_lib/session';
 import { createRelease, getRelease, getRevision, recordRevision, stampRevisionCommit, updateRelease } from '../_lib/history';
 
 /**
@@ -76,8 +76,9 @@ interface PlannedRestore {
 }
 
 export const onRequestPost: PagesFunction<RestoreEnv> = async ({ request, env }) => {
-  const session = await verifySession(request, env);
-  if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
+  const guard = await guardMutation(request, env);
+  if (!guard.ok) return guard.response;
+  const session = guard.session;
 
   let body: { revisionId?: unknown; releaseId?: unknown; dryRun?: unknown; force?: unknown };
   try {
