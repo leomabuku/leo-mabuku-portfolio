@@ -1,7 +1,14 @@
-import type { StudioEnv } from '../_lib/session';
+import { capabilityScore } from './_routing';
+import type { WebEnv } from './_web-providers';
 import { validateArticle } from '../_lib/articles';
 
-export interface AiEnv extends StudioEnv {
+export interface AiEnv extends WebEnv {
+  AI_MODEL_DISCOVERY?: string;
+  AI_MODEL_EXPIRATIONS?: string;
+  AI_DISCOVERED_MODELS?: ModelSpec[];
+  AI_REGISTRY_BLOCKED?: string[];
+  AI_REGISTRY_EXPIRATIONS?: Record<string, string>;
+  AI_REGISTRY_CHECKED_AT?: string;
   AI_PROVIDER?: string;
   AI_MODEL?: string;
   AI_API_KEY?: string;
@@ -52,8 +59,6 @@ export interface AiConfig {
   label?: string;
   /** Only set for the OpenAI-compatible provider (Groq, OpenRouter, DeepSeek, Ollama, ...). */
   baseUrl?: string;
-  /** Optional output-token ceiling; used by the Anthropic and OpenAI paths. */
-  maxTokens?: string;
   /** Workers AI binding runner, only set for the `workers-ai` provider. */
   runner?: AiRunner['run'];
 }
@@ -319,6 +324,7 @@ async function readError(res: Response): Promise<string> {
  * ------------------------------------------------------------------------- */
 
 export interface ModelSpec {
+  expiresAt?: string;
   id: string;
   label: string;
   provider: AiProvider;
@@ -371,7 +377,7 @@ export const MODEL_CATALOGUE: ModelSpec[] = [
   { id: 'workers-llama-70b', label: 'Workers AI · Llama 3.3 70B', provider: 'workers-ai', model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast', dailyQuota: null, free: true, tier: 2, context: 24000 },
   { id: 'workers-gpt-oss-20b', label: 'Workers AI · GPT-OSS 20B', provider: 'workers-ai', model: '@cf/openai/gpt-oss-20b', dailyQuota: null, free: true, tier: 2, context: 128000 },
   { id: 'workers-gpt-oss-120b', label: 'Workers AI · GPT-OSS 120B', provider: 'workers-ai', model: '@cf/openai/gpt-oss-120b', dailyQuota: null, free: true, tier: 3, context: 128000 },
-  { id: 'workers-llama-4-scout', label: 'Workers AI · Llama 4 Scout', provider: 'workers-ai', model: '@cf/meta/llama-4-scout-17b-16e-instruct', dailyQuota: null, free: true, tier: 2, context: 131000 },
+  { id: 'workers-llama-4-scout', vision: true, label: 'Workers AI · Llama 4 Scout', provider: 'workers-ai', model: '@cf/meta/llama-4-scout-17b-16e-instruct', dailyQuota: null, free: true, tier: 2, context: 131000 },
   { id: 'workers-vision-11b', label: 'Workers AI · Llama 3.2 Vision', provider: 'workers-ai', model: '@cf/meta/llama-3.2-11b-vision-instruct', dailyQuota: null, free: true, tier: 1, vision: true, context: 131000 },
   { id: 'workers-glm-4.7-flash', label: 'Workers AI · GLM 4.7 Flash', provider: 'workers-ai', model: '@cf/zai-org/glm-4.7-flash', dailyQuota: null, free: true, tier: 2, context: 131000 },
   { id: 'workers-qwen3-coder', label: 'Workers AI · Qwen 2.5 Coder 32B', provider: 'workers-ai', model: '@cf/qwen/qwen2.5-coder-32b-instruct', dailyQuota: null, free: true, tier: 2, context: 33000 },
@@ -389,7 +395,7 @@ export const MODEL_CATALOGUE: ModelSpec[] = [
   // per-account rate limit. Excellent capacity, so it is offered but never
   // reached by an unattended failover.
   { id: 'nvidia-nemotron-ultra', label: 'NVIDIA · Nemotron 3 Ultra', provider: 'compatible', model: 'nvidia/nemotron-3-ultra-550b-a55b', dailyQuota: null, free: true, optIn: true, tier: 3, context: 1000000, baseUrl: 'https://integrate.api.nvidia.com/v1' },
-  { id: 'nvidia-glm-flash', label: 'NVIDIA · GLM 5.3 Flash', provider: 'compatible', model: 'z-ai/glm-5.3-flash', dailyQuota: null, free: true, optIn: true, tier: 2, context: 1000000, baseUrl: 'https://integrate.api.nvidia.com/v1' },
+  { id: 'nvidia-glm-flash', vision: true, label: 'NVIDIA · GLM 5.3 Flash', provider: 'compatible', model: 'z-ai/glm-5.3-flash', dailyQuota: null, free: true, optIn: true, tier: 2, context: 1000000, baseUrl: 'https://integrate.api.nvidia.com/v1' },
   { id: 'nvidia-nemotron-lightning', label: 'NVIDIA · Nemotron 3.5 Lightning', provider: 'compatible', model: 'nvidia/nemotron-3.5-lightning-30b-a3b', dailyQuota: null, free: true, optIn: true, tier: 1, context: 1000000, baseUrl: 'https://integrate.api.nvidia.com/v1' },
 
   // SambaNova Cloud: rate-limited free tier, very fast. Tiers 2-3 only: nothing
@@ -399,13 +405,13 @@ export const MODEL_CATALOGUE: ModelSpec[] = [
 
   // Cohere: the trial key is free but capped at 1,000 calls a month, which is the
   // quota reported below. Two models, one for finishing a job and one for cost.
-  { id: 'cohere-command-a-plus', label: 'Cohere · Command A+', provider: 'compatible', model: 'command-a-plus-05-2026', dailyQuota: 1000, quotaWindow: 'month', free: true, optIn: true, tier: 3, context: 256000, baseUrl: 'https://api.cohere.com/compatibility/v1' },
+  { id: 'cohere-command-a-plus', vision: true, label: 'Cohere · Command A+', provider: 'compatible', model: 'command-a-plus-05-2026', dailyQuota: 1000, quotaWindow: 'month', free: true, optIn: true, tier: 3, context: 128000, baseUrl: 'https://api.cohere.com/compatibility/v1' },
   { id: 'cohere-command-a', label: 'Cohere · Command A', provider: 'compatible', model: 'command-a-03-2025', dailyQuota: 1000, quotaWindow: 'month', free: true, optIn: true, tier: 2, context: 256000, baseUrl: 'https://api.cohere.com/compatibility/v1' },
 
   { id: 'mistral-small', label: 'Mistral · Small', provider: 'compatible', model: 'mistral-small-latest', dailyQuota: null, free: true, optIn: true, tier: 2, vision: true, context: 128000, baseUrl: 'https://api.mistral.ai/v1' },
 
   { id: 'openrouter-free', label: 'OpenRouter · free router', provider: 'compatible', model: 'openrouter/free', dailyQuota: 50, free: true, tier: 2, context: 128000, baseUrl: 'https://openrouter.ai/api/v1' },
-  { id: 'openrouter-gemma', label: 'OpenRouter · Gemma 4 31B', provider: 'compatible', model: 'google/gemma-4-31b-it:free', dailyQuota: 50, free: true, tier: 1, vision: true, context: 128000, baseUrl: 'https://openrouter.ai/api/v1' },
+  { id: 'openrouter-gemma', label: 'OpenRouter · Gemma 4 31B', provider: 'compatible', model: 'google/gemma-4-31b-it:free', dailyQuota: 50, free: true, tier: 2, vision: true, context: 262144, baseUrl: 'https://openrouter.ai/api/v1' },
 
   { id: 'deepseek-chat', label: 'DeepSeek · V4.1 Flash', provider: 'compatible', model: 'deepseek-v4.1-flash', dailyQuota: null, free: false, optIn: true, tier: 3, context: 1000000, baseUrl: 'https://api.deepseek.com' },
   { id: 'claude-sonnet', label: 'Claude · Sonnet 5.5', provider: 'anthropic', model: 'claude-sonnet-5-5', dailyQuota: null, free: false, tier: 3, vision: true, context: 200000 },
@@ -428,6 +434,7 @@ export interface TaskProfile {
   needsVision: boolean;
   /** Approximate input tokens, used to avoid models with a small window. */
   approxTokens: number;
+  intent?: 'coding' | 'reasoning' | 'writing' | 'retrieval' | 'chat' | 'vision';
 }
 
 /**
@@ -441,10 +448,10 @@ export interface TaskProfile {
  */
 export function wantsWebSearch(messages: Array<{ role: string; content: string }>): boolean {
   const last = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
-  if (!last.trim() || last.trim().length > 600) return false;
+  if (!last.trim()) return false;
   const text = last.toLowerCase();
   // Explicit ask wins.
-  if (/\b(search|google|look ?up|find out|latest|current(ly)?|as of (today|now)|price of|release date)\b/.test(text)) {
+  if (/\b(search|research|browse|web|sources|documentation|google|look ?up|find out|latest|current(ly)?|as of (today|now)|price of|release date)\b/.test(text)) {
     return true;
   }
   // Someone or something recent that the model may not know, inside a question.
@@ -457,6 +464,10 @@ export function classifyTask(messages: Array<{ role: string; content: string }>,
   const text = lastUser.toLowerCase();
   const allText = messages.map((m) => m.content).join('\n');
   const approxTokens = Math.ceil(allText.length / 4);
+  const intent: TaskProfile['intent'] = /\b(code|coding|debug|bug|function|typescript|python|api|refactor|test|implement|fix)\b/.test(text) ? 'coding'
+    : /\b(analy[sz]e|compare|audit|reason|plan|roadmap|recommend|architecture|why)\b/.test(text) ? 'reasoning'
+    : /\b(search|research|sources|find|look up|document)\b/.test(text) ? 'retrieval'
+    : /\b(write|rewrite|article|wording|copy|story|headline|bio)\b/.test(text) ? 'writing' : 'chat';
 
   if (hasImage) {
     return {
@@ -464,7 +475,7 @@ export function classifyTask(messages: Array<{ role: string; content: string }>,
       label: 'Reading an image',
       needsTier: 1,
       needsVision: true,
-      approxTokens,
+      approxTokens, intent: 'vision',
     };
   }
 
@@ -479,26 +490,26 @@ export function classifyTask(messages: Array<{ role: string; content: string }>,
       label: 'Writing a new page',
       needsTier: 3,
       needsVision: false,
-      approxTokens,
+      approxTokens, intent,
     };
   }
 
   if (/\bprojects?\.json\b|\bcase study\b|\bwhole file\b|\bcomplete file\b|\brewrite (all|everything)\b/.test(text)) {
-    return { kind: 'long-file', label: 'Rewriting a large file', needsTier: 2, needsVision: false, approxTokens };
+    return { kind: 'long-file', label: 'Rewriting a large file', needsTier: 2, needsVision: false, intent, approxTokens };
   }
 
   const structural =
     /\b(add|remove|rename|delete|insert|update)\b/.test(text) &&
     /\b(project|experience|role|job|education|degree|certification|skill|hackathon|award)\b/.test(text);
   if (structural) {
-    return { kind: 'structured-edit', label: 'Editing a structured section', needsTier: 2, needsVision: false, approxTokens };
+    return { kind: 'structured-edit', label: 'Editing a structured section', needsTier: 2, needsVision: false, intent, approxTokens };
   }
 
   if (/\b(status|intro|availability|location|email|bio|headline|hero|wording|sentence|paragraph|typo)\b/.test(text)) {
-    return { kind: 'small-edit', label: 'Small copy edit', needsTier: 1, needsVision: false, approxTokens };
+    return { kind: 'small-edit', label: 'Small copy edit', needsTier: 1, needsVision: false, intent, approxTokens };
   }
 
-  return { kind: 'chat', label: 'Conversation', needsTier: 1, needsVision: false, approxTokens };
+  return { kind: 'chat', label: 'Conversation', needsTier: 1, needsVision: false, intent, approxTokens };
 }
 
 /**
@@ -512,7 +523,7 @@ export function chainForTask(env: AiEnv, profile: TaskProfile, preferredId?: str
     if (profile.needsVision && !spec.vision) return false;
     const context = spec.context ?? 128000;
     // Leave headroom for the system prompt and the reply.
-    return context >= Math.min(profile.approxTokens * 2, 128000) || profile.approxTokens < 8000;
+    return context >= profile.approxTokens + 6000;
   });
 
   const fit = (spec: ModelSpec) => {
@@ -522,7 +533,7 @@ export function chainForTask(env: AiEnv, profile: TaskProfile, preferredId?: str
     return 2; // stronger than needed: capable but wasteful
   };
 
-  return [...chain].sort((a, b) => fit(a) - fit(b) || (b.tier ?? 2) - (a.tier ?? 2));
+  return [...chain].sort((a, b) => fit(a) - fit(b) || capabilityScore(b.id, profile.intent ?? 'chat') - capabilityScore(a.id, profile.intent ?? 'chat') || (b.tier ?? 2) - (a.tier ?? 2));
 }
 
 const KEY_FOR: Partial<Record<AiProvider, keyof AiEnv>> = {
@@ -613,11 +624,28 @@ function configuredSpec(env: AiEnv): ModelSpec | null {
   };
 }
 
+function catalogueForEnv(env: AiEnv): ModelSpec[] {
+  const fixed = MODEL_CATALOGUE.map(spec => ({ ...spec, expiresAt: spec.expiresAt ?? env.AI_REGISTRY_EXPIRATIONS?.[spec.model] }));
+  return [...fixed, ...(env.AI_DISCOVERED_MODELS ?? []).filter(m => !fixed.some(f => f.model === m.model))];
+}
+/** Apply official expirations at request time, not just when cron next runs. */
+export function modelUnavailable(env: AiEnv, pick: string | undefined | null, now = Date.now()): boolean {
+  if (!pick) return false;
+  const spec = catalogueForEnv(env).find(s => s.id === pick || s.model === pick);
+  if (pick.startsWith('discovered:') && !spec) return true;
+  const model = spec?.model ?? pick;
+  if (env.AI_REGISTRY_BLOCKED?.includes(model)) return true;
+  let manual: Record<string, string> = {};
+  try { const parsed = JSON.parse(env.AI_MODEL_EXPIRATIONS ?? '{}'); if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) manual = parsed; } catch { /* malformed overrides grant no permission */ }
+  const expiry = manual[pick] ?? manual[model] ?? spec?.expiresAt ?? env.AI_REGISTRY_EXPIRATIONS?.[model];
+  return typeof expiry === 'string' && Number.isFinite(Date.parse(expiry)) && Date.parse(expiry) <= now;
+}
+
 /** Catalogue entries that this deployment can actually call, free ones first. */
 export function usableModels(env: AiEnv): ModelSpec[] {
-  const usable = MODEL_CATALOGUE.filter((spec) => !spec.deprecated && keyForSpec(env, spec) !== null);
+  const usable = catalogueForEnv(env).filter((spec) => !spec.deprecated && !modelUnavailable(env, spec.id) && keyForSpec(env, spec) !== null);
   const own = configuredSpec(env);
-  const withOwn = own ? [own, ...usable] : usable;
+  const withOwn = own && !modelUnavailable(env, own.model) ? [own, ...usable] : usable;
   return withOwn.sort((a, b) => {
     if (a.ownCompatible !== b.ownCompatible) return a.ownCompatible ? -1 : 1;
     return Number(b.free) - Number(a.free);
@@ -629,10 +657,12 @@ export function usableModels(env: AiEnv): ModelSpec[] {
  * when he made one in the picker. `AI_MODEL_ORDER` can pin a custom order by id.
  */
 export function modelChain(env: AiEnv, preferredId?: string | null): ModelSpec[] {
-  // Auto never touches a model that can bill, so an unattended failover can not
-  // spend money. A model Leo picked is added separately by runChain.
-  const usable = usableModels(env).filter((spec) => !spec.optIn);
-  const pinned = (env.AI_MODEL_ORDER ?? '')
+  // Auto excludes paid-only models. Free-tier providers may still bill on paid
+  // account plans; provider-side spending limits remain necessary. Explicit
+  // manual picks are added separately by runChain.
+  const approved = String(env.AI_AUTO_APPROVED_MODELS ?? '').split(',').map(id => id.trim());
+  const usable = usableModels(env).filter((spec) => spec.free && (!spec.optIn || approved.includes(spec.id)));
+  const pinned = String(env.AI_MODEL_ORDER ?? '')
     .split(',')
     .map((v) => v.trim())
     .filter(Boolean);
@@ -707,7 +737,7 @@ export async function bumpQuota(env: AiEnv, spec: ModelSpec): Promise<void> {
 export function isRecoverable(failure: ChatFailure): boolean {
   const text = `${failure.error} ${failure.hint ?? ''}`.toLowerCase();
   return (
-    /429|quota|rate.?limit|credit|insufficient|overloaded|unavailable|timeout|timed out|network|500|502|503|504|410|404|no such model|not found|does not exist|decommission/.test(
+    /bad_model_output|401|403|429|quota|rate.?limit|credit|insufficient|overloaded|unavailable|timeout|timed out|network|500|502|503|504|410|404|no such model|not found|does not exist|decommission/.test(
       text
     ) || failure.error.startsWith('workers_ai')
   );
@@ -752,9 +782,9 @@ export async function runChain<T>(
     entries.push({ config, spec });
   };
 
-  if (seed.first) {
+  if (seed.first && !modelUnavailable(env, seed.first.model) && (!seed.task?.needsVision || catalogueForEnv(env).some(s => s.model === seed.first?.model && s.vision))) {
     const spec =
-      MODEL_CATALOGUE.find((item) => item.model === seed.first?.model && item.provider === seed.first?.provider) ?? {
+      catalogueForEnv(env).find((item) => item.model === seed.first?.model && item.provider === seed.first?.provider) ?? {
         id: seed.first.model,
         label: seed.first.label ?? seed.first.model,
         provider: seed.first.provider,
@@ -773,26 +803,32 @@ export async function runChain<T>(
     const config = configForSpec(env, spec);
     if (config) add(config, spec);
   }
-  for (const spec of modelChain(env, seed.preferredId)) {
-    const config = configForSpec(env, spec);
-    if (config) add(config, spec);
-  }
+
 
   const attempts: ChainResult['attempts'] = [];
+  const started = Date.now();
+  let called = 0;
 
   for (const { config, spec } of entries) {
+    if (called >= 5 || Date.now() - started > 110000) break;
+    const health = env.STUDIO_CACHE ? await env.STUDIO_CACHE.get(`ai-unhealthy:${spec.id}`).catch(() => null) : null;
+    if (health && seed.preferredId !== spec.id && seed.preferredId !== spec.model) {
+      attempts.push({ id: spec.id, label: spec.label, error: 'Skipped after a recent provider failure (15 minute cooldown).' }); continue;
+    }
     const quota = await readQuota(env, spec);
     if (quota.exhausted) {
       attempts.push({ id: spec.id, label: spec.label, error: 'daily quota already used today' });
       continue;
     }
 
+    called++;
     const result = await call(config, spec);
     if (onUsed && spec.dailyQuota !== null) await onUsed(spec);
 
     if (result && typeof result === 'object' && 'ok' in result && (result as ChatFailure).ok === false) {
       const failure = result as ChatFailure;
       attempts.push({ id: spec.id, label: spec.label, error: failure.error, hint: failure.hint });
+      if (env.STUDIO_CACHE) await env.STUDIO_CACHE.put(`ai-unhealthy:${spec.id}`, failure.error.slice(0, 160), { expirationTtl: 900 }).catch(() => undefined);
       if (isRecoverable(failure)) continue;
       return { ok: false, attempts };
     }
@@ -805,9 +841,9 @@ export async function runChain<T>(
 
 
 /** Looks a catalogue entry up by the id the Studio picker sends. */
-export function specById(id: string | null | undefined): ModelSpec | null {
+export function specById(id: string | null | undefined, env: AiEnv = {}): ModelSpec | null {
   if (!id) return null;
-  return MODEL_CATALOGUE.find((spec) => spec.id === id) ?? null;
+  return catalogueForEnv(env).find((spec) => spec.id === id) ?? null;
 }
 
 /**
@@ -818,8 +854,8 @@ export function specById(id: string | null | undefined): ModelSpec | null {
 export function configForPick(env: AiEnv, pick: string | null | undefined): AiConfig | null {
   // Never fall back to "whatever is configured" here: a pick must resolve to
   // the picked model, or to nothing, so the caller can say what is missing.
-  if (!pick) return null;
-  const spec = specById(pick);
+  if (!pick || modelUnavailable(env, pick)) return null;
+  const spec = specById(pick, env);
   if (spec) return configForSpec(env, spec);
   return resolveAiWith(env, { model: pick });
 }
@@ -901,6 +937,7 @@ export async function completeChat(
       const callOpenAiStyle = (useJsonMode: boolean) =>
         fetch(endpoint, {
           method: 'POST',
+          signal: AbortSignal.timeout(45000),
           headers: {
             Authorization: `Bearer ${ai.key}`,
             'Content-Type': 'application/json',
@@ -908,7 +945,8 @@ export async function completeChat(
           body: JSON.stringify({
             model: ai.model,
             temperature: 0.4,
-            max_completion_tokens: openAiMaxTokens,
+            ...(ai.baseUrl === 'https://openrouter.ai/api/v1' && (ai.model.endsWith(':free') || ai.model === 'openrouter/free') ? { provider: { max_price: { prompt: 0, completion: 0, request: 0, image: 0 } } } : {}),
+            ...(ai.provider === 'compatible' ? { max_tokens: openAiMaxTokens } : { max_completion_tokens: openAiMaxTokens }),
             ...(useJsonMode ? { response_format: { type: 'json_object' } } : {}),
             messages: [{ role: 'system', content: system + jsonHint }, ...wired],
           }),
@@ -937,23 +975,26 @@ export async function completeChat(
         };
       }
       // gpt-oss and the reasoning models need an explicit budget; Llama ignores it.
-      const wantsBudget = /gpt-oss|glm|qwen|deepseek/i.test(ai.model);
+      // All text paths receive an explicit output budget.
       // Vision models on Workers AI read a binary `image` field next to the
       // prompt. Free accounts reject the `messages` shape for Llama 3.2 Vision,
       // so the bytes are sent directly, as the working reports describe.
       const image = images[0];
-      const payload = image
+      const legacyVision = image && /llama-3\.2-11b-vision/.test(ai.model);
+      if (legacyVision && images.length > 1) return { ok: false, error: 'workers_ai_multiple_images_unsupported', hint: 'Trying a model with multi-image input.' };
+      const payload = legacyVision
         ? {
-            prompt: messages[messages.length - 1]?.content ?? '',
+            prompt: system + jsonHint + '\n\n' + messages.map(m => m.role + ': ' + m.content).join('\n'),
             image: base64ToBytes(image.data),
           }
         : {
-            messages: [{ role: 'system', content: system + jsonHint }, ...messages],
-            ...(wantsBudget ? { max_tokens: 4096 } : {}),
+            messages: [{ role: 'system', content: system + jsonHint }, ...messages.map((message, i) => images.length && i === messages.length - 1 ? { role: message.role, content: [{ type: 'text', text: message.content }, ...images.map(image => ({ type: 'image_url', image_url: { url: `data:${image.mimeType};base64,${image.data}` } }))] } : message)],
+            max_tokens: Math.min(openAiMaxTokens, 16000),
           };
       let raw: unknown;
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        raw = await ai.runner(ai.model, payload);
+        raw = await Promise.race([ai.runner(ai.model, payload), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Workers AI timed out')), 45000); })]);
       } catch (error) {
         const message = (error as Error)?.message || String(error);
         return {
@@ -962,12 +1003,14 @@ export async function completeChat(
           hint: 'The model may not be available on the free allocation, or the binding is not attached to this deployment.',
         };
       }
+      finally { if (timer) clearTimeout(timer); }
       const shaped = raw as {
+        output?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }>;
         response?: string;
         choices?: Array<{ message?: { content?: string } }>;
         result?: { response?: string };
       };
-      const text = shaped?.response ?? shaped?.choices?.[0]?.message?.content ?? shaped?.result?.response ?? '';
+      const text = shaped?.response ?? shaped?.choices?.[0]?.message?.content ?? shaped?.result?.response ?? shaped?.output?.filter(o => o.type === 'message').flatMap(o => o.content ?? []).filter(p => p.type === 'output_text').map(p => p.text ?? '').join('') ?? '';
       if (!text) {
         return {
           ok: false,
@@ -994,6 +1037,7 @@ export async function completeChat(
       });
       const res = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
+        signal: AbortSignal.timeout(45000),
         headers: {
           'x-api-key': ai.key,
           'anthropic-version': '2023-06-01',
@@ -1026,6 +1070,7 @@ export async function completeChat(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ai.model)}:generateContent`,
       {
         method: 'POST',
+        signal: AbortSignal.timeout(45000),
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': ai.key },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system + jsonHint }] },
@@ -1040,7 +1085,7 @@ export async function completeChat(
                 : []),
             ],
           })),
-          generationConfig: { temperature: 0.4, responseMimeType: 'application/json' },
+          generationConfig: { responseMimeType: 'application/json', maxOutputTokens: openAiMaxTokens },
         }),
       }
     );
@@ -1101,7 +1146,7 @@ const MAX_FILES = 4;
 
 /** Strips code fences and leading prose the model may add around its JSON. */
 export function parseModelJson(raw: string): Record<string, unknown> | null {
-  let text = raw.trim();
+  let text = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
   if (!text) return null;
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
   if (fenced) text = fenced[1].trim();

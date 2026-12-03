@@ -137,3 +137,22 @@ export function modeMismatch(mode: Mode, request: string): string | null {
   if (!looksLikeChangeRequest(request)) return null;
   return `This request sounds like a change, and the assistant is in ${modeSpec(mode).label} mode, where it cannot change anything. Switch to Implementation to propose the edit.`;
 }
+
+
+/** Auto is conservative: discussing a change is not permission to implement it.
+ * Explicit picks always win. This rule router is inspectable, not an LLM guess. */
+export function resolveMode(requested: unknown, text: string): { mode: Mode; automatic: boolean; reason: string } {
+  if (isMode(requested)) return { mode: requested, automatic: false, reason: 'You selected this mode.' };
+  const t = text.trim().toLowerCase();
+  let mode: Mode = 'research';
+  let reason = 'Answering a question without proposing file changes.';
+  if (/\b(plan|roadmap|milestones?|steps|approach|before (we|you)|how (would|could|should)|how to)\b/.test(t)) {
+    mode = 'planning'; reason = 'The request asks for an approach or sequence of work.';
+  } else if (/\b(analy[sz]e|audit|review|recommend|recommendations?|compare|evaluate|why|improve|improvements?|traffic|analytics|seo|performance)\b/.test(t)) {
+    mode = 'analysis'; reason = 'The request asks for evaluation, evidence or recommendations.';
+  } else if (!/\b(don.t|do not|without|should|could|would|can you explain)\b/.test(t) &&
+    /^(please\s+)?(can you\s+|could you\s+)?(add|create|write|draft|make|change|update|replace|remove|delete|rename|rewrite|fix|edit|implement|build|apply)\b/.test(t)) {
+    mode = 'implement'; reason = 'The request directly asks to prepare a change; publishing still requires approval.';
+  }
+  return { mode, automatic: true, reason };
+}

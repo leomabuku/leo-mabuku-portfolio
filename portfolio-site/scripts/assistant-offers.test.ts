@@ -58,7 +58,7 @@ const parse = async (payload: Record<string, unknown>, mode = 'research') => {
     waitUntil: () => undefined,
     request: new Request('https://leomabuku.me/api/studio/ai/chat', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: await cookie() },
+      headers: { origin: 'https://leomabuku.me', 'content-type': 'application/json', cookie: await cookie() },
       // The route takes a conversation, not a single message.
       body: JSON.stringify({ messages: [{ role: 'user', content: 'what should I change?' }], mode }),
     }),

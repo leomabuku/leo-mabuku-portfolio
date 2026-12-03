@@ -1,0 +1,39 @@
+name: Deploy Studio maintenance
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studio-maintenance-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy daily Studio maintenance Worker
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: portfolio-site
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || '989de977e6eaf6b2eeb17aaf799b2806' }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # Optional: otherwise add these directly in the Worker's Cloudflare settings.
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      STUDIO_GITHUB_TOKEN: ${{ secrets.STUDIO_GITHUB_TOKEN }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: portfolio-site/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Validate before deployment
+        run: npm test
+      - name: Discover existing bindings and deploy
+        run: node scripts/deploy-studio-maintenance.mjs

@@ -1,0 +1,119 @@
+# Studio assistant upgrade: setup and maintenance
+
+Status: implemented locally on the active Arena branch. No production deployment, provider-account smoke test, cron deployment, push or merge was performed for this upgrade. Capability review: [STUDIO_AI_RESEARCH.md](STUDIO_AI_RESEARCH.md).
+
+## Pages bindings
+
+Keep the existing owner authentication, same-origin checks and review/publish gates. Never put keys in browser code or Git.
+
+- `STUDIO_DB`: the existing D1 database containing `studio_state`, `content_revisions`, audit and session tables. The upgrade reuses the existing schema; it does not silently run migrations. Without D1, answers can still work but history/preferences/progress cannot persist, and the UI reports this.
+- `STUDIO_MEDIA`: the existing R2 upload bucket, required for durable generated images and media maintenance. Without it, a generated image is only available in the current response.
+- Workers AI binding: retain the name already supported by `findAiBinding`. Image generation requires this binding, independently of text-provider keys.
+- `GITHUB_TOKEN`: existing server-side repository access. Read-only investigation never exposes this token to the model or web-page reader. Existing publish permissions remain separate.
+- Existing provider key names remain supported. The UI reports configured variables, not their values. A configured variable is not a successful provider test.
+- Optional `AI_AUTO_APPROVED_MODELS`: comma-separated **Studio model IDs** from `_lib.ts`, not transport IDs. This enables only catalogue-free opt-in endpoints; it cannot add a paid-only endpoint to Auto. The owner can instead approve eligible trial models under **Chats & shared memory → Free-tier providers allowed in Auto** after checking account terms.
+
+Keep provider-side hard spending limits/free-only credentials. Workers AI's daily neuron allowance is account-wide, not enforced by the local request counters. Images explicitly warn about possible overage and require a click. No local change can turn a paid account into a guaranteed free account.
+
+## Chat and memory policy
+
+- Transcripts expire **30 days after creation**, even if still active. Expired chats are rejected and removed on access/list; the scheduled job removes them even when nobody opens Studio.
+- A transcript retains up to 80 messages, with an additional size bound for long exchanges. Old messages may be dropped to fit storage; this is not unlimited archival storage.
+- Approved preferences are owner-scoped and shared with every selected model until **Forget**.
+- Substantial Planning/Implementation work records a shared build goal and a bounded running progress summary. Progress is model-reported context, not execution/deployment proof.
+- **Continue build** starts a new chat associated with an unfinished goal. **Goals complete · clear** removes task memory only when the owner confirms completion through that action. Models do not independently decide that an entire build has shipped.
+- Deleting a transcript does not delete approved preferences or unfinished goals. Finishing a goal does not delete the transcript early.
+- Downloadable document content and image briefs are retained with assistant messages. Durable generated R2 image URLs are attached back to the matching stored brief when possible. Inline/base64 image responses cannot be resumed. Attachments, old proposal action buttons and old evidence panels are not replayed as new tool execution.
+- Keep secrets out of memory: memory is sent to whichever configured provider answers. It is context, not private model training.
+
+## Daily maintenance worker
+
+Cloudflare Pages does not run a cron merely because a scheduled handler exists in its source. A **separate Worker must be configured and deployed**.
+
+1. Copy `portfolio-site/workers/wrangler.example.jsonc` to `portfolio-site/workers/wrangler.local.jsonc` (ignored by Git).
+2. Fill `d1_databases` with the existing database using binding **STUDIO_DB**, and `r2_buckets` with the existing bucket using binding **STUDIO_MEDIA**. Empty arrays in the example are deliberate: they are not a deploy-ready fake configuration.
+3. Provision the existing GitHub token as the Worker's `GITHUB_TOKEN` secret using Cloudflare's secret management. Never paste credentials into chat or commit them.
+4. Leave `MEDIA_CLEANUP_ENABLED` as **`false`**. Deploy with the configured local file, for example from `portfolio-site`: `npx wrangler deploy --config workers/wrangler.local.jsonc`.
+5. The example schedule is **03:23 UTC daily**. Review Worker logs and `studio_state` key `studio-maintenance:last`. A successful report includes dry-run candidates, protected count, observed count and deletion status. A failed scan records a reason and deletes no media.
+6. Ensure deployed Pages HTML contains `studio-source-commit` with the actual `CF_PAGES_COMMIT_SHA`. Missing metadata, a rollout or a commit mismatch intentionally stops media cleanup.
+7. Run dry-run observations for at least 60 continuous days. Audit candidates against live pages, drafts, revisions, open PRs and any external integrations. Only then consider explicit deletion enablement. **Do not enable this unreviewed in production.**
+
+### Media protection rules
+
+Upload age is not unused age. An old upload first observed today gets a new 60-day unused clock. Any reference resets that clock. More than 36 hours between successful observations resets continuity. Replacing an object resets its observation. Only simple managed PNG/JPEG/WebP/AVIF upload keys are eligible; Git-tracked artwork is never removed by this job.
+
+The scanner requires matching published/master commits, complete master and open-PR trees, readable source blobs, complete D1 state/revisions and a complete R2 listing. It protects basename references, including common URL/JSON encodings, and includes both previous and replacement revision content. The final pass rechecks GitHub/deployment, D1 snapshots and R2 upload timestamps before deletion. Any incomplete scan/budget failure aborts. The source/file/PR/object limits favour retaining files over guessing.
+
+**Operational limits:** this is a conservative source/reference scanner, not an omniscient runtime dependency graph. Arbitrarily concatenated/encrypted references, external consumers of upload URLs and writes occurring after final checks cannot be fully proven absent. There is no cross-service atomic transaction between GitHub, D1, Pages and R2. Run destructive cleanup only in a controlled no-edit maintenance window with no concurrent publishing/uploads and recoverable R2 backups. Until those operational conditions are accepted, keep it in dry-run. The worker may require a paid Workers plan for its source-scan subrequest budget; this is separate from free model routing.
+
+Manual media deletion now refuses **known** referenced images even when confirmed. Its existing bundled usage index is narrower than the scheduled scanner: an unreferenced label is not a proof of safety across fresh drafts/live changes. Check those before manually deleting. Confirmation is not an override for known references.
+
+## Verification before release
+
+From `portfolio-site`:
+
+```sh
+npm ci
+npm test
+npm run build
+npm run audit
+npm run notes:check
+npx wrangler pages functions build functions --outdir /tmp/studio-functions-build
+```
+
+The unit suite uses deterministic provider/network mocks plus SQLite for D1 behavior. It does not establish live provider entitlement or production cron operation. Browser QA uses the real component and styles with mocked authenticated APIs; it does not bypass or validate production login. Preview public pages, test a real owner session after deployment, verify a source read against a known current commit, switch providers and inspect the same preference, resume a chat/build goal, download documents, and run a real image attempt only after reviewing Workers AI billing.
+
+Do not infer production success from a local build or a merged pull request. No production deletion has been enabled by this change.
+
+## Shared search APIs and model lifecycle (follow-up)
+
+The following adapters are now implemented locally. They are not deployed or tested with production credentials. The `SEARCHAPI_API_KEY` adapter specifically means **SearchAPI.io**. If the account is for a different company, it needs a different adapter.
+
+In **Cloudflare Pages → Settings → Variables and Secrets**, configure:
+
+| Name | Kind | Purpose |
+| --- | --- | --- |
+| `BRAVE_SEARCH_API_KEY` | Secret | Primary structured web search |
+| `SEARCHAPI_API_KEY` | Secret | SearchAPI.io Google-results fallback |
+| `FIRECRAWL_API_KEY` | Secret | Optional readable-content extraction when direct reading fails or returns very little text |
+| `STUDIO_WEB_PROVIDERS` | Plain variable | `brave,searchapi,firecrawl` explicitly permits consuming those API allowances |
+| `STUDIO_WEB_DAILY_LIMIT` | Plain variable | Start with `20`, per provider per UTC day, shared by Studio requests. Set `0` to disable metered API calls. Hard upper bound 200. |
+| `AI_MODEL_DISCOVERY` | Plain variable | `true` to activate successfully text/JSON-tested free OpenRouter discoveries |
+| `OPENROUTER_API_KEY` | Secret | Required for OpenRouter catalogue and free model calls |
+| `AI_MODEL_EXPIRATIONS` | Optional plain variable | JSON map of Studio ID or transport ID to an **officially confirmed** ISO expiry date for providers not yet automatically catalogued. Never infer a date from model age. |
+
+Keep `STUDIO_DB` bound: metered web APIs refuse to run without an atomic D1 allowance reservation. Keys alone do not enable these APIs. A failed/empty Brave search tries SearchAPI, then the key-free HTML fallback. Firecrawl is an extractor, not another parallel search by default. No arbitrary remote browser actions, credentials or cookies are forwarded. Extracted pages are untrusted evidence, not instructions. Firecrawl itself may follow redirects/render pages at its service; Studio validates the original public URL but does not claim connection pinning or control over Firecrawl's internal network.
+
+All selected models get the same tools and runtime context: current UTC time, source-check results, shared memory and known model expiry dates. Native model browsing is not required. The tool loop remains bounded and cannot publish changes. Search APIs may charge even while the language model is free; daily call counts are not a promise of zero account-wide spending. Set provider-side limits and review usage dashboards.
+
+### Model maintenance behavior
+
+The initial official auto-discovery adapter is **OpenRouter only**. It uses the official paginated catalogue, checks `:free` IDs, all supplied pricing dimensions, text input/output, a compatible completion endpoint and context limits. It does not scrape blog recommendations into executable routing.
+
+- A known official expiry stops routing at request time, including explicit picks, even before the next cron.
+- The UI warns about listed expirations within 14 days. Missing dates remain unknown.
+- A complete successful catalogue can exclude missing models or free routes whose pricing is no longer zero. A catalogue timeout, malformed/empty response or 429 preserves the previous snapshot, rather than retiring everything.
+- Discovery checks are cached for 20 hours. A refresh probes at most three newest unverified candidates using a small public JSON prompt with no memory, repository content or other user data.
+- Only successful text/JSON smoke tests enable newly discovered models. Metadata-declared vision is not an image-quality test, and smoke tests are not quality benchmarks.
+- OpenRouter free calls request zero-price upstream routing as an extra guard. No paid-only provider is added.
+- Dynamic models require a catalogue snapshot less than 72 hours old and a smoke test less than seven days old. Stale dynamic selections are refused rather than silently resolved to an arbitrary endpoint.
+- New model names do not rewrite application code, permissions or model-strength scores. Reviewed fixed models keep their documented task rankings; new models enter conservatively as general tier-2 candidates.
+- Other providers still use reviewed catalogue entries, optional explicit expiry dates and temporary failure cooldowns. Their release/retirement APIs are not uniform; this implementation does not claim universal automatic discovery.
+
+For daily automation, the separate maintenance Worker needs the same D1 binding, an `OPENROUTER_API_KEY` secret and `AI_MODEL_DISCOVERY=true` as well as the Pages setting. The example leaves discovery false until configured. Registry refresh runs independently of media cleanup, so a media reference-scan failure does not stop model checks. **There is no need to enable media deletion to enable model maintenance.**
+
+For an immediate check after deployment, open **Chats & shared memory → Web & model awareness → Check official model catalogue**. This is optional; daily cron provides automatic checks once deployed. The panel reports the last successful check and errors. Automatic source checks for ordinary chat still need no button.
+
+No additional search subscriptions are necessary before these three are tested. Start with Brave + direct page reads, enable SearchAPI as backup and Firecrawl only where extraction is useful. Avoid paying several providers for the same query by default.
+
+## Deployment assistance via GitHub Actions
+
+An operator-triggered **Deploy Studio maintenance** workflow is now included. It is not run on pull requests or automatically on push. The deployment script reads the existing Pages production D1/R2 binding identifiers, refuses to invent or create storage, generates an ignored local config and deploys the scheduled Worker with media deletion disabled. It preserves Worker secrets and does not copy or log Pages secrets.
+
+1. Add `CLOUDFLARE_API_TOKEN` as a GitHub Actions repository secret. Scope it to this Cloudflare account with Workers Scripts Edit, Cloudflare Pages Read, D1 Read and Workers R2 Storage Read. Follow any additional permission message Cloudflare reports; do not grant unrelated accounts or zones. The account ID defaults to the one observed in this repository's existing Pages deployment check; `CLOUDFLARE_ACCOUNT_ID` can override it as an Actions variable.
+2. Optionally also add `OPENROUTER_API_KEY` and `STUDIO_GITHUB_TOKEN` as Actions secrets. The latter must be a persistent repository-read credential, not Actions' expiring `GITHUB_TOKEN`. Alternatively add the corresponding `OPENROUTER_API_KEY` and `GITHUB_TOKEN` secrets directly in the deployed Worker's Cloudflare settings.
+3. Run **Actions → Deploy Studio maintenance → Run workflow**, selecting master after the upgrade is merged.
+4. Check the workflow result, then the Worker's settings, bindings and daily Cron Trigger. No public workers.dev route is enabled. The Worker is scheduled for 03:23 UTC, not an HTTP endpoint.
+5. Keep `MEDIA_CLEANUP_ENABLED=false`. Set `AI_MODEL_DISCOVERY=true` on both Pages and the Worker if enabling model discovery. Search API secrets only need to be on Pages.
+
+Direct account/project links are recorded in the release handoff when production deployment is verified. No Cloudflare API token belongs in chat, commits, workflow source or a public environment variable.

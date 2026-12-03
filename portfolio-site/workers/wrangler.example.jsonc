@@ -1,0 +1,11 @@
+{
+  // Copy outside Git as wrangler.local.jsonc; supply your existing binding IDs.
+  "name": "leo-studio-maintenance",
+  "main": "studio-maintenance.ts",
+  "compatibility_date": "2026-12-03",
+  "triggers": { "crons": ["23 3 * * *"] },
+  "vars": { "MEDIA_CLEANUP_ENABLED": "false", "AI_MODEL_DISCOVERY": "false" },
+  "observability": { "enabled": true },
+  "d1_databases": [],
+  "r2_buckets": []
+}

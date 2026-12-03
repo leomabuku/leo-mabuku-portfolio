@@ -1,5 +1,7 @@
+import { registryEnv } from './_registry';
+import { approvedAutoEnv } from './policy';
 import type { AiEnv } from './_lib';
-import { completeChat, configForPick, resolveAiWith, runChain, usableModels } from './_lib';
+import { completeChat, configForPick, resolveAiWith, runChain, usableModels, modelUnavailable } from './_lib';
 import { jsonResponse, unauthorizedMessage, verifyAnySession } from '../_lib/session';
 
 /**
@@ -16,6 +18,7 @@ export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
     return jsonResponse({ ok: false, error: 'unauthorized', message: unauthorizedMessage(request, env) }, 401);
   }
 
+  env = await registryEnv(env);
   const params = new URL(request.url).searchParams;
   const picked = { provider: params.get('provider') ?? undefined, model: params.get('model') ?? undefined };
 
@@ -32,9 +35,10 @@ export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
     });
   }
 
+  if (modelUnavailable(env, picked.model)) return jsonResponse({ ok: false, message: 'That model has expired or is no longer eligible.' }, 409);
   const first = configForPick(env, picked.model) ?? resolveAiWith(env, picked);
   const outcome = await runChain(
-    env,
+    await approvedAutoEnv(env, session.login),
     { preferredId: picked.model ?? picked.provider ?? null, first: picked.model || picked.provider ? first : null },
     (config) =>
       completeChat(config, 'You are a connectivity check. Answer with {"ok":true} and nothing else.', [

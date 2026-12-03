@@ -13,6 +13,7 @@ const {
   nodeSchema,
   type = 'website',
 } = Astro.props;
+const sourceCommit = process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA || '';
 const path = Astro.url.pathname;
 const nav = [['/work/', 'Work'], ['/about/', 'About'], ['/playground/', 'Playground'], ['/resume/', 'Resume'], ['/notes/', 'Notes'], ['/contact/', 'Contact']];
 const canonical = new URL(Astro.url.pathname, Astro.site);
@@ -46,6 +47,7 @@ const personSchema = {
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
+    {sourceCommit && <meta name="studio-source-commit" content={sourceCommit} />}
     <meta name="theme-color" content="#080e1c" />
     <link rel="canonical" href={canonical} />
     <link rel="alternate" type="application/rss+xml" title="Leo Mabuku — Notes" href="/rss.xml" />

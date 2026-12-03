@@ -34,8 +34,10 @@ export interface StudioEnv {
       options?: { httpMetadata?: { contentType?: string; cacheControl?: string } }
     ): Promise<unknown>;
     get(key: string): Promise<{ body: ReadableStream; httpMetadata?: { contentType?: string } } | null>;
-    list(options?: { prefix?: string; limit?: number }): Promise<{
+    list(options?: { prefix?: string; limit?: number; cursor?: string }): Promise<{
       objects: Array<{ key: string; size: number; uploaded?: Date | string }>;
+      truncated?: boolean;
+      cursor?: string;
     }>;
     delete(key: string): Promise<void>;
   };
