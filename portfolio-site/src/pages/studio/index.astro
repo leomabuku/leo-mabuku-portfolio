@@ -12,7 +12,12 @@ import '../../styles/studio.css';
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
-    <link rel="icon" href="/favicon.png" type="image/png" />
+    <link rel="icon" href="/icons/leo-studio-favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/icons/leo-studio-apple-180.png" />
+    <link rel="manifest" href="/studio.webmanifest" />
+    <meta name="theme-color" content="#080e1c" />
+    <meta name="apple-mobile-web-app-title" content="Leo Studio" />
+    <meta name="application-name" content="Leo Studio" />
     <title>Leo Studio | Owner Control Centre</title>
   </head>
   <body class="studio-body">
@@ -25,6 +30,7 @@ import '../../styles/studio.css';
 
     <div id="studio-gate" class="studio-gate" hidden>
       <div class="studio-gate-card">
+        <img class="studio-gate-mark" src="/icons/leo-studio-192.png" alt="" width="64" height="64" />
         <p class="studio-eyebrow">Leo Studio · Owner Control Centre</p>
         <h1>Sign in to <em>Studio.</em></h1>
         <p class="studio-muted">Restricted to your approved GitHub identity (<code>leomabuku</code>). Manage messages, projects, notes, and audit history.</p>
@@ -43,6 +49,7 @@ import '../../styles/studio.css';
       <aside class="studio-sidebar">
         <div class="studio-brand">
           <a class="studio-monogram" href="/studio/">
+            <img class="brand-mark" src="/icons/leo-studio-192.png" alt="" width="34" height="34" />
             <span class="brand-symbol" aria-hidden="true">lm.</span>
             <span>
               <strong>Leo Studio</strong>

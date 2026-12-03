@@ -393,3 +393,18 @@ origin check silently broke "Sign out", because the client posted with no body.
    cannot use well. 7.1 needs a short decision — a bearer token issued from the
    existing OAuth callback, stored in the Android Keystore, with server-side
    revocation reusing the same `studio_state` mechanism.
+
+### Leo Studio identity
+
+One mark, five uses: `public/icons/leo-studio-mark.png` (1024, the master) is the
+source for the PWA/Android install, the sidebar, the sign-in card, the Apple touch
+icon, and the 120px file Google's Branding screen accepts. Derived sizes are
+regenerated from the master rather than drawn separately, so they cannot drift.
+`public/studio.webmanifest` installs the Studio as its own app scoped to
+`/studio/` — separate from the portfolio's manifest, so installing one does not
+absorb the other.
+
+Uploading the logo to Google Branding is a separate decision with a cost attached
+(see the Branding note above): it obliges the app to go through verification.
+Nothing about the icon requires that; the consent screen simply shows the domain
+until the app is verified.
