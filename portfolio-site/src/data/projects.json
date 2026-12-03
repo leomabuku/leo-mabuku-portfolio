@@ -2,7 +2,7 @@
   {
     "slug": "tongalang",
     "name": "TongaLang",
-    "shortDescription": "A programming language for beginners, built on words from Tonga, with a desktop app that explains each mistake instead of only flagging it.",
+    "shortDescription": "I built an educational programming language around Tonga-derived words, then a desktop IDE to help beginners understand their mistakes.",
     "category": [
       "Programming Language",
       "Educational Software",
@@ -45,87 +45,87 @@
         "src": "/images/projects/tongalang/tongalang-demo.mp4",
         "poster": "/images/projects/tongalang/source-editor.png",
         "alt": "Captioned walkthrough of TongaLang beginner diagnostics, program input, settings and project guide",
-        "caption": "A silent, captioned walkthrough from semantic editing and Apply Fix through bala() input, scrolling and the structured About guide.",
+        "caption": "I recorded this silent walkthrough to show how editing, a guarded fix and program input fit together.",
         "layout": "wide"
       },
       {
         "type": "image",
         "src": "/images/projects/tongalang/installer-setup.png",
         "alt": "TongaLang Setup selecting a per-user Windows installation folder",
-        "caption": "The Windows installer uses the TongaLang name throughout, installs without administrator rights and puts the example programs in the application folder."
+        "caption": "I packaged the Windows installer to include examples and run per user, without requiring administrator access."
       },
       {
         "type": "image",
         "src": "/images/projects/tongalang/beginner-diagnostics.png",
         "alt": "TongaLang Problems dock explaining an unnecessary semicolon and offering a guarded Apply Fix action",
-        "caption": "Problems explains a source error in English and Tonga, and only offers a fix when the correction is certain."
+        "caption": "I put the English and Tonga explanation beside the source location. A fix is offered only for a deterministic correction."
       },
       {
         "type": "image",
         "src": "/images/projects/tongalang/program-input.png",
         "alt": "TongaLang Output view with the shared Program Input dock waiting for a bala value",
-        "caption": "When bala() needs a value, Output stays visible so you can see what the program already printed."
+        "caption": "I kept the earlier output visible when bala() asks for a value, so the learner can still follow the program."
       },
       {
         "type": "image",
         "src": "/images/projects/tongalang/output-transcript.png",
         "alt": "TongaLang Output showing a completed program and the value entered through Program Input",
-        "caption": "Submitted values are echoed into the authoritative Output transcript before execution continues, making interactive programs easier to follow and explain."
+        "caption": "I echo submitted input into the output transcript before execution continues, leaving a readable record of the interaction."
       },
       {
         "type": "image",
         "src": "/images/projects/tongalang/settings-scrolled.png",
         "alt": "Scrollable TongaLang Settings showing grouped execution controls and semantic syntax colours",
-        "caption": "Scrollable, collapsible settings expose safety limits, language tools and accessible colours without clipping at smaller window sizes."
+        "caption": "I grouped the settings and made them scrollable rather than letting the controls clip in a smaller window."
       },
       {
         "type": "image",
         "src": "/images/projects/tongalang/about-guide.png",
         "alt": "Structured TongaLang About screen with author, academic and project information",
-        "caption": "The project guide explains the author, academic context, purpose, architecture, quick start, features and current safety scope."
+        "caption": "I included a guide to the project, architecture and first steps inside the desktop workspace."
       },
       {
         "type": "image",
         "src": "/images/projects/tongalang/light-theme.png",
         "alt": "TongaLang source editor using the light theme and semantic reserved-word colours",
-        "caption": "Dark and light editor themes give each reserved-word family a consistent semantic colour while preserving string and comment precedence."
+        "caption": "I gave reserved-word families consistent colours in both themes, while keeping strings and comments distinct."
       },
       {
         "type": "image",
         "src": "/images/projects/tongalang/ast-explorer.png",
         "alt": "TongaLang graphical abstract syntax tree with source-linked nodes",
-        "caption": "The AST explorer connects executable structure back to the learner's source code."
+        "caption": "I added the AST explorer so the structure produced by parsing can be related back to the source code."
       },
       {
         "type": "image",
         "src": "/images/projects/tongalang/console.png",
         "alt": "TongaLang internal console showing project and runtime information",
-        "caption": "The Console is where IDE messages and interpreter details appear, kept out of the editor."
+        "caption": "I kept IDE messages and interpreter details in the Console instead of mixing them into the editor."
       },
       {
         "type": "image",
         "src": "/images/projects/tongalang/grammar.png",
         "alt": "TongaLang Grammar reference showing language rules and keyword examples",
-        "caption": "The built-in Grammar reference keeps language rules and examples close to the editor for learners who need a quick reminder."
+        "caption": "I put the grammar reference alongside the editor so the learner can check a rule without leaving the workspace."
       },
       {
         "type": "image",
         "src": "/images/projects/tongalang/test-lab.png",
         "alt": "TongaLang Test Lab showing all checks passing",
-        "caption": "The Test Lab turns regression results, weakness probes and coverage into visible evidence."
+        "caption": "I use the Test Lab to inspect regression results, weakness probes and coverage in the desktop app."
       }
     ],
-    "problem": "Beginner programmers may need to learn programming concepts and interpret unfamiliar English syntax at the same time, adding linguistic and cognitive load.",
-    "solution": "TongaLang combines Tonga-derived vocabulary with a small interpreted language and a guided desktop workspace. Learners see concepts in context, receive a plain-language recovery step when code is wrong, and stay in control of every suggested edit. Version 0.2.0 can be installed directly on Windows, while documented source and native bundle paths support Linux. It remains an educational language rather than a replacement for mainstream production tools.",
+    "problem": "I began TongaLang with a question about programming itself: how do the languages I use actually work? As I researched interpreters, I found another direction worth exploring. A beginner may be learning both programming concepts and unfamiliar English terminology at once. I wanted to try a small language built around words from Tonga.",
+    "solution": "I built the lexer, parser, abstract syntax tree and interpreter in Python, using PLY for parsing. The lexer recognises the vocabulary; the parser checks how it fits together; the tree represents the program; and the runtime evaluates it. Variables, conditions, loops, functions and scope had to work together, not just look convincing in an example.",
     "contributions": [
-      "Researched minimal languages and interpreter construction, then mapped core programming concepts into Tonga-derived vocabulary through linguistic research and native-speaker consultation.",
-      "Built the lexer, parser, abstract syntax tree, interpreter, runtime environment and native functions before separating the language engine from its Tkinter IDE.",
-      "Designed a pure diagnostics model with stable codes, exact source spans, bilingual explanations and guarded edits that never execute or silently rewrite learner code.",
-      "Added debounced live analysis and a collapsible Problems workflow with precise highlighting, Go to Code, Copy Details and undoable Apply Fix actions.",
-      "Reworked graphical input around one thread-safe shared dock so bala() pauses only the interpreter, keeps the interface responsive and echoes submitted values into Output.",
-      "Created the TongaLang visual identity and applied it consistently to the IDE window, executable, desktop shortcut and setup experience.",
-      "Built a reproducible Windows installer that installs per user, includes 17 examples and supports clean uninstallation without requiring administrator access.",
-      "Documented Linux source installation and native bundle creation, then published the checksum-verified v0.2.0 release with privacy-reviewed product evidence."
+      "I researched minimal languages and interpreter construction, then mapped core programming concepts into Tonga-derived vocabulary through linguistic research and native-speaker consultation.",
+      "I built the lexer, parser, abstract syntax tree, interpreter, runtime environment and native functions before separating the language engine from its Tkinter IDE.",
+      "I designed a pure diagnostics model with stable codes, exact source spans, bilingual explanations and guarded edits that never execute or silently rewrite learner code.",
+      "I added debounced live analysis and a collapsible Problems workflow with precise highlighting, Go to Code, Copy Details and undoable Apply Fix actions.",
+      "I reworked graphical input around one thread-safe shared dock so bala() pauses only the interpreter, keeps the interface responsive and echoes submitted values into Output.",
+      "I created the TongaLang visual identity and applied it consistently to the IDE window, executable, desktop shortcut and setup experience.",
+      "I built a reproducible Windows installer that installs per user, includes 17 examples and supports clean uninstallation without requiring administrator access.",
+      "I documented Linux source installation and native bundle creation, then published the checksum-verified v0.2.0 release with privacy-reviewed product evidence."
     ],
     "features": [
       "Custom lexer, parser, AST and interpreter",
@@ -146,23 +146,23 @@
     "challenges": [
       {
         "title": "Helpful fixes without unsafe guessing",
-        "description": "The IDE had to give broad advice while only editing mistakes it could be certain about. A suggested fix carries the exact text it expects to replace, refuses to apply to source that has changed, and leaves ambiguous cases for the learner to decide."
+        "description": "I wanted the IDE to explain a broad range of mistakes without making uncertain edits. Each suggested fix checks the source text it expects, refuses a stale change and leaves ambiguous cases with the learner."
       },
       {
         "title": "Input without freezing the IDE",
-        "description": "bala() must pause execution, not navigation or scrolling. A worker-thread input provider and single-use queue handoff keep Tkinter responsive and prevent repeated submissions."
+        "description": "I needed bala() to wait for input without blocking Tkinter. I used a worker-thread provider and a single-use queue handoff so navigation and scrolling remain available."
       },
       {
         "title": "One dock across changing views",
-        "description": "Problems and Program Input share state, expansion and sash size while Editor and Output change underneath them. Runtime failures, successful runs, pending input and manual inspection each require a distinct transition."
+        "description": "I kept Problems and Program Input in one shared dock, carrying its expansion and size across Editor and Output. Pending input, runtime failure and a successful run each needed a distinct transition."
       },
       {
         "title": "Growing without regressions",
-        "description": "Diagnostics, tokens, grammar, runtime behaviour, highlighting and existing programs affect one another, so changes are protected by error-contract, adversarial and GUI integration tests."
+        "description": "I protected the connections between diagnostics, tokens, grammar, runtime and highlighting with regression, adversarial and GUI tests. A change to one stage can disturb another."
       },
       {
         "title": "Packaging a complete learning environment",
-        "description": "The desktop release needed more than a frozen executable. The build now carries the logo, runtime assets and examples into a per-user installer, documents reproducible builds and publishes a checksum for independent verification."
+        "description": "I packaged the runtime assets, identity and examples with the desktop release, then documented the build and published a checksum. The executable alone was not the whole learning environment."
       }
     ],
     "lessons": [
@@ -185,12 +185,110 @@
       "Arrange a Tonga educator review and formal Narrator or NVDA accessibility testing",
       "Add release CI, Windows code signing and distribution packages for major Linux formats"
     ],
-    "evidence": "TongaLang 0.2.0 is public on GitHub. It ships with 17 example programs and passes all 179 automated tests. The Windows installer is published with a SHA-256 checksum, and the captioned walkthrough below runs just under a minute."
+    "evidence": "I published TongaLang 0.2.0 with 17 example programs, a Windows installer and its checksum. The release documents 179 automated tests, and I have shared the desktop walkthrough and source.",
+    "narrative": {
+      "premise": "I wanted to understand how a language is built, then bring that experience closer to home.",
+      "sections": [
+        {
+          "id": "a-familiar-start",
+          "label": "The question",
+          "title": "Could familiar words make the first steps less distant?",
+          "paragraphs": [
+            "I began TongaLang with a question about programming itself: how do the languages I use actually work? As I researched interpreters, I found another direction worth exploring. A beginner may be learning both programming concepts and unfamiliar English terminology at once. I wanted to try a small language built around words from Tonga.",
+            "That became an educational language, not a replacement for Python or Java. I researched the vocabulary and consulted native speakers, then kept the language small enough to explain. My aim was to give learners a more familiar starting point, not to claim that changing keywords alone solves the difficulty of learning to program."
+          ],
+          "aliases": [
+            "context"
+          ]
+        },
+        {
+          "id": "building-the-engine",
+          "label": "From words to execution",
+          "title": "I needed a real interpreter behind the idea.",
+          "paragraphs": [
+            "I built the lexer, parser, abstract syntax tree and interpreter in Python, using PLY for parsing. The lexer recognises the vocabulary; the parser checks how it fits together; the tree represents the program; and the runtime evaluates it. Variables, conditions, loops, functions and scope had to work together, not just look convincing in an example.",
+            "I separated that engine from the Tkinter desktop workspace. That let me test the language without opening the editor, while the editor could focus on helping someone understand their code. The AST explorer makes the connection visible: a program is not just coloured text, but a structure the interpreter can follow."
+          ],
+          "aliases": [
+            "contribution",
+            "pipeline"
+          ],
+          "mediaIndices": [
+            8,
+            10
+          ]
+        },
+        {
+          "id": "helping-a-beginner",
+          "label": "Designing the feedback",
+          "title": "An error should leave someone with a next step.",
+          "paragraphs": [
+            "A working interpreter was only part of the learning experience. I built bilingual diagnostics with stable error codes and exact source locations, then connected them to a Problems pane. A learner can jump to the relevant code, copy the details or choose a suggested fix.",
+            "The harder decision was knowing when not to edit. Each guarded fix checks the text it expects to replace and refuses if the source has changed. Ambiguous mistakes stay with the learner to resolve. I wanted the IDE to explain a correction, not quietly take ownership of the program.",
+            "Interactive input raised a different problem. When bala() asks for a value, execution should wait without freezing the editor. I used a worker-thread input provider and a single-use handoff, with one shared input dock across Editor and Output. Submitted values appear in the output transcript so the interaction remains understandable afterwards."
+          ],
+          "aliases": [
+            "capabilities",
+            "engineering"
+          ],
+          "mediaIndices": [
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "id": "making-it-installable",
+          "label": "Beyond my own machine",
+          "title": "The language also needed a way out of my development folder.",
+          "paragraphs": [
+            "I packaged a per-user Windows installer with the visual identity, runtime assets and 17 example programs. It installs without administrator access and has an uninstaller. I also documented Linux source installation and native bundle creation, rather than implying that a Windows executable serves everyone.",
+            "The release includes a SHA-256 checksum so a downloaded file can be checked against the published one. The project record documents 179 automated regression, adversarial and GUI integration tests for version 0.2.0. Those checks cover the connections that are easy to disturb when grammar, diagnostics, highlighting and runtime behaviour all change.",
+            "The walkthrough below follows editing, a suggested correction and interactive input. I have kept the other workspace screens here too, because the settings, guide and console are part of making the language usable, not just making it run."
+          ],
+          "aliases": [
+            "evidence"
+          ],
+          "mediaIndices": [
+            1,
+            0,
+            5,
+            6,
+            7,
+            9,
+            11
+          ]
+        },
+        {
+          "id": "still-a-learning-project",
+          "label": "What I would improve",
+          "title": "I built a language, and found more teaching work to do.",
+          "paragraphs": [
+            "TongaLang 0.2.0 is public, with the Windows release, examples and Linux setup documented. There is also a browser playground on this site that runs the pinned interpreter. It does not include every tool in the desktop IDE.",
+            "My next steps are progressive lessons, contextual autocomplete, a variable inspector and simple stepping through execution. Session recovery, release automation, Windows signing and more Linux packaging also remain on the list. I still want a Tonga educator review and formal Narrator or NVDA testing; I have not treated an educational intention as proof of educational impact.",
+            "The project taught me to think about the language and the experience around it together. A parser can tell me that something is invalid. Helping a beginner understand why is another design problem, and one I want to keep working on."
+          ],
+          "aliases": [
+            "reflection"
+          ],
+          "links": [
+            {
+              "href": "/notes/from-an-idea-to-tongalang/",
+              "label": "Read my full TongaLang story"
+            },
+            {
+              "href": "/playground/",
+              "label": "Try the interpreter in your browser"
+            }
+          ]
+        }
+      ]
+    }
   },
   {
     "slug": "smartwater-zambia",
     "name": "SmartWater Zambia",
-    "shortDescription": "Water level sensors, an operator dashboard and a community reporting app, built as one system during the GreenCode Hackathon.",
+    "shortDescription": "I built the API, operator dashboard and Android app for my team’s GreenCode water-monitoring prototype.",
     "category": [
       "IoT",
       "Android",
@@ -226,94 +324,94 @@
         "type": "image",
         "src": "/images/projects/smartwater-zambia/web/dashboard-overview.jpg",
         "alt": "Operator dashboard with active stations, tank state counts, offline devices, open reports and a live reading banner",
-        "caption": "The operator view: how many stations are up, how many tanks are full, which devices are offline, open reports, and the latest reading with its device and tank.",
+        "caption": "I brought station totals, tank states, device health and reports into the operator’s first view.",
         "layout": "wide"
       },
       {
         "type": "image",
         "src": "/images/projects/smartwater-zambia/web/tank-analytics.jpg",
         "alt": "Tank analytics page showing current level, period minimum and maximum, paired ESP32 status and a 24-hour trend chart",
-        "caption": "One tank over time: current depth and volume, the low and high points, the paired device, and a 24-hour trend against the warning thresholds.",
+        "caption": "I made the tank history show depth, volume, warning thresholds and the device behind the reading.",
         "layout": "wide"
       },
       {
         "type": "image",
         "src": "/images/projects/smartwater-zambia/web/incident-map.jpg",
         "alt": "Leaflet map showing monitoring stations, storage tanks and citizen incident markers across Lusaka",
-        "caption": "Stations, tanks and community reports on one map, so a report can be read against the tank nearest to it.",
+        "caption": "I put stations, tanks and reports on one map so an operator can inspect their location together.",
         "layout": "wide"
       },
       {
         "type": "image",
         "src": "/images/projects/smartwater-zambia/web/report-detail.jpg",
         "alt": "Community report detail with description, category, location, map pin, accuracy, photo evidence and directions action",
-        "caption": "A report carries its category, coordinates and accuracy, the citizen’s own description, photo evidence and a directions handoff for the crew.",
+        "caption": "I kept the description, category, coordinates, accuracy and photo with the report, alongside directions for a response.",
         "layout": "wide"
       },
       {
         "type": "image",
         "src": "/images/projects/smartwater-zambia/web/community-reports.jpg",
         "alt": "Community water reports table with categories, incident titles, reporters, submission dates, statuses and management actions",
-        "caption": "The report queue: category, incident, reporter, submission time and status, with filters and per-report case management.",
+        "caption": "I built the queue around the report’s progress, with filters and case-management actions.",
         "layout": "wide"
       },
       {
         "type": "image",
         "src": "/images/projects/smartwater-zambia/web/report-intelligence.jpg",
         "alt": "Report intelligence page with totals, open and resolved counts, median response time, category mix and a written analysis",
-        "caption": "Report intelligence turns the queue into a decision: volume, resolution, median first response, dominant issue and the locations carrying the most cases.",
+        "caption": "I used seeded reports to exercise this analysis view. These figures demonstrate the interface, not live utility performance.",
         "layout": "wide"
       },
       {
         "type": "image",
         "src": "/images/projects/smartwater-zambia/web/tank-grid.jpg",
         "alt": "Grid of tank cards with level percentages, depth, capacity, device identifiers and timestamps",
-        "caption": "Tank cards label every reading as simulated or live-sensor, so demo data is never mistaken for measured water.",
+        "caption": "I labelled simulated tanks separately from live-sensor readings. Only one physical sensor was connected in our hackathon demo.",
         "layout": "wide"
       },
       {
         "type": "image",
         "src": "/images/projects/smartwater-zambia/mobile/levels-overview.jpg",
         "alt": "Android app levels screen showing telemetry connection, total storage, online sensors and district filters",
-        "caption": "Android · residents see the same telemetry operators do, with district filters and sensor health.",
+        "caption": "I gave residents a view of the same telemetry, with district filters and sensor health.",
         "layout": "portrait"
       },
       {
         "type": "image",
         "src": "/images/projects/smartwater-zambia/mobile/tank-levels.jpg",
         "alt": "Android app tank cards showing live volume against capacity with tank identifiers and sensor names",
-        "caption": "Android · live volume against capacity per tank, with the tank code and the sensor reporting it.",
+        "caption": "I kept the tank code and reporting sensor visible alongside volume and capacity.",
         "layout": "portrait"
       },
       {
         "type": "image",
         "src": "/images/projects/smartwater-zambia/mobile/report-category.jpg",
         "alt": "Android report form with burst pipe, pipe leak, no water and water quality categories and a location picker",
-        "caption": "Android · reporting starts with a category and a mapped location, not a free-text phone call.",
+        "caption": "I started the Android report flow with a category and a location rather than a free-text message alone.",
         "layout": "portrait"
       },
       {
         "type": "image",
         "src": "/images/projects/smartwater-zambia/mobile/report-evidence.jpg",
         "alt": "Android report form with GPS pin, photo evidence capture, urgency level and description field",
-        "caption": "Android · GPS pin, photo evidence and urgency, so a crew knows what to expect before it leaves.",
+        "caption": "I added photo, location and urgency details to help make a report useful to someone responding.",
         "layout": "portrait"
       },
       {
         "type": "image",
         "src": "/images/projects/smartwater-zambia/mobile/my-reports.jpg",
         "alt": "Android my reports screen showing pending and resolved reports with logged, dispatched and resolved stages and dispatch notes",
-        "caption": "Android · the closure loop: every report carries its status history and the crew note that resolved it.",
+        "caption": "I carried the status history and crew note back into the resident’s report view, so the interaction could continue after submission.",
         "layout": "portrait"
       }
     ],
-    "problem": "Zambian utilities keep instrumentation at treatment works and district meters but very little between the district meter and the customer, so leaks and shortages surface as phone calls and reconciled bills days later. Residents have no dependable signal for how much water is actually in a shared tank, and incident reports arrive without consistent categories, locations or a record of what was checked.",
-    "solution": "SmartWater Zambia puts three layers on one data contract: an ESP32 ultrasonic sensor posts calibrated readings to an authenticated API, an operator dashboard tracks levels, alerts and community reports in real time, and a native Android app gives residents the same picture plus a route onto the incident map.",
+    "problem": "At the GreenCode Hackathon in Lusaka, my team chose a problem that connects hardware, software and the people at the end of a water supply. A tank level means little if an operator cannot tell whether it is current, and a resident’s report is difficult to follow when it disappears into a phone call.",
+    "solution": "I built the API so a device posts distance readings while the server handles calibration and tank geometry. Both the dashboard and Android app then read the derived depth, level and volume. That kept the two interfaces from interpreting the same tank differently.",
     "contributions": [
-      "Built the Express API behind the platform: JWT role authentication plus per-device API keys, IoT ingestion, threshold alerting, heartbeat and offline detection, and a Server-Sent Events hub with a polling fallback.",
-      "Built the React administration dashboard: live tank cards, Chart.js history, a Leaflet incident map, community report case management and analytics, the alerts centre, the hardware simulator and the installation and calibration screens.",
-      "Built the native Android customer app in Kotlin and Jetpack Compose: live level gauges, saved locations, map-based report submission, notifications and Google sign-in.",
-      "Wired the physical demo: one ESP32 ultrasonic sensor on a real tank streaming into the same API the dashboard and app read, with the remaining tanks simulated so the operator view could be shown at realistic scale."
+      "I built the Express API behind the platform: JWT role authentication plus per-device API keys, IoT ingestion, threshold alerting, heartbeat and offline detection, and a Server-Sent Events hub with a polling fallback.",
+      "I built the React administration dashboard: live tank cards, Chart.js history, a Leaflet incident map, community report case management and analytics, the alerts centre, the hardware simulator and the installation and calibration screens.",
+      "I built the native Android customer app in Kotlin and Jetpack Compose: live level gauges, saved locations, map-based report submission, notifications and Google sign-in.",
+      "I wired the physical demo: one ESP32 ultrasonic sensor on a real tank streaming into the same API the dashboard and app read, with the remaining tanks simulated so the operator view could be shown at realistic scale."
     ],
     "features": [
       "Device-authenticated IoT ingestion with raw payload retention",
@@ -333,15 +431,15 @@
     "challenges": [
       {
         "title": "Telemetry that does not invent data",
-        "description": "A sensor timeout, a bad reading and a genuinely empty tank look similar from a distance. The platform records sensor faults as their own event, flags stale readings instead of repeating the last value, and labels every simulated tank so an operator can separate what was measured from what was seeded."
+        "description": "I separated sensor faults, stale readings and simulated tanks from measured water levels. A timeout must not become an empty tank, or the last value become a fresh reading."
       },
       {
         "title": "One contract, three clients",
-        "description": "Firmware, dashboard and Android app had to agree on distance, depth, level and volume while the device side stayed minimal. Calibration and geometry live on the server, so the ESP32 posts centimetres and both clients read the same derived state over REST and SSE."
+        "description": "I kept calibration and geometry on the server. The ESP32 sends centimetres, and the dashboard and Android app read the same derived state over the API."
       },
       {
         "title": "A 48-hour build that still behaved like a system",
-        "description": "The stack ran on SQLite locally and Supabase PostgreSQL in deployment, so every schema change had to survive both; realtime used SSE with a polling fallback, because a dropped stream must not look like a tank that stopped changing."
+        "description": "I had to support SQLite locally and Supabase PostgreSQL in deployment. I also used an SSE stream with polling fallback so a dropped connection did not quietly look like unchanged water."
       }
     ],
     "lessons": [
@@ -402,12 +500,113 @@
       "Report-intelligence figures in these captures come from a seeded demo cohort, not a live utility dataset.",
       "Calibration against manual measurements, production deployment and utility integration are still to be done."
     ],
-    "evidence": "The repository holds the ESP32 firmware, the Express and Supabase API, the React dashboard and the Kotlin Android app, along with the backend and web test suites. We finished in the top six at the GreenCode Hackathon Zambia Edition."
+    "evidence": "I worked across the firmware connection, API, React dashboard and Kotlin app with my GreenCode team. We finished among the six winning teams; the water-monitoring work remains a prototype, not a deployed utility service.",
+    "narrative": {
+      "premise": "At GreenCode, I helped turn a water problem into a prototype we could put in front of the judges.",
+      "sections": [
+        {
+          "id": "the-water-question",
+          "label": "The starting point",
+          "title": "We wanted a reading to lead to a useful response.",
+          "paragraphs": [
+            "At the GreenCode Hackathon in Lusaka, my team chose a problem that connects hardware, software and the people at the end of a water supply. A tank level means little if an operator cannot tell whether it is current, and a resident’s report is difficult to follow when it disappears into a phone call.",
+            "We had 48 hours to make the idea tangible. I worked across the Express API, React operator dashboard and native Android app, and connected an ESP32 ultrasonic sensor to a real tank for the demonstration. The aim was to show those parts sharing one picture, rather than three separate demos."
+          ],
+          "aliases": [
+            "context",
+            "contribution"
+          ]
+        },
+        {
+          "id": "one-picture",
+          "label": "Connecting the parts",
+          "title": "I kept the sensor simple and the meaning consistent.",
+          "paragraphs": [
+            "I built the API so a device posts distance readings while the server handles calibration and tank geometry. Both the dashboard and Android app then read the derived depth, level and volume. That kept the two interfaces from interpreting the same tank differently.",
+            "The dashboard streams updates with Server-Sent Events, with polling as a fallback when the connection drops. It brings together tank status, history, alerts and an incident map. On Android, residents can see tank levels and submit a report with a category, description, location and photo.",
+            "I also built the operator’s report workflow. A report can carry its status history and resolution note, so receiving a complaint is not the end of the interaction. That was the connection I wanted to make between a reading, a resident and the work of responding."
+          ],
+          "aliases": [
+            "capabilities"
+          ],
+          "mediaIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "id": "honest-about-the-demo",
+          "label": "What we could demonstrate",
+          "title": "One sensor was real. The rest of the scale was simulated.",
+          "paragraphs": [
+            "We connected one physical ESP32 sensor to the demonstration tank, TANK_001. The other tanks and stations were simulated so we could exercise a fuller operator view. I kept those records labelled, because a convincing dashboard should not make simulated water look measured.",
+            "A missing reading also had to mean something different from an empty tank. The API records sensor faults separately and flags stale readings. Otherwise, the last successful value can become a reassuring number long after the device stops reporting.",
+            "The report-intelligence screenshots use a seeded demo cohort, not a live utility dataset. They show how I organised the workflow and analysis, not how a Zambian utility has performed using the prototype."
+          ],
+          "aliases": [
+            "engineering",
+            "evidence"
+          ],
+          "mediaIndices": [
+            6,
+            4,
+            5
+          ]
+        },
+        {
+          "id": "people-on-both-sides",
+          "label": "Who I designed for",
+          "title": "The resident’s side mattered as much as the operator’s.",
+          "paragraphs": [
+            "I thought about two different needs. An operator needs to inspect storage and follow up incidents. A resident needs to understand the local picture and report a problem without navigating an administration dashboard. Separate interfaces let me keep those tasks focused while sharing the same API.",
+            "The Android flow starts with a category and a mapped location, then adds the description, photo and urgency. The report history gives the resident a way to see what happened next. On the web side, those details stay with the case rather than becoming disconnected messages.",
+            "Utilities are one possible customer, but campuses, hospitals, boarding houses and other institutions with stored water could also be useful places to test the idea. Those are potential settings for a pilot, not customers I am claiming to have. SMS and USSD access remain future work for people without smartphones."
+          ],
+          "aliases": [
+            "audience",
+            "market"
+          ],
+          "mediaIndices": [
+            7,
+            8,
+            9,
+            10,
+            11,
+            3
+          ]
+        },
+        {
+          "id": "beyond-the-weekend",
+          "label": "Where we left it",
+          "title": "The result was a beginning, not a deployment.",
+          "paragraphs": [
+            "Our team finished among the six winning teams at GreenCode, with follow-on support and a share of the award fund. I value that result, but the prototype still needs work before anyone relies on it for water operations.",
+            "I would start with calibration against manual tank measurements, then enclosure and power design, device provisioning and a security review before wider exposure. Utility billing and district-meter integration are still planned. A pilot would need a baseline and measured outcomes, not just a working map.",
+            "What I took from the weekend was the importance of keeping the whole path coherent. I could build a sensor feed, a dashboard and an app quickly, but the useful question was whether they helped someone understand what was happening and what to do next."
+          ],
+          "aliases": [
+            "production",
+            "reflection"
+          ],
+          "links": [
+            {
+              "href": "/notes/greencode-48-hours/",
+              "label": "What I learned during those 48 hours"
+            },
+            {
+              "href": "/notes/smart-water-geographic-insights/",
+              "label": "Why I put the water data on a map"
+            }
+          ]
+        }
+      ]
+    }
   },
   {
     "slug": "subtrack-bh",
     "name": "SubTrack BH",
-    "shortDescription": "An Android app I use every day to run a 37-subscriber internet business: payments, expiry dates and router access in one place.",
+    "shortDescription": "I use this Android app to run my 37-subscriber internet service, connecting payments and expiry dates to real router access.",
     "category": [
       "Android",
       "Business Tools",
@@ -432,14 +631,14 @@
     "liveDemo": null,
     "cover": "/images/projects/subtrack-bh/logo.png",
     "coverAlt": "SubTrack BH internet subscription manager logo",
-    "problem": "Subscriber names, packages, payments, expiry dates, balances and reconnections become unreliable when managed through memory, messages or separate records.",
-    "solution": "SubTrack BH runs Leo’s live Starlink service end to end for 37 paying subscribers: a subscriber signs up, pays, and the platform verifies the payment and provisions or suspends network access on the router automatically. Room is the local source of truth, with Firebase services for accounts and messaging.",
+    "problem": "I operate a Starlink-powered internet service with 37 paying subscribers. The work includes onboarding, packages, payments, expiry dates and connectivity support. Keeping those details in memory, messages or separate records makes it too easy for the business record and someone’s actual access to disagree.",
+    "solution": "I modelled subscribers, rooms, plans, devices, payments, expenses, reminders and subscription windows. Room is the administration app’s local source of truth, so I can work with its records when connectivity is unreliable. Firebase services support accounts and messaging, and WorkManager handles background operations.",
     "contributions": [
-      "Modelled subscribers, rooms, plans, devices, payments, expenses, reminders and subscription windows.",
-      "Separated administration, subscriber, core, backend and Firebase concerns across project modules.",
-      "Added accounting, reconciliation, reporting, backup and PDF utilities.",
-      "Wired payment verification to router automation, so a confirmed subscription maps to real MikroTik bandwidth limits without manual work.",
-      "Designed the product around the actual workflow of operating the service."
+      "I modelled subscribers, rooms, plans, devices, payments, expenses, reminders and subscription windows.",
+      "I separated administration, subscriber, core, backend and Firebase concerns across project modules.",
+      "I added accounting, reconciliation, reporting, backup and PDF utilities.",
+      "I wired payment verification to router automation, so a confirmed subscription maps to real MikroTik bandwidth limits without manual work.",
+      "I designed the product around the actual workflow of operating the service."
     ],
     "features": [
       "Separate admin and subscriber Android apps",
@@ -457,15 +656,15 @@
     "challenges": [
       {
         "title": "Consistent account state",
-        "description": "Payments, package duration, balances, expiry and reconnection rules must agree across screens instead of relying on a manually edited status label."
+        "description": "I modelled payments, package duration, balances, expiry and reconnection together. I did not want an account’s status to depend on a label I had to update by hand."
       },
       {
         "title": "Admin/subscriber boundaries",
-        "description": "The subscriber app must expose only account-safe, read-oriented functions while financial writes and business controls remain in the admin app."
+        "description": "I kept subscriber-facing functions separate from the financial writes and business controls in the administration app."
       },
       {
         "title": "Offline-first financial records",
-        "description": "Local operation is essential during connectivity problems, while future synchronisation must avoid duplicate or conflicting financial records."
+        "description": "I chose local records so the administration app stays useful without a connection. That makes duplicate and conflicting financial records an important constraint on synchronisation."
       }
     ],
     "lessons": [
@@ -479,12 +678,76 @@
       "Complete subscriber invoices and payment history",
       "Expanded closing, reconciliation and asset-management interfaces"
     ],
-    "evidence": "SubTrack runs my internet service today, with 37 paying subscribers. Payments are verified in the app, and network access is provisioned or suspended automatically."
+    "evidence": "I use SubTrack to run my internet service for 37 paying subscribers. It verifies payments and provisions or suspends network access automatically.",
+    "narrative": {
+      "premise": "I built SubTrack because I also have to run the internet service behind it.",
+      "sections": [
+        {
+          "id": "the-work-on-my-desk",
+          "label": "The daily problem",
+          "title": "A payment record is only useful if it agrees with the connection.",
+          "paragraphs": [
+            "I operate a Starlink-powered internet service with 37 paying subscribers. The work includes onboarding, packages, payments, expiry dates and connectivity support. Keeping those details in memory, messages or separate records makes it too easy for the business record and someone’s actual access to disagree.",
+            "SubTrack BH grew out of that work. I wanted one Android workspace that reflected how I run the service, rather than another place to maintain a status label. That meant modelling the subscription rules as carefully as the screens."
+          ],
+          "aliases": [
+            "context"
+          ]
+        },
+        {
+          "id": "records-i-can-use",
+          "label": "Building around the work",
+          "title": "I started with the records I needed to trust.",
+          "paragraphs": [
+            "I modelled subscribers, rooms, plans, devices, payments, expenses, reminders and subscription windows. Room is the administration app’s local source of truth, so I can work with its records when connectivity is unreliable. Firebase services support accounts and messaging, and WorkManager handles background operations.",
+            "I separated administration, subscriber, core and backend concerns into modules. The subscriber app has a different job from the administration app: it should expose account-appropriate information, not the financial controls I use to run the business. Keeping that boundary explicit matters more than making both apps look alike.",
+            "Accounting, reconciliation, reports, backups and PDF utilities sit around those core records. They belong there because collecting a payment is not the whole job; I also need to understand what the business recorded and recover it when something goes wrong."
+          ],
+          "aliases": [
+            "contribution",
+            "capabilities"
+          ]
+        },
+        {
+          "id": "connecting-the-router",
+          "label": "From record to access",
+          "title": "The subscription needed to reach the router.",
+          "paragraphs": [
+            "I connected payment verification to MikroTik router automation. A confirmed subscription maps to actual bandwidth limits and network access can be provisioned or suspended automatically. That closes the gap between recording that someone paid and applying the service they paid for.",
+            "The difficult part is consistency. Package duration, balance, expiry and reconnection rules must agree across screens. A manually edited “active” label would hide that problem rather than solve it.",
+            "Local operation also creates a trade-off. Keeping records available offline is useful, but synchronisation must not duplicate or conflict with financial entries. I treat that as a business-rule problem, not just a request to add a sync button."
+          ],
+          "aliases": [
+            "engineering"
+          ]
+        },
+        {
+          "id": "using-what-i-built",
+          "label": "Where it stands",
+          "title": "I keep improving it while doing the job it supports.",
+          "paragraphs": [
+            "SubTrack runs my service today. I have not published interface screenshots here, so I am linking the source and explaining the workflow rather than presenting a made-up dashboard.",
+            "Subscriber invoices and payment history still need work, alongside expanded closing, reconciliation and asset-management interfaces. The working operation does not mean every planned screen is complete.",
+            "Being the developer and the operator keeps the feedback direct. I have to live with the rules I put into the app. That has pushed me to think beyond a feature working once and toward whether the records, payments and router still agree during everyday use."
+          ],
+          "aliases": [
+            "evidence",
+            "reflection"
+          ],
+          "links": [
+            {
+              "href": "/about/",
+              "label": "How business shaped the way I build"
+            }
+          ]
+        }
+      ]
+    }
   },
   {
     "slug": "cbu-find",
     "name": "CBU-FIND",
-    "shortDescription": "A lost-and-found app for campus, so a missing item is posted, claimed and handed over in one place instead of scattered across group chats.",
+    "shortDescription": "I built Android and web apps that take a campus lost-and-found report through a claim, a conversation and a handover.",
     "category": [
       "Android & Web",
       "Campus Utility",
@@ -517,40 +780,40 @@
         "type": "image",
         "src": "/images/projects/cbu-find/web-report-feed.png",
         "alt": "CBU Find web report feed showing four meaningful campus reports and matched states",
-        "caption": "The responsive web feed exposes the same searchable lost-and-found records as Android, including clear lost, found, active and matched states.",
+        "caption": "I built the web feed against the same reports as Android, with search and clear lost, found, active and matched states.",
         "layout": "wide"
       },
       {
         "type": "image",
         "src": "/images/projects/cbu-find/create-report.jpg",
         "alt": "CBU Find Android create-report form for a lost or found item",
-        "caption": "The Android report flow captures type, category, campus location, compressed photos, a useful description and private handover details.",
+        "caption": "I asked for category, campus location, photos and description in the Android flow, while keeping handover details private.",
         "layout": "portrait"
       },
       {
         "type": "image",
         "src": "/images/projects/cbu-find/web-accepted-claims.png",
         "alt": "CBU Find claims page showing accepted found-it and ownership claims",
-        "caption": "A deterministic claim must be accepted by the report owner before the matching report changes state and a private conversation becomes available.",
+        "caption": "I made owner acceptance the step that unlocks a private conversation, rather than treating every claim as verified.",
         "layout": "wide"
       },
       {
         "type": "image",
         "src": "/images/projects/cbu-find/web-private-handover-chat.png",
         "alt": "CBU Find private handover conversation with meaningful messages and report resolution control",
-        "caption": "Accepted participants can arrange a safe campus handover, edit or delete their own messages, report abuse and close the report when the item is returned.",
+        "caption": "I kept the handover conversation with the accepted claim, with message controls, abuse reporting and report closure.",
         "layout": "wide"
       }
     ],
-    "problem": "Lost-property information shared through chats, noticeboards and word of mouth is fragmented, difficult to search and easy to miss.",
-    "solution": "CBU-FIND gives Android and web users one Firebase-backed campus record for publishing reports, verifying ownership claims, opening private handover chats only after acceptance, and closing the recovery loop when an item is returned.",
+    "problem": "Lost-property information is easy to scatter across group chats, noticeboards and word of mouth. I wanted a campus app where a report stays searchable, an ownership claim can be checked and the people involved can arrange the return in the same place.",
+    "solution": "I built the Android app with Kotlin, Jetpack Compose and adaptive light and dark themes, then a responsive Vinext/React web client. Firebase Authentication handles accounts and Firestore listeners keep changes visible across clients.",
     "contributions": [
-      "Designed and built the native Android experience with Kotlin, Jetpack Compose, Material 3 and adaptive light/dark themes.",
-      "Built the responsive Vinext/React web client against the same authentication, report, claim, conversation and moderation contracts.",
-      "Implemented a trusted Hono, Zod and JOSE Cloudflare Worker API for validation, rate limiting, notification queues, audit-safe errors and sensitive mutations.",
-      "Integrated Firebase Authentication, Firestore real-time listeners, Cloud Messaging, App Check and Crashlytics across the system.",
-      "Implemented short-lived signed Cloudinary uploads for report media and chat attachments while retaining compatibility with legacy URL-only records.",
-      "Created security rules, additive migration tools and automated Worker, web, Android and Firestore-rule tests."
+      "I designed and built the native Android experience with Kotlin, Jetpack Compose, Material 3 and adaptive light/dark themes.",
+      "I built the responsive Vinext/React web client against the same authentication, report, claim, conversation and moderation contracts.",
+      "I implemented a trusted Hono, Zod and JOSE Cloudflare Worker API for validation, rate limiting, notification queues, audit-safe errors and sensitive mutations.",
+      "I integrated Firebase Authentication, Firestore real-time listeners, Cloud Messaging, App Check and Crashlytics across the system.",
+      "I implemented short-lived signed Cloudinary uploads for report media and chat attachments while retaining compatibility with legacy URL-only records.",
+      "I created security rules, additive migration tools and automated Worker, web, Android and Firestore-rule tests."
     ],
     "features": [
       "Email/password and Google authentication with password recovery",
@@ -569,15 +832,15 @@
     "challenges": [
       {
         "title": "Real-time reads with trusted writes",
-        "description": "Firestore listeners preserve immediate cross-client updates, while business mutations pass through the Worker so claim races, suspensions, blocks, notifications and audit errors follow one policy."
+        "description": "I used Firestore listeners for immediate updates, but routed sensitive mutations through the Worker so claims, suspensions, blocks and notifications follow one policy."
       },
       {
         "title": "Compatibility without destructive migration",
-        "description": "Additive schemas and fallback reads preserve existing users, URL-only images, reports and conversations while new records gain structured assets, claims and moderation metadata."
+        "description": "I used additive schemas and fallback reads to preserve older records while introducing structured assets and moderation metadata."
       },
       {
         "title": "Production behavior on free infrastructure",
-        "description": "The backend combines Firebase Spark, Cloudflare Workers and Queues, and Cloudinary signed media while surfacing quota or connectivity failures as actionable states instead of false empty screens."
+        "description": "I surfaced quota and connectivity failures as actionable states, rather than allowing free-infrastructure limits to look like an empty feed."
       }
     ],
     "lessons": [
@@ -591,12 +854,80 @@
       "Legacy schema migration"
     ],
     "plannedFeatures": [],
-    "evidence": "I tested it with two accounts: four reports filed, reciprocal claims matched, and three-message handover conversations exchanged, all through the live web client on the same Firebase project the Android app uses."
+    "evidence": "I tested the live web workflow with two accounts: four reports, reciprocal matched claims and three-message handover conversations on the Firebase project shared with Android.",
+    "narrative": {
+      "premise": "I wanted a campus lost-and-found report to lead all the way to a handover.",
+      "sections": [
+        {
+          "id": "a-report-is-not-a-return",
+          "label": "The starting point",
+          "title": "Posting a missing item is only the first step.",
+          "paragraphs": [
+            "Lost-property information is easy to scatter across group chats, noticeboards and word of mouth. I wanted a campus app where a report stays searchable, an ownership claim can be checked and the people involved can arrange the return in the same place.",
+            "I built CBU-FIND for Android and the web against one Firebase-backed set of records. The goal was not simply to reproduce a feed on two screens. Both clients needed to agree about who could claim an item, when a conversation could start and when a report was resolved."
+          ],
+          "aliases": [
+            "context"
+          ],
+          "mediaIndices": [
+            0
+          ]
+        },
+        {
+          "id": "making-the-clients-agree",
+          "label": "Building the workflow",
+          "title": "Two interfaces needed the same rules.",
+          "paragraphs": [
+            "I built the Android app with Kotlin, Jetpack Compose and adaptive light and dark themes, then a responsive Vinext/React web client. Firebase Authentication handles accounts and Firestore listeners keep changes visible across clients.",
+            "For sensitive writes, I added a Cloudflare Worker using Hono, Zod and JOSE. The Worker validates requests and applies the shared rules for claims, blocks, suspensions, notifications and moderation. Fast updates are useful, but I did not want business rules to depend on which client sent a request.",
+            "Report photos and chat attachments use short-lived signed Cloudinary uploads. I kept fallback reads for older URL-only records, so introducing structured media did not require deleting the work already stored."
+          ],
+          "aliases": [
+            "contribution",
+            "capabilities"
+          ],
+          "mediaIndices": [
+            1
+          ]
+        },
+        {
+          "id": "earning-the-conversation",
+          "label": "A deliberate boundary",
+          "title": "I put acceptance before private messaging.",
+          "paragraphs": [
+            "A claim is not automatically proof of ownership. I made the report owner accept the claim before a private handover conversation becomes available. That gives the recovery workflow a clear transition instead of letting every report become an open inbox.",
+            "Once accepted, the participants can arrange a handover, manage their own messages and close the report after the item is returned. Blocking, abuse reports and privacy-limited moderation are part of that workflow too. Account deletion uses a queue and history anonymisation rather than simply removing a visible profile.",
+            "I also had to account for the infrastructure limits. Firebase, Cloudflare and Cloudinary can fail or reach a quota. I wanted those cases to produce an understandable error, not an empty feed that suggests nobody has reported anything."
+          ],
+          "aliases": [
+            "engineering"
+          ],
+          "mediaIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "id": "following-it-through",
+          "label": "What I checked",
+          "title": "I tested the return path, not just the sign-in screen.",
+          "paragraphs": [
+            "I exercised the live web client with two accounts on the same Firebase project used by Android: four reports, reciprocal matched claims and three-message handover conversations. That checked the relationship between the records and the people using them, rather than treating each screen as a separate result.",
+            "The completed project includes Worker, web, Android and Firestore-rule tests, security rules and additive migration tools. The source links below include the app and its related services.",
+            "CBU-FIND taught me to design around the transitions between people. A feed can make a report visible. The more interesting work is deciding what has to be true before the next action is allowed."
+          ],
+          "aliases": [
+            "evidence",
+            "reflection"
+          ]
+        }
+      ]
+    }
   },
   {
     "slug": "zamtrivia",
     "name": "ZamTrivia",
-    "shortDescription": "A Zambia-focused Android quiz with timed rounds, categories to choose from and a local leaderboard.",
+    "shortDescription": "I built a Zambia-focused Android quiz to explore timed play, skipped questions and keeping a round’s state consistent.",
     "category": [
       "Android",
       "Educational Game",
@@ -621,13 +952,13 @@
     "liveDemo": null,
     "cover": "/images/projects/zamtrivia/cover.png",
     "coverAlt": "Dark ZamTrivia app artwork",
-    "problem": "Many quiz applications centre generic international content rather than knowledge that feels locally relevant to Zambian players.",
-    "solution": "ZamTrivia packages Zambia-focused questions across ten categories with random play, timed answers, score calculation and a device-local leaderboard.",
+    "problem": "I built ZamTrivia as a Zambia-focused Android quiz prototype. I wanted players to choose a subject or try a mixed round, with questions drawn from ten local categories rather than a generic international pack.",
+    "solution": "I added category and random modes, timed questions, scoring and answer feedback. A player can skip a question and return to skipped questions later. Each of those choices changes how a round advances, so the timer and score have to agree with the path the player took.",
     "contributions": [
-      "Created category and random quiz modes.",
-      "Implemented timer, scoring, answer feedback, skipping and skipped-question review.",
-      "Stored leaderboard entries locally with SharedPreferences.",
-      "Structured packaged questions as JSON and separated UI state through ViewModels."
+      "I created category and random quiz modes.",
+      "I implemented timer, scoring, answer feedback, skipping and skipped-question review.",
+      "I stored leaderboard entries locally with SharedPreferences.",
+      "I structured packaged questions as JSON and separated UI state through ViewModels."
     ],
     "features": [
       "Ten Zambia-focused categories",
@@ -642,7 +973,7 @@
     "challenges": [
       {
         "title": "Quiz state across many paths",
-        "description": "Timer expiry, incorrect attempts, skips and replaying skipped questions all needed to advance consistently without losing the final score."
+        "description": "I needed timer expiry, incorrect attempts, skips and skipped-question replay to advance the same round consistently without losing the final score."
       }
     ],
     "lessons": [
@@ -653,12 +984,57 @@
       "Structured content modelling"
     ],
     "plannedFeatures": [],
-    "evidence": "The source covers ten question categories, timed play, a review of skipped questions, JSON-based content and a local leaderboard."
+    "evidence": "I completed the Android prototype with ten question categories, timed play, skipped-question review and a device-local leaderboard. The repository is linked below.",
+    "narrative": {
+      "premise": "I wanted to make a quiz that started with Zambia, not a generic question pack.",
+      "sections": [
+        {
+          "id": "questions-close-to-home",
+          "label": "The idea",
+          "title": "Local content gave the app its direction.",
+          "paragraphs": [
+            "I built ZamTrivia as a Zambia-focused Android quiz prototype. I wanted players to choose a subject or try a mixed round, with questions drawn from ten local categories rather than a generic international pack.",
+            "I stored the questions as packaged JSON. That kept the content separate from the screens and gave me one place to organise the questions while I worked on the experience of playing a round."
+          ],
+          "aliases": [
+            "context",
+            "contribution"
+          ]
+        },
+        {
+          "id": "keeping-the-round-coherent",
+          "label": "Building the interaction",
+          "title": "The difficult part was what happened between answers.",
+          "paragraphs": [
+            "I added category and random modes, timed questions, scoring and answer feedback. A player can skip a question and return to skipped questions later. Each of those choices changes how a round advances, so the timer and score have to agree with the path the player took.",
+            "I used ViewModels to separate that state from the interface. Timer expiry, a wrong attempt, a skip and a replay should not become four different ways to lose track of the result. Working through those cases taught me more than building the first question screen.",
+            "I kept the leaderboard on the device with SharedPreferences. That was enough for this prototype’s scope. It is not a shared online ranking, and I do not present it as one."
+          ],
+          "aliases": [
+            "capabilities",
+            "engineering"
+          ]
+        },
+        {
+          "id": "a-contained-prototype",
+          "label": "Where I stopped",
+          "title": "A small project let me work carefully on state.",
+          "paragraphs": [
+            "The completed prototype covers ten categories, timed play, skipped-question review, results and a local leaderboard. The repository is the reference for what I built; I have not published screenshots or a live demo here.",
+            "ZamTrivia gave me practice with Android fragments, lifecycle changes, ViewModel state and local persistence. Most of all, it made me think about the whole round: what the player has already done, what can happen next and whether the result still makes sense at the end."
+          ],
+          "aliases": [
+            "evidence",
+            "reflection"
+          ]
+        }
+      ]
+    }
   },
   {
     "slug": "serc-mini-os",
     "name": "SERC Mini-OS",
-    "shortDescription": "An operating systems coursework project with console, Raylib and Win32 builds of the same ideas.",
+    "shortDescription": "I built an operating-systems simulator to make scheduling, memory and resource decisions visible across console and graphical views.",
     "category": [
       "Systems",
       "C",
@@ -681,14 +1057,14 @@
     "liveDemo": null,
     "cover": null,
     "coverAlt": "",
-    "problem": "Operating-system algorithms are difficult to understand when scheduling, allocation and resource state remain abstract.",
-    "solution": "The simulator makes process management, CPU scheduling, memory allocation, IPC and deadlock safety visible through console and graphical interfaces.",
+    "problem": "I built SERC Mini-OS as an operating-systems coursework simulator. Scheduling, memory allocation and resource safety are easier to discuss when I can create processes, change their state and see the result of a decision.",
+    "solution": "I implemented FCFS, SJF, Priority and Round Robin scheduling, with waiting and turnaround metrics and saved Gantt data. Comparing the algorithms introduced a subtle requirement: running a comparison must not mutate the active process table or overwrite the Gantt result I wanted to keep.",
     "contributions": [
-      "Implemented process creation, suspension, resumption and termination.",
-      "Added FCFS, SJF, Priority and Round Robin scheduling with comparison metrics and persistent Gantt data.",
-      "Modelled contiguous allocation, paging, IPC and Banker’s Algorithm-style safety checks.",
-      "Built console, Raylib dashboard and regression-test targets.",
-      "Customised and delivered 15 builds for 11 paying student clients while keeping the shared core engine stable."
+      "I implemented process creation, suspension, resumption and termination.",
+      "I added FCFS, SJF, Priority and Round Robin scheduling with comparison metrics and persistent Gantt data.",
+      "I modelled contiguous allocation, paging, IPC and Banker’s Algorithm-style safety checks.",
+      "I built console, Raylib dashboard and regression-test targets.",
+      "I customised and delivered 15 builds for 11 paying student clients while keeping the shared core engine stable."
     ],
     "features": [
       "PCB process state",
@@ -705,7 +1081,7 @@
     "challenges": [
       {
         "title": "Compare without mutating live state",
-        "description": "Scheduler comparison needed to compute multiple outcomes while preserving the active process table and saved Gantt result."
+        "description": "I made scheduler comparisons preserve the active process table and saved Gantt result, so testing an alternative did not mutate the state I was comparing."
       }
     ],
     "lessons": [
@@ -716,12 +1092,58 @@
       "Algorithm visualisation"
     ],
     "plannedFeatures": [],
-    "evidence": "Three builds exist: console, Raylib and legacy Win32. An empty duplicate repository is left out of this list."
+    "evidence": "I built console, Raylib and legacy Win32 versions of this coursework simulator. The source links cover those builds rather than an empty duplicate repository.",
+    "narrative": {
+      "premise": "I wanted to see operating-system decisions happen, rather than only calculate them on paper.",
+      "sections": [
+        {
+          "id": "making-the-algorithms-visible",
+          "label": "The coursework",
+          "title": "The process table became something I could experiment with.",
+          "paragraphs": [
+            "I built SERC Mini-OS as an operating-systems coursework simulator. Scheduling, memory allocation and resource safety are easier to discuss when I can create processes, change their state and see the result of a decision.",
+            "This is a simulation, not an operating system that boots a machine. I implemented process creation, suspension, resumption and termination, then used the same ideas across console, Raylib and legacy Win32 builds."
+          ],
+          "aliases": [
+            "context",
+            "contribution"
+          ]
+        },
+        {
+          "id": "comparing-without-damage",
+          "label": "The engineering decision",
+          "title": "An experiment should not change the state it is comparing.",
+          "paragraphs": [
+            "I implemented FCFS, SJF, Priority and Round Robin scheduling, with waiting and turnaround metrics and saved Gantt data. Comparing the algorithms introduced a subtle requirement: running a comparison must not mutate the active process table or overwrite the Gantt result I wanted to keep.",
+            "I modelled contiguous allocation with First, Best and Worst Fit, alongside paging, message-passing IPC and Banker’s Algorithm-style safety checks. The console and graphical targets made those internal choices inspectable in different ways.",
+            "Keeping the engine modular helped me work on those views without making each interface a separate version of the rules. Regression targets, reports and logs gave me ways to check the behaviour after a change."
+          ],
+          "aliases": [
+            "capabilities",
+            "engineering"
+          ]
+        },
+        {
+          "id": "what-the-exercise-taught-me",
+          "label": "Where it stands",
+          "title": "The useful part was the model behind the display.",
+          "paragraphs": [
+            "The repository links cover the console, Raylib and legacy Win32 builds. I have kept an empty duplicate repository out of the list rather than making it look like another implementation.",
+            "The project record also includes customisation work: 15 builds delivered for 11 paying student clients while keeping the shared core stable. I describe that as customisation work, not as something I can claim on behalf of the people using those builds.",
+            "For me, the exercise connected C modularisation to the algorithms we were studying. A visualisation only helps if its state is trustworthy. Separating comparison from mutation was a practical lesson in protecting that trust."
+          ],
+          "aliases": [
+            "evidence",
+            "reflection"
+          ]
+        }
+      ]
+    }
   },
   {
     "slug": "lifeharmonytracker",
     "name": "LifeHarmonyTracker",
-    "shortDescription": "A React Native and Flask app for tracking daily habits, kept as a smaller exercise in mobile and backend work.",
+    "shortDescription": "I explored daily planning, focus and finance tracking in a React Native and Flask prototype, and learned where to narrow the scope.",
     "category": [
       "JavaScript",
       "Productivity",
@@ -745,12 +1167,12 @@
     "liveDemo": null,
     "cover": null,
     "coverAlt": "",
-    "problem": "Daily planning, focus, spending and screen-time information often live in disconnected tools.",
-    "solution": "A prototype workspace exploring how those personal-management activities could share one interface.",
+    "problem": "I started LifeHarmonyTracker around activities that often sit in separate tools: planning, focus sessions, spending and screen-time information. I wanted to explore what a shared mobile workspace for those activities might look like.",
+    "solution": "I modelled events, expenses, focus sessions, app usage, notifications and device state rather than treating the dashboard as one large record. Authentication and device-synchronisation foundations sit alongside those models.",
     "contributions": [
-      "Developed calendar, focus, finance, notification and screen-time modules.",
-      "Created a Flask API with authentication, persistence and device-synchronisation foundations.",
-      "Modelled events, expenses, focus sessions, app usage, notifications and device state."
+      "I developed calendar, focus, finance, notification and screen-time modules.",
+      "I created a Flask API with authentication, persistence and device-synchronisation foundations.",
+      "I modelled events, expenses, focus sessions, app usage, notifications and device state."
     ],
     "features": [
       "React Native dashboard and navigation",
@@ -774,12 +1196,56 @@
       "Add automated test coverage",
       "Define and validate a stable release scope"
     ],
-    "evidence": "The repository contains the React Native screens and a Flask/SQLAlchemy backend, with about 40 JavaScript files and ten Python files."
+    "evidence": "I built React Native screens and a Flask/SQLAlchemy backend. I am keeping it labelled as a prototype while I narrow the release scope and add automated tests.",
+    "narrative": {
+      "premise": "I used a personal-management app to explore where mobile features and backend design meet.",
+      "sections": [
+        {
+          "id": "one-place-too-many-jobs",
+          "label": "The idea",
+          "title": "I brought several daily routines into one prototype.",
+          "paragraphs": [
+            "I started LifeHarmonyTracker around activities that often sit in separate tools: planning, focus sessions, spending and screen-time information. I wanted to explore what a shared mobile workspace for those activities might look like.",
+            "I built React Native screens for the calendar, focus timer, finances, notifications and screen-time views. A Flask API and SQLAlchemy models gave the prototype a backend for the records behind those screens."
+          ],
+          "aliases": [
+            "context",
+            "contribution"
+          ]
+        },
+        {
+          "id": "behind-the-screens",
+          "label": "The design work",
+          "title": "Related features still need clear boundaries.",
+          "paragraphs": [
+            "I modelled events, expenses, focus sessions, app usage, notifications and device state rather than treating the dashboard as one large record. Authentication and device-synchronisation foundations sit alongside those models.",
+            "The offline-sync and conflict fields are groundwork, not proof that every synchronisation case is complete. Bringing several personal-management features together also made scope a design decision: a screen existing is not the same as the whole workflow being ready for daily use."
+          ],
+          "aliases": [
+            "capabilities",
+            "engineering"
+          ]
+        },
+        {
+          "id": "keeping-the-scope-honest",
+          "label": "Where I left it",
+          "title": "I keep this one as a prototype.",
+          "paragraphs": [
+            "The repository contains the React Native app and Flask/SQLAlchemy backend. I have not presented it as a released product or published a working demo on this site.",
+            "Before taking it further, I need to define and validate a smaller release scope and add automated test coverage. That is the main lesson I carry from it: combining features can be a useful way to learn, but finishing a product means deciding which of those features belong in the first dependable version."
+          ],
+          "aliases": [
+            "evidence",
+            "reflection"
+          ]
+        }
+      ]
+    }
   },
   {
     "slug": "portfolio-website",
     "name": "Portfolio Website",
-    "shortDescription": "This site, and the private control centre behind it: an editor that commits, an assistant that reads the real code, and analytics that would rather show a gap than a guess.",
+    "shortDescription": "I built a public portfolio and a private Studio to share my work, keep it up to date and show the thinking behind it.",
     "category": [
       "Web",
       "Astro",
@@ -806,82 +1272,183 @@
     "liveDemo": "https://leomabuku.me",
     "cover": "/leo-mabuku-portrait.png",
     "coverAlt": "Black-and-white portrait used in Leo Mabuku’s portfolio",
-    "problem": "A portfolio shows the decision, never the reasoning behind it. The interesting engineering — how content is edited safely, how a model is kept from inventing facts about the code, how analytics stays honest — is invisible by construction, and a screenshot cannot carry it.",
-    "solution": "A two-part system: a pre-rendered public site served from the edge, and a private Studio behind GitHub OAuth where every edit is a versioned commit, every AI proposal is reviewed as a preview of the real page, and every measurement states how it was obtained or says it was not measured at all.",
+    "problem": "I wanted my portfolio to show more than finished interfaces. A project card could tell someone what I built, but not why I made certain decisions or how I cared for the work afterwards.",
+    "solution": "I connected the public Astro site to a private Studio, so presenting the work and maintaining it became two sides of the same project.",
     "contributions": [
-      "Designed the structured content model and the generated article index, so the site, the Studio and the Functions bundle all read one source of truth.",
-      "Built the Studio: GitHub OAuth restricted to one account, a site editor that commits to the repository, media, history and rollback, and a settings page of live binding checks.",
-      "Built the assistant: a repository map narrowed per question, four modes enforced in the route rather than the prompt, and read-only modes that cannot produce a publishable proposal.",
-      "Implemented privacy-first analytics: no IP, no cookie, no user-agent string, a visitor hash that rotates daily, and an explicit \\u201cnot measured\\u201d basis for uptime.",
-      "Integrated Google Search Console as a separate source, reported beside the site\\u2019s own numbers and never added to them.",
-      "Wrote the test suites that found the real defects: 719 tests across 44 files, including the live checks that found two sitemap bugs a stub could not."
+      "Designed the public site and structured project records, with a generated article index and CV.",
+      "Built an owner-only Studio for editing content, managing media and reviewing or restoring earlier revisions.",
+      "Added repository-aware AI assistance with read-only modes and a separate branch-and-pull-request path for proposals.",
+      "Built visitor analytics that stores no raw IP address or user-agent string and uses a daily-changing visitor hash.",
+      "Kept Search Console separate from visitor analytics and made technical-health readings explain their source.",
+      "Added automated validation and real-server checks to catch content drift and misleading health reports."
     ],
     "features": [
       "Pre-rendered Astro site on Cloudflare Pages",
-      "Private Studio with owner-only GitHub OAuth",
-      "Content editor that commits, with history and undo",
-      "Repository-aware AI assistant with four enforced modes",
-      "Visual previews of proposed changes on the real page",
-      "Privacy-first analytics with daily-rotating hashes",
-      "Technical health with declared measurement bases",
-      "Search Console as its own, separate source",
-      "Generated CV that fails the build if it drifts",
-      "Scheduled content refresh from GitHub"
+      "Owner-only Studio with GitHub sign-in",
+      "Content editing, media, history and rollback",
+      "Repository-aware assistant with four modes",
+      "Live-page context and before-and-after wording for AI proposals",
+      "AI proposals sent to a branch and pull request",
+      "Visitor analytics with daily-changing hashes",
+      "Separate Google Search Console reporting",
+      "Generated CV with a data-drift test",
+      "Scheduled GitHub repository metadata refresh"
     ],
     "challenges": [
       {
-        "title": "Enforcing a mode instead of describing it",
-        "description": "Telling a model it is in read-only mode is a request, not a guarantee. The publish route now refuses any proposal from a research, analysis or planning turn with a 403, and a test asserts it, so a model that ignores its instructions produces text rather than a change."
+        "title": "Keeping suggestions separate from permission",
+        "description": "I let the assistant help explain and propose changes, but kept authorisation in the server routes. Research, Analysis and Planning return no publishable changes; the apply route refuses requests marked with a read-only mode."
       },
       {
-        "title": "Measurement that cannot flatter itself",
-        "description": "An uptime figure derived from the Worker's own successful requests would read 100% through an outage nobody was present for. The screen reports no figure, names the reason, and points at the scheduled check that could make it real. Every reading carries one of four bases: measured, sampled, scheduled or unavailable."
+        "title": "Choosing less tracking",
+        "description": "The daily visitor identifier helps estimate visits within a day without following someone across days. That means I cannot use it to report a reliable returning audience."
       },
       {
-        "title": "Two sitemap bugs a stub could not find",
-        "description": "The crawl treated a page as a child sitemap because the generated file was named sitemap-0.xml, then crawled absolute production URLs while checking a local build and reported twenty-eight broken links that were one unreachable host. Both were found by running the check against a real server, and unreachable is now a separate outcome from broken."
-      },
-      {
-        "title": "Byte-identical round trips",
-        "description": "Article prose is stored as finished HTML. Opening an article and publishing it must reproduce the file exactly, or every save rewrites an indexed page. A test asserts the round trip for every article."
+        "title": "Checking the site I meant to check",
+        "description": "Real-server checks exposed a sitemap crawler that followed production URLs during a local check. It now uses the origin under test and distinguishes an unreachable request from a missing page."
       }
     ],
     "lessons": [
-      "Safety is an outcome, not an instruction",
-      "Measurements need a stated basis",
-      "Privacy choices cost features, and the cost is worth naming",
-      "Live checks find what unit tests cannot"
+      "Maintaining the work is part of presenting it",
+      "AI suggestions still need application-level permission",
+      "Less tracking means accepting limits in the numbers",
+      "A real-server check can challenge a passing unit test"
     ],
     "plannedFeatures": [
-      "Scheduled uptime verification from outside the site",
+      "Independent scheduled uptime monitoring",
       "Opportunity pipeline for incoming work",
-      "Native Android client against the same API"
+      "Further development and verification of the native Android client"
     ],
     "media": [
       {
         "type": "image",
         "src": "/images/projects/portfolio-website/studio-gate.jpg",
         "alt": "The Leo Studio sign-in screen: the lm mark above a single Sign in with GitHub button.",
-        "caption": "The only way in: one OAuth button, restricted to a single GitHub identity, with no password and no sign-up path.",
+        "caption": "This is where I enter the private side of the portfolio. GitHub confirms my identity, and the server checks it against the one account allowed into Studio.",
         "layout": "portrait"
       },
       {
         "type": "image",
         "src": "/images/projects/portfolio-website/studio-planning-modes.jpg",
         "alt": "The four assistant modes with Planning selected, captioned: changes are refused by the server, not just by the prompt.",
-        "caption": "Read-only modes enforced in the route, not the prompt: the publish endpoint returns 403 for a planning turn, and a test asserts it.",
+        "caption": "Planning gives me room to work through an idea before asking for an edit. The server removes proposed changes from read-only replies and refuses apply requests marked with a read-only mode.",
         "layout": "portrait"
       },
       {
         "type": "image",
         "src": "/images/projects/portfolio-website/studio-proposal.jpg",
         "alt": "A proposed change card naming one file and its path, with line and byte counts, and Send to GitHub as PR and Ask for a tweak buttons.",
-        "caption": "Every edit leaves as a branch and a pull request. There is no control in the Studio that writes to master directly.",
+        "caption": "An AI suggestion reaches this review step before it goes to GitHub. This button creates a separate branch and pull request, not a direct change to the live site.",
         "layout": "portrait"
       }
     ],
-    "evidence": "The site is public and every claim here is checkable: the case studies, the notes and the CV are generated from the same records, the Studio is visible only at /studio behind owner-only GitHub OAuth, and the test suite (719 tests, 44 files) runs on every push and every pull request.",
+    "evidence": "I keep the public site live and the Studio routes and tests in the repository. My manual content saves commit to master; AI proposals take a separate branch-and-pull-request path. Independent uptime monitoring is planned, and the Android client remains in development.",
     "updatedOn": "2026-12-03",
-    "updateSummary": "Added three screens to the case study — the owner-only door, the mode refusal and the pull-request gate — and corrected the test count to the suite's real size."
+    "updateSummary": "Rewrote this case study around why I built the portfolio and Studio, with screenshots alongside the decisions they explain and clearer limits on publishing and measurement.",
+    "narrative": {
+      "premise": "I wanted my portfolio to show more than the finished work.",
+      "sections": [
+        {
+          "id": "starting-point",
+          "label": "The starting point",
+          "title": "A screenshot only tells part of the story.",
+          "paragraphs": [
+            "I wanted my portfolio to show more than finished interfaces. A project card could tell someone what I built, but not why I made certain decisions or how I cared for the work afterwards.",
+            "I wanted someone looking at my work to see how I think, not just what an interface looks like. That meant making room for the decisions, the source code and the limits of each project. It also raised a question for this site: could the portfolio itself demonstrate the care I was describing?"
+          ],
+          "aliases": [
+            "context"
+          ]
+        },
+        {
+          "id": "two-sides",
+          "label": "Two connected sides",
+          "title": "The website people see. The Studio I work in.",
+          "paragraphs": [
+            "The public side is a pre-rendered Astro site served through Cloudflare Pages. It brings together project case studies, notes, source links and my CV, so someone can move from a description of the work to the code behind it and the person who built it.",
+            "Behind it, I built Leo Studio as a private place to maintain that work. GitHub OAuth lets GitHub confirm who is signing in without giving my app a GitHub password. The callback then checks the account against my approved identity. Signed-in requests and changes have their own server-side checks too; the sign-in button is only the beginning.",
+            "I kept the public pages and the editing tools connected through structured content. Projects are records rather than copies scattered across pages. Notes have their own records and a generated index, and the CV generator reads the shared site data. A change should have a clear home."
+          ],
+          "mediaIndex": 0,
+          "aliases": [
+            "capabilities",
+            "evidence"
+          ]
+        },
+        {
+          "id": "keeping-it-current",
+          "label": "Keeping it current",
+          "title": "An update should not become another project.",
+          "paragraphs": [
+            "A portfolio is easy to leave untouched once the first version is online. I wanted to be able to revise a project description, update my availability or add an image without rebuilding a page by hand. Studio gives me fields for the content, media management, and a history of revisions I can compare and restore.",
+            "For text and structured content, saving creates a GitHub commit rather than an invisible edit in a live database. Restoring a revision creates another recorded change. That gives me a way back and leaves a history someone reviewing the repository can follow. Media uploads use Cloudflare object storage when it is bound, with a GitHub upload fallback.",
+            "There is an important distinction here: my manual editor commits directly to master and triggers a build. AI proposals take a separate pull-request route. I chose the shorter path for my own edits, but that makes validation on master important. Studio settings also check bindings, database tables and the publishing token, so I can investigate a missing dependency instead of assuming an integration works because its button exists."
+          ],
+          "aliases": [
+            "contribution"
+          ]
+        },
+        {
+          "id": "assistant",
+          "label": "A useful AI assistant",
+          "title": "I wanted help with the work, not a second publisher.",
+          "paragraphs": [
+            "Once the editing workflow existed, an assistant could do more than rewrite a sentence. I wanted to ask questions about the actual site. To make that useful, I built a repository map: an index of paths with lightweight facts about routes, imports and tables. A question selects a small set of relevant files, read at a named commit, rather than loading the whole repository or trusting a generic description.",
+            "That context is deliberately limited to five files, each with a length cap. If the map is missing, stale or a file cannot be read, the assistant receives that limitation too. It can help me reason about the parts it has seen; it cannot claim to understand everything in the repository.",
+            "I split the work into Research, Analysis, Planning and Implementation. The first three are for thinking, not preparing publishable edits. A prompt saying “do not publish” would still be a request to a model. Instead, the chat route strips changes from read-only replies, and the apply route refuses requests marked with those modes. Only Implementation can propose edits within the allowed content paths. The server checks the proposal again before it reaches GitHub."
+          ],
+          "mediaIndex": 1,
+          "aliases": [
+            "engineering"
+          ]
+        },
+        {
+          "id": "reviewing-a-change",
+          "label": "Reviewing a change",
+          "title": "The suggestion is the start of a review.",
+          "paragraphs": [
+            "I need to judge a change where it will be read, not only as JSON. Studio places the current real page in a phone-or-desktop frame beside the proposed before-and-after wording. The frame is the published page, not an already rebuilt version of the suggestion. That distinction matters when judging layout.",
+            "When I approve an AI proposal, the server creates a separate branch and opens a pull request: a reviewable request to merge the change. Cloudflare can then build that branch so I can inspect the actual changed page before merging. Sending a proposal to GitHub does not merge it, and the assistant apply route does not write directly to master.",
+            "That separation is the part I care about most. AI can suggest what should change. The application decides which requests it will accept, and I still have to review the result. These checks reduce what a mistaken suggestion can do; they do not make the model infallible."
+          ],
+          "mediaIndex": 2
+        },
+        {
+          "id": "measurement",
+          "label": "Understanding the numbers",
+          "title": "Useful numbers, without following people around.",
+          "paragraphs": [
+            "I wanted to know which work people were finding and whether they followed a source link or downloaded my CV. I did not need a lasting identity for each visitor. The analytics endpoint sets no tracking cookie and stores neither the raw IP address nor the full user-agent string that describes a browser.",
+            "Those request values are still processed: they help produce a salted visitor hash, a derived identifier that changes each day. Broad browser and device categories are kept, and approximate location comes from Cloudflare unless the recognised privacy signal suppresses it. This is less tracking, not no data collection. The trade-off is that daily visitor estimates cannot reliably tell me who came back on another day.",
+            "I applied the same restraint to technical health. A request that reaches the site can tell me about that request, but not about an outage when nobody could reach it. So uptime is unavailable, not a reassuring percentage calculated from successful requests. Independent monitoring from outside the site is still planned.",
+            "The labels explain how much a reading can tell me. Measured means directly observed. Sampled means based on a real subset, such as Chrome field data. Scheduled means a reading from a timed check, covering when it actually ran, not continuous observation or proof a future job has finished. Unavailable means there is no reading to report. I would rather understand a gap than mistake it for good news."
+          ]
+        },
+        {
+          "id": "maintenance",
+          "label": "Caring for the work",
+          "title": "The maintenance work belongs in the story too.",
+          "paragraphs": [
+            "Visitor analytics cannot explain everything about discovery. I added Google Search Console separately to see how pages appear in Google search. Its impressions and clicks come from Google, arrive on Google’s timetable and stay out of the site’s visitor totals. If the connection is missing, Studio says so rather than drawing a chart that looks like zero traffic.",
+            "Technical-health checks help me investigate slow responses, missing pages and sitemap problems. Running the crawler against a real server exposed a useful mistake: absolute sitemap URLs sent a local check to production. Another mistake confused a child sitemap with a page. The crawler now checks the intended origin and distinguishes “could not reach this page” from “this page returned not found”. A failing connection should not send me repairing a page that is not broken.",
+            "Content needs checks as well. The generated CV reads the shared records, and a test compares a data hash with the PDF’s metadata to catch an out-of-date file. The build regenerates the CV. A scheduled GitHub Action refreshes repository metadata, rebuilds the CV and runs validation without replacing the curated case studies.",
+            "Automated tests, Astro checks, a production build and an internal-link audit also run in CI for relevant pull requests and pushes to master. They are useful because they challenge different assumptions. A unit test can check a rule; a real-server check can reveal that the rule was aimed at the wrong site."
+          ]
+        },
+        {
+          "id": "where-it-stands",
+          "label": "Where it stands",
+          "title": "A portfolio I can keep working on.",
+          "paragraphs": [
+            "The result is more work to maintain than a static portfolio template. The assistant depends on external services and deliberately limited context. The privacy choices leave questions I cannot answer, and my direct manual publishing path still needs care. I think those are worthwhile trade-offs, provided I keep them visible.",
+            "The public site is live, and the Studio code and tests are available in the repository. Independent scheduled uptime monitoring and an opportunity pipeline remain planned. There is also a native Android client in development; I am not presenting it as a finished release.",
+            "I started with a place to show projects and ended up treating that place as a product of its own. What I want it to demonstrate is not how many features I can add. It is how I make decisions, check what I have built and leave myself a way to improve it."
+          ],
+          "aliases": [
+            "reflection"
+          ]
+        }
+      ]
+    }
   }
 ]

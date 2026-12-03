@@ -3,11 +3,11 @@
     "title": "Internet of Things (IoT) Intern",
     "organisation": "CodeAlpha",
     "location": "Remote",
-    "period": "Oct 2026–Present",
-    "summary": "Selected for CodeAlpha’s IoT internship track, running from 20 October to 20 November 2026, focused on applied sensor work, prototyping and technical reporting.",
+    "period": "Oct–Nov 2026",
+    "summary": "I joined CodeAlpha’s IoT internship track, scheduled from 20 October to 20 November 2026, to work on sensors, prototypes and technical reporting.",
     "bullets": [
-      "Working through applied IoT tasks spanning sensor simulation, prototype builds and a written case study.",
-      "Applying ESP32 and telemetry experience from SmartWater Zambia to a structured internship brief."
+      "My assigned work spans sensor simulation, prototype builds and a written case study.",
+      "I brought my ESP32 and telemetry experience from SmartWater Zambia to the internship brief."
     ],
     "document": {
       "label": "Internship offer letter",
@@ -19,12 +19,12 @@
     "organisation": "Starlink Internet Service",
     "location": "Kopa Street, Kitwe",
     "period": "Feb 2026–Present",
-    "summary": "Launched and operate a Starlink-powered internet service covering a boarding house and approximately 30 metres beyond the property, currently serving 37 paying subscribers.",
+    "summary": "I launched and operate a Starlink-powered service for a boarding house and approximately 30 metres beyond the property. I manage the service for 37 paying subscribers.",
     "bullets": [
-      "Configured Starlink Mini and ARRIS SURFboard Max W121 mesh equipment.",
-      "Automated subscriber network access through a MikroTik hEX router, so paid subscriptions map to real bandwidth limits.",
-      "Manage onboarding, payments, subscription periods and connectivity support across 37 paying subscribers.",
-      "Turned the operation’s record-management and access-control needs into the SubTrack BH Android product."
+      "I configured the Starlink Mini and ARRIS SURFboard Max W121 mesh equipment.",
+      "I connected subscription rules to a MikroTik hEX router so paid packages map to real bandwidth limits.",
+      "I handle onboarding, payments, subscription periods and connectivity support.",
+      "I built SubTrack BH around the record-keeping and access-control work the service needs."
     ]
   },
   {
@@ -32,11 +32,11 @@
     "organisation": "Leo M. Suppliers",
     "location": "Livingstone, Zambia",
     "period": "Feb 2022–Apr 2026",
-    "summary": "Built a field-sales bedding business into Leo M. Suppliers, registered with PACRA in June 2022. Found premises on 31 August and opened the Livingstone shop on 14 September 2022, introducing furniture. Operations closed in April 2026.",
+    "summary": "I started with bedding sales in February 2022, registered Leo M. Suppliers with PACRA in June and opened my Livingstone shop on 14 September 2022. I introduced furniture alongside the existing range. The business closed in April 2026.",
     "bullets": [
-      "Handled sales, procurement, stock decisions, customer relationships, online marketing and deliveries.",
-      "Managed employees supporting field operations and in-store attendance.",
-      "Expanded the range into furniture alongside bedding and clothing, and learned furniture assembly."
+      "I handled sales, procurement, stock decisions, customer relationships, online marketing and deliveries.",
+      "I managed employees supporting field sales and in-store attendance.",
+      "I learned furniture assembly as I expanded the range beyond bedding and clothing."
     ]
   },
   {
@@ -44,11 +44,11 @@
     "organisation": "Self-employed",
     "location": "Zambia",
     "period": "2024–Present",
-    "summary": "Provide paid programming guidance, debugging, setup and feature customisation while helping learners understand project structure and code.",
+    "summary": "I provide paid programming guidance, debugging, setup and feature customisation. I help learners work through the code and understand how their projects fit together.",
     "bullets": [
-      "Explain programming concepts and software structure.",
-      "Troubleshoot build, configuration and implementation problems.",
-      "Support project customisation without misrepresenting assessed work."
+      "I explain programming concepts through the code a learner is working on.",
+      "I troubleshoot build, configuration and implementation problems.",
+      "I support customisation without presenting someone else’s assessed work as my own."
     ]
   },
   {
@@ -56,10 +56,10 @@
     "organisation": "MedTourEasy",
     "location": "Remote",
     "period": "Sep 2025",
-    "summary": "Completed a four-week training programme and live analytics project.",
+    "summary": "I completed a four-week training programme and live analytics project with MedTourEasy.",
     "bullets": [
-      "Applied structured analysis to a practical project.",
-      "Worked with professional confidentiality expectations and guided training modules."
+      "I applied structured analysis to a practical project.",
+      "I worked through guided training modules and professional confidentiality expectations."
     ]
   }
 ]

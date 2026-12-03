@@ -1,26 +1,26 @@
 [
   [
-    "Problem analysis",
-    "I examine the wider system behind a problem instead of treating only the visible symptom."
+    "I look past the first symptom",
+    "Running an internet service has made me ask whether a problem starts in the screen, the records or the connection behind it. I try to understand that relationship before changing one part."
   ],
   [
-    "Fast learning",
-    "I learn unfamiliar technologies as projects demand them and apply the knowledge through implementation."
+    "I learn by building",
+    "TongaLang took me from language theory into implementing a lexer, parser and runtime. I use a concrete project to give unfamiliar ideas a place to make sense."
   ],
   [
-    "Independent learning",
-    "My technical development is driven by research, experimentation, testing and troubleshooting."
+    "I leave room to check my work",
+    "A working example is a beginning. I test failure paths, keep source links close to the write-up and say where a prototype still needs validation."
   ],
   [
-    "Entrepreneurship",
-    "I have built, registered, operated and adapted real business ventures."
+    "I understand the work around a product",
+    "At Leo M. Suppliers, I handled stock, customers, deliveries and employees. I bring that experience to the less visible work around software too."
   ],
   [
-    "Adaptability",
-    "I adjust technical and business plans when operating conditions or requirements change."
+    "I can change direction without losing the goal",
+    "Moving from field selling into a shop, then building tools for my internet service, taught me to adapt the way I work to the problem in front of me."
   ],
   [
-    "Customer awareness",
-    "Business experience keeps my software focused on real users, constraints and practical value."
+    "I think about the person using it",
+    "A customer waiting for a connection and a beginner trying to understand an error need different kinds of help. I try to make that next step clear."
   ]
 ]

@@ -1,0 +1,159 @@
+---
+import type { Project } from '../data/site';
+
+interface Props { project: Project }
+const { project } = Astro.props;
+---
+<div class="case-narrative">
+  {project.narrative?.sections.map((chapter, index) => {
+    const indices = chapter.mediaIndices ?? (chapter.mediaIndex === undefined ? [] : [chapter.mediaIndex]);
+    const media = indices.map((i) => project.media![i]);
+    const beside = media.length === 1 && media[0].type === 'image' && media[0].layout === 'portrait';
+    return (
+      <section id={chapter.id} class="narrative-chapter section-shell" aria-labelledby={`${chapter.id}-title`} data-case-section data-motion>
+        {(chapter.aliases ?? []).map((id) => <span id={id} class="narrative-anchor" aria-hidden="true"></span>)}
+        <header class="narrative-heading">
+          <p class="eyebrow">{String(index + 1).padStart(2, '0')} · {chapter.label}</p>
+          <h2 id={`${chapter.id}-title`}>{chapter.title}</h2>
+        </header>
+        <div class="narrative-prose">
+          {chapter.paragraphs.map((paragraph) => <p>{paragraph}</p>)}
+          {chapter.links?.length && <div class="narrative-links">{chapter.links.map((link) => <a class="text-link" href={link.href}>{link.label} ↗</a>)}</div>}
+        </div>
+        {media.length > 0 && (
+          <div class:list={['narrative-media', { 'narrative-media--beside': beside }]}>
+            {media.map((item) => (
+              <figure class:list={['narrative-figure', { 'narrative-figure--wide': item.layout === 'wide' || item.type === 'video', 'narrative-figure--portrait': item.layout === 'portrait' }]}>
+                {item.type === 'video' ? (
+                  <video controls preload="metadata" poster={item.poster} aria-label={item.alt}>
+                    <source src={item.src} type="video/mp4" />
+                    <a href={item.src}>Download the walkthrough</a>.
+                  </video>
+                ) : (
+                  <a class="photo-open" href={item.src} data-lightbox-item data-caption={item.caption}>
+                    <img src={item.src} alt={item.alt} loading="lazy" decoding="async" />
+                  </a>
+                )}
+                <figcaption>{item.caption}</figcaption>
+              </figure>
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  })}
+</div>
+
+<style>
+  .narrative-chapter, .narrative-anchor { scroll-margin-top: 4rem; }
+  .narrative-anchor { position: absolute; top: 0; }
+  .narrative-chapter {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    grid-template-rows: auto 1fr;
+    column-gap: clamp(2rem, 6vw, 6rem);
+    row-gap: 1.8rem;
+    padding-block: clamp(2.8rem, 6vw, 5rem);
+    border-bottom: 1px solid var(--line);
+  }
+  .narrative-heading { grid-column: 1; grid-row: 1; }
+  .narrative-heading h2 {
+    max-width: 18ch;
+    font-size: clamp(1.8rem, 3vw, 2.65rem);
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+  .narrative-prose {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    max-width: 65ch;
+    min-width: 0;
+    color: var(--text-dim);
+    font-size: clamp(1rem, 1.2vw, 1.1rem);
+    line-height: 1.85;
+  }
+  .narrative-prose p { margin: 0 0 1.4rem; }
+  .narrative-prose p:last-child { margin-bottom: 0; }
+  .narrative-media {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2.5rem 2rem;
+    margin-top: 0.5rem;
+    min-width: 0;
+  }
+  .narrative-media--beside {
+    grid-column: 1;
+    grid-row: 2;
+    display: block;
+    max-width: 320px;
+    margin: 0;
+    align-self: start;
+  }
+  .narrative-figure { margin: 0; min-width: 0; }
+  .narrative-figure--wide { grid-column: 1 / -1; }
+  .narrative-figure--portrait { max-width: 360px; justify-self: center; }
+  .narrative-figure video { display: block; width: 100%; height: auto; }
+  .narrative-links { display: grid; gap: 0.8rem; margin-top: 1.8rem; }
+  .narrative-figure a {
+    display: block;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+  }
+  .narrative-figure img { display: block; width: 100%; height: auto; }
+  .narrative-figure figcaption {
+    margin-top: 1rem;
+    padding-left: 1rem;
+    border-left: 2px solid var(--gold);
+    color: var(--muted);
+    font-size: 0.82rem;
+    line-height: 1.7;
+  }
+  /* Keep the project identity and original portrait, but let the premise lead. */
+  :global(.case-study--narrative .case-hero) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 180px;
+    column-gap: clamp(2rem, 5vw, 5rem);
+    align-items: center;
+  }
+  :global(.case-study--narrative .back-link),
+  :global(.case-study--narrative .case-facts) { grid-column: 1 / -1; }
+  :global(.case-study--narrative .case-title h1) { font-size: clamp(2.5rem, 5vw, 4rem); }
+  :global(.case-study--narrative .case-title .narrative-premise) {
+    margin-block: 1.4rem;
+    max-width: 27ch;
+    font-size: clamp(1.6rem, 3vw, 2.6rem);
+    line-height: 1.3;
+    color: var(--text);
+    text-wrap: balance;
+  }
+  :global(.case-study--narrative .case-cover) { padding: 0.6rem; align-self: start; margin-top: 3rem; }
+  :global(.case-study--narrative .case-cover img) { height: auto; }
+  :global(.case-study--narrative .case-cover figcaption) { font-size: 0.7rem; line-height: 1.6; }
+  @media (max-width: 760px) {
+    .narrative-chapter { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; gap: 1.6rem; }
+    .narrative-heading, .narrative-prose, .narrative-media { grid-column: 1; grid-row: auto; }
+    .narrative-media { grid-template-columns: minmax(0, 1fr); }
+    .narrative-figure--wide { grid-column: 1; }
+    .narrative-figure { width: 100%; }
+    .narrative-media--beside { width: 100%; justify-self: center; }
+    .narrative-heading h2 { max-width: 25ch; }
+    :global(.case-study--narrative .case-hero) { grid-template-columns: minmax(0, 1fr); }
+    :global(.case-study--narrative .case-cover) {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      max-width: 320px;
+      margin-top: 1.5rem;
+      padding: 0;
+      background: transparent;
+    }
+    :global(.case-study--narrative .case-cover img) { width: 64px; flex: 0 0 64px; }
+    :global(.case-study--narrative .case-cover figcaption) { margin: 0; max-width: 22ch; }
+    :global(.case-study--narrative .case-facts) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    :global(.case-study--narrative .case-facts > div:last-child) { grid-column: 1 / -1; }
+    :global(.case-study--narrative .case-nav) { grid-template-columns: minmax(0, 1fr); }
+    :global(.case-study--narrative .case-nav a) { min-width: 0; overflow-wrap: anywhere; }
+  }
+</style>

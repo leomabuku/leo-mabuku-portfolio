@@ -1,6 +1,6 @@
 # Portfolio creative direction and continuation handoff
 
-Last authored: 8 November 2026. This is a checkpoint, not a declaration that the full creative ambition is complete. Read current GitHub and workspace state before proceeding.
+Last authored: 3 December 2026. This is a checkpoint, not a declaration that the full creative ambition is complete. Read current GitHub and workspace state before proceeding. The latest Portfolio Website storytelling work and its uncommitted delivery state are recorded at the end of this document.
 
 ## Product goal and accepted direction
 
@@ -171,3 +171,54 @@ What shipped:
 Verification: `astro check` 0/0/0; 78 tests pass across 9 files; 24-route production build; `npm run audit` clean across 25 pages and 1014 internal references. The résumé PDF was read back: one page, `leokmabuku@gmail.com` in the header and footer, no domain address. The endpoint was exercised in the real Pages runtime (`wrangler pages dev dist --compatibility-date=2026-08-11`): configuration read, validation, cross-origin refusal, hidden-field answer, method guard, the no-JavaScript page, and the delivery branch failing cleanly to 502 when Resend is unreachable. **Not verified:** an actually delivered email, because no Resend key exists yet, and the browser appearance of the form states and the Turnstile widget, because this environment has no browser.
 
 Before merging: create the `hello@leomabuku.me` forwarder in Namecheap, verify the domain in Resend, and set `RESEND_API_KEY` in Cloudflare Pages. The steps are in `portfolio-site/README.md`.
+
+## Portfolio Website: a story instead of an audit (3 December 2026)
+
+User supplied `portfolio-website-storytelling-rewrite-prompt.md` and asked for a natural story. The implementation is complete locally, limited to this case study's editorial treatment. The optional narrative renderer does not replace the seven other case studies.
+
+### What changed
+
+- `portfolio-site/src/data/projects.json`: the Portfolio Website record now opens with “I wanted my portfolio to show more than the finished work.” Eight first-person chapters follow the motivation, public/private relationship, maintainability, assistant, review, measurement, maintenance and reflection. The three original Studio screenshots sit within the chapters they explain, with human captions and unchanged paths/alt text. Short summary fields agree with the new account. No volatile test count is published in the rewritten page.
+- `portfolio-site/src/components/CaseStudyNarrative.astro`: optional editorial layout, existing motion hooks and image viewer links, scoped navy/silver/gold/cyan styling, compact mobile author treatment, readable prose, sticky-navigation scroll clearance and narrow project navigation. No new interaction script.
+- `portfolio-site/src/data/site.ts`: optional validated narrative data, image references and unique chapter/alias IDs.
+- `portfolio-site/src/pages/work/[slug].astro`: one optional narrative branch, chapters derived from that record and the existing legacy layout as fallback. Identity, SEO/schema, source/live links, media alt text and previous/next navigation remain. Old chapter fragments are retained through aliases.
+- `portfolio-site/scripts/case-study-narrative.test.ts`: eight regression/validation tests. `scripts/audit-case-studies.mjs` audits all eight built routes, metadata, content, chapters, media and axe semantics after a build.
+- `portfolio-site/public/documents/Leo-Mabuku-Resume.pdf` and `resume-meta.json`: regenerated to match the changed project-data hash; CV project selection and contact details are unchanged.
+- `portfolio-site/AGENTS.md`: durable storytelling guidance. `portfolio-site/qa/storytelling/`: detailed source checks, browser results and screenshots.
+
+### Important accuracy findings
+
+The old public page matched the base source but overstated several things. Manual Studio saves/restores **do commit directly to master**; only the AI apply path uses a separate branch and pull request. Studio's proposal frame shows the **current published page beside suggested wording**, not a rebuilt proposed page. Analytics processes IP/user-agent values to derive its daily hash but does not store their raw values. It retains broad browser/device categories and approximate geography. Read-only apply refusal is based on the request's declared mode, not immutable proposal provenance. The revised copy makes these distinctions without changing application behavior.
+
+Independent scheduled uptime monitoring is still planned. The Android source tree exists but is not described as a finished release. The scheduled repository-metadata refresh workflow is active, with successful GitHub runs on 3 December. Older handoffs and Studio notes have stale path/permission claims; they were not rewritten outside the requested case-study scope. Use current source and `qa/storytelling/verification.md`, not those older accounts, to establish behavior.
+
+### Verification actually run
+
+- Baseline: **719 tests / 44 files passed**. Final: **727 tests / 45 files passed**.
+- `npm run build`: runtime/CV/index preparation, Astro check **0 errors / 0 warnings / 0 hints**, **30 pages** built.
+- `npm run audit`: **31 HTML pages / 1,425 internal references**, no problems. One R2 upload path remains runtime-only verification.
+- `node scripts/audit-case-studies.mjs`: all **eight** built case studies passed. The seven other project records were also compared against HEAD and are unchanged.
+- `npm run notes:check`: all nine article records/index up to date. `git diff --check` passed.
+- **Real headless Chromium**, final production output: Portfolio Website at **1440, 390 and 320px**, no page overflow or detected axe violations (including contrast). All three image viewers, Enter/Escape, mobile Tab traversal, visible/restored focus, chapter active state, six legacy fragments, reduced motion and no-preference rendering checked. Desktop/mobile screenshots and the lightbox were visually reviewed. Seven other case studies checked at **1440 and 390px**, without overflow or JS exceptions.
+- Existing build notices remain: Astro auto-collection deprecation / Markdown glob notice for JSON note records. Existing jsdom unsupported-navigation notice remains in viewer tests. None are new failures.
+
+Full investigation, source map, commands, browser tooling and limitations: `portfolio-site/qa/storytelling/verification.md`.
+
+### Exact delivery state and remaining work
+
+Current branch: `arena/83671c50-leo-mabuku-portfolio`. HEAD/base: `352f4c21f028db979e7f6af4c907b8f049ffa4fa` (PR #64 merge). Remote default branch was master at that same commit when inspected. Unrelated open PR #29 and draft #17 were left untouched.
+
+This task has **not created a commit, pushed, opened a PR, merged or deployed**. All changes are saved in the working tree. The production build is running as a local live preview on port 4321; review `/work/portfolio-website/`. Production was fetched for comparison before editing, not claimed to contain this rewrite. Hosted-preview review and production verification remain prerequisites for publication.
+
+Not verified: physical devices, screen-reader operation, field performance, authenticated live Studio actions, real AI-provider calls or newly connected Google/OAuth integrations. Do not infer that browser-tested public presentation establishes backend production health.
+
+
+## 3 December 2026: expanded whole-site storytelling handoff
+
+This section supersedes the case-study-only scope/results immediately above. The user explicitly requested first-person storytelling across the whole portfolio. All eight project stories now opt into the narrative layout; the schema/component supports grouped screenshots, native video and contextual reading links. Public homepage/About/Work/résumé/contact/playground/utility/footer copy and structured experience/education/recognition data were reframed. Seven technical articles now connect motivations, decisions and limits rather than presenting feature inventories. Existing owner-written origin/GreenCode stories were retained. Privacy and Terms now speak directly in first person and reflect current source behavior, including optional message storage and analytics.
+
+The hero retains the owner's original runtime upload selection; existing local artwork is a fallback only. No backend rules, authentication, analytics behavior, deployment configuration or workflows were changed. Keyboard access to scrolling article code blocks was corrected after browser axe caught it at 320px. Generated CV and metadata were refreshed; PDF is still one page and passes drift tests.
+
+Final validation: **729 tests / 45 files**, build **0 errors / 0 warnings / 0 hints**, **30 pages** generated, internal audit **31 HTML pages / 1,426 references**, all **8** case-study audits and **9** note-index checks pass. Real Chromium tested **29 routes × 3 widths (1440, 390, 320px)** without overflow, detected axe violations or page exceptions. Chapter links, viewers/focus, mobile menu, showcase keyboard/media, work filters, motion modes and the actual interpreter (`21 * 4` → `84`) passed. Current evidence: `portfolio-site/qa/site-storytelling/`; detailed report: `portfolio-site/qa/storytelling/verification.md`.
+
+Still local-only on `arena/83671c50-leo-mabuku-portfolio`: no commit, push, PR, merge or deployment. Preview on port 4321 serves the built site. No live Cloudflare-binding/contact/AI-provider verification, physical-device or screen-reader testing, or full video playback claimed. Review preview and verify production before publication. Earlier scope-only statements and 727-test count are historical, not current.

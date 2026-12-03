@@ -25,7 +25,7 @@ const records: ShowcaseRecord[] = [
     leadShot: '/images/projects/tongalang/beginner-diagnostics.png',
     question: 'What if a first program started with words you already knew?',
     approach:
-      'A hand-written lexer, a PLY parser, an AST and an interpreter, with a Tkinter desktop app that checks each edit before offering a fix.',
+      'I started with a lexer, parser and interpreter, then built the desktop tools around a beginner’s next step. Explaining an error became as important as finding it.',
     kicker: 'The language',
     links: [
       { href: '/work/tongalang/', label: 'Read the TongaLang case study', primary: true },
@@ -37,7 +37,7 @@ const records: ShowcaseRecord[] = [
     number: '02',
     question: 'How does a sensor reading become something a community can act on?',
     approach:
-      'Firmware posts readings to an Express API on Supabase, the dashboard turns them into tank states and alerts, and the Android app lets residents report incidents.',
+      'I connected the API, dashboard and Android app around the same readings and reports. We demonstrated one physical sensor, with the other tanks clearly labelled as simulated.',
     kicker: 'Connected systems',
     links: [
       { href: '/work/smartwater-zambia/', label: 'Read the SmartWater case study', primary: true },
@@ -49,7 +49,7 @@ const records: ShowcaseRecord[] = [
     number: '03',
     question: 'What would make running an internet service less fragile?',
     approach:
-      'A local-first Android workspace where a subscriber pays, the payment is verified and network access is provisioned or suspended without a manual status label.',
+      'I made the subscription record reach the router. Payment verification and MikroTik automation connect what the business records to the access a subscriber actually receives.',
     kicker: 'Everyday operations',
     links: [
       { href: '/work/subtrack-bh/', label: 'Read the SubTrack BH case study', primary: true },
@@ -91,7 +91,7 @@ const items = records.map((record) => {
   <div class="section-heading section-heading--row">
     <div>
       <p class="eyebrow">01 / Selected work</p>
-      <h2 id="showcase-title">Three problems.<br /><em>Three working systems.</em></h2>
+      <h2 id="showcase-title">Three questions<br /><em>I built my way through.</em></h2>
     </div>
     <a class="text-link" href="/work/">All {projects.length} projects <span aria-hidden="true">↗</span></a>
   </div>
@@ -177,24 +177,15 @@ const items = records.map((record) => {
         <h3>{item.project.name}</h3>
         <p class="showcase-question">{item.question}</p>
 
-        <ol class="showcase-steps">
-          <li>
-            <span>01 / The problem</span>
-            <p>{item.project.shortDescription}</p>
-          </li>
-          <li>
-            <span>02 / What I built</span>
-            <p>{item.approach}</p>
-          </li>
-          <li>
-            <span>03 / Where it stands</span>
-            <p>{item.project.evidence}</p>
-          </li>
-        </ol>
+        <div class="showcase-steps showcase-story">
+          <p>{item.project.shortDescription}</p>
+          <p>{item.approach}</p>
+          <p>{item.project.evidence}</p>
+        </div>
 
         {item.decisionTitle && (
           <div class="showcase-decision">
-            <span>Engineering decision</span>
+            <span>A decision I had to make</span>
             <strong>{item.decisionTitle}</strong>
             <p>{item.decisionBody}</p>
           </div>

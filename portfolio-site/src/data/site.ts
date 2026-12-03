@@ -106,6 +106,24 @@ export const projectSchema = z.object({
     .optional(),
   updateSummary: z.string().optional(),
   media: z.array(mediaSchema).optional(),
+  // Optional editorial chapters. Other projects retain the standard case study.
+  // Media stays in the project's existing media array, referenced by index.
+  narrative: z.object({
+    premise: z.string().min(1),
+    sections: z.array(z.object({
+      id: z.string().regex(/^[a-z][a-z0-9-]*$/),
+      label: z.string().min(1),
+      title: z.string().min(1),
+      aliases: z.array(z.string().regex(/^[a-z][a-z0-9-]*$/)).optional(),
+      paragraphs: z.array(z.string().min(1)).min(1),
+      mediaIndex: z.number().int().nonnegative().optional(),
+      mediaIndices: z.array(z.number().int().nonnegative()).optional(),
+      links: z.array(z.object({
+        href: z.string().regex(/^(?:\/(?!\/)|https:\/\/)/),
+        label: z.string().min(1),
+      })).optional(),
+    })).min(1),
+  }).optional(),
   problem: z.string().min(1),
   solution: z.string().min(1),
   contributions: z.array(z.string()).min(1),
@@ -114,6 +132,25 @@ export const projectSchema = z.object({
   lessons: z.array(z.string()),
   plannedFeatures: z.array(z.string()),
   evidence: z.string().min(1),
+}).superRefine((project, ctx) => {
+  const seen = new Set<string>();
+  project.narrative?.sections.forEach((chapter, index) => {
+    for (const id of [chapter.id, ...(chapter.aliases ?? [])]) {
+      if (seen.has(id)) {
+        ctx.addIssue({ code: 'custom', path: ['narrative', 'sections', index, 'id'], message: 'Chapter IDs and aliases must be unique.' });
+      }
+      seen.add(id);
+    }
+    if (chapter.mediaIndex !== undefined && chapter.mediaIndices !== undefined) {
+      ctx.addIssue({ code: 'custom', path: ['narrative', 'sections', index], message: 'Use one media reference format per chapter.' });
+    }
+    const mediaIndices = chapter.mediaIndices ?? (chapter.mediaIndex === undefined ? [] : [chapter.mediaIndex]);
+    for (const mediaIndex of mediaIndices) {
+      if (!project.media?.[mediaIndex]) {
+        ctx.addIssue({ code: 'custom', path: ['narrative', 'sections', index, 'mediaIndices'], message: 'Chapter media must reference existing project media.' });
+      }
+    }
+  });
 });
 
 export const hackathonSchema = z.object({
