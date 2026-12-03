@@ -425,6 +425,43 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
       ? { ran: searched.ok, query: searched.query, results: searched.ok ? searched.results.length : 0, error: searched.error }
       : null,
     reply: typeof parsed.reply === 'string' ? parsed.reply : '',
+    // Offers, not changes. In a read-only mode these are how the assistant says
+    // "I could do one of these" without pretending it already did, so each becomes
+    // a menu item Leo can pick from rather than a paragraph he has to act on.
+    suggestions: Array.isArray(parsed.suggestions)
+      ? (parsed.suggestions as unknown[])
+          .filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object')
+          .filter((entry) => typeof entry.label === 'string' && String(entry.label).trim().length > 3)
+          .slice(0, 3)
+          .map((entry) => ({
+            label: String(entry.label).trim().slice(0, 120),
+            detail: typeof entry.detail === 'string' ? entry.detail.trim().slice(0, 300) : '',
+            impact:
+              entry.impact === 'high' || entry.impact === 'low' ? entry.impact : ('medium' as 'high' | 'medium' | 'low'),
+          }))
+      : [],
+    // What a visitor would see. Only a route is accepted, and only one that starts
+    // with a single slash, so a model cannot turn this into a request to anywhere.
+    preview:
+      parsed.preview && typeof parsed.preview === 'object' && typeof (parsed.preview as Record<string, unknown>).route === 'string'
+        ? (() => {
+            const raw = parsed.preview as Record<string, unknown>;
+            const route = String(raw.route).trim();
+            if (!/^\/[\w\-/]*$/.test(route)) return null;
+            const fields = Array.isArray(raw.fields)
+              ? (raw.fields as unknown[])
+                  .filter((f): f is Record<string, unknown> => Boolean(f) && typeof f === 'object')
+                  .filter((f) => typeof f.label === 'string' && typeof f.after === 'string')
+                  .slice(0, 8)
+                  .map((f) => ({
+                    label: String(f.label).slice(0, 80),
+                    before: typeof f.before === 'string' ? f.before.slice(0, 600) : '',
+                    after: String(f.after).slice(0, 600),
+                  }))
+              : [];
+            return { route, fields };
+          })()
+        : null,
     proposal,
   });
 };

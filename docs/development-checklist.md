@@ -306,6 +306,34 @@ per calendar day, which would have overstated a monthly allowance by thirty time
 | 5.9 | Four modes: Research, Analysis, Planning, Implementation | Completed | `ai/_modes.ts`, enforced in the chat route **and** the publish route (403 `read_only_mode`). Read-only modes cannot produce a proposal that can be published |
 | 5.10 | Recommendation management: save, prioritise, dismiss with a reason, plan, implement, measure, no repeats | Completed | `api/studio/recommendations`; 23 tests. A dismissal needs a reason, a duplicate is refused by name, and measurement says "too early" until the settle window has passed |
 
+### Overview, and what changed on 3 December
+
+Leo's notes on the Studio, recorded with the change each one caused:
+
+1. **"Integrations has no use on Overview, it should be in Settings."** Agreed. A
+   column of green ticks is a settings page wearing a dashboard's clothes: a tick is
+   not a task. The rows moved to Settings, where a missing binding is something to
+   fix. Overview now leads with **what needs you** — a message unanswered for two
+   days, a shipped change due for measurement, a suggestion left undecided, a week
+   with no visits — each with the link that acts on it.
+2. **"More actionable data in Overview."** The same change: every card links to the
+   screen that can do something about it, and each action row carries an action
+   button rather than a number to interpret.
+3. **"The assistant should just answer questions, offer menu options, and show me
+   previews rather than new code."** Research mode now returns `suggestions` (up to
+   three, each a complete action, rendered as buttons that ask for it properly in
+   Implementation mode) and a `preview` — a route on this site plus the field values
+   that would change. The Studio frames the real page beside the change, with a
+   phone/desktop toggle, so a decision is made on the site rather than on a diff. A
+   preview route is validated against `^/[\w\-/]*$`, so it can only point at this
+   site.
+4. **"KV binding isn't configured."** Correct, and it costs something specific: the
+   contact form has no per-address limit of its own. The old note said the form
+   "still works", which was true but hid the risk. It now says there is no limit,
+   that Turnstile still filters bots, and that a Cloudflare rate-limiting rule at the
+   edge is the alternative. No counter is invented locally: a per-isolate counter
+   would reset with every cold start and read as a limit while behaving like none.
+
 ### Technical health: what is measured, and what is not
 
 | Reading | Basis | How |

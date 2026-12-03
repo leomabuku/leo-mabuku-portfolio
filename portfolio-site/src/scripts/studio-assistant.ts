@@ -68,6 +68,10 @@ interface ChatEntry {
   /** True when the first choice failed and another model took over. */
   fellBack?: boolean;
   proposal?: Proposal | null;
+  /** Menu items the answer ends with, offered rather than performed. */
+  suggestions?: Array<{ label: string; detail: string; impact: 'high' | 'medium' | 'low' }>;
+  /** The real page this change affects, so the preview shows the site, not a diff. */
+  preview?: { route: string; fields: Array<{ label: string; before: string; after: string }> } | null;
   applied?: { prUrl: string | null; prNumber: number | null; files: string[] };
   error?: string;
   hint?: string;
@@ -627,11 +631,86 @@ export function createAssistant(): AssistantHandle {
               }
               ${renderEvidence(entry)}
               ${renderFindings(entry, index)}
+              ${renderPreview(entry, index)}
+              ${renderSuggestions(entry, index)}
               ${renderProposal(entry, index)}
             </div>
           </div>`;
       })
       .join('');
+  }
+
+  /**
+   * What a visitor would actually see.
+   *
+   * A diff is not a preview: it shows the file, not the effect. This frames the
+   * real page beside the changed wording, so a decision is made on the site rather
+   * than on the source. The page is loaded in an iframe to the same origin, so it
+   * is the site itself — not a mock the client invented.
+   */
+  function renderPreview(entry: ChatEntry, index: number): string {
+    const preview = entry.preview;
+    if (!preview) return '';
+    const route = preview.route || '/';
+
+    const fields = preview.fields
+      .map(
+        (field) => `
+        <div class="pv-change">
+          <span class="pv-change-label">${escapeHtml(field.label)}</span>
+          ${field.before ? `<p class="pv-before"><span>Now</span> ${escapeHtml(field.before)}</p>` : ''}
+          <p class="pv-after"><span>After</span> ${escapeHtml(field.after)}</p>
+        </div>`
+      )
+      .join('');
+
+    return `
+      <div class="studio-preview" data-preview="${index}">
+        <div class="studio-preview-head">
+          <p class="studio-eyebrow" style="margin:0;">How it will look</p>
+          <div class="studio-preview-tools">
+            <button type="button" class="studio-btn secondary" data-preview-width="phone" aria-pressed="false">Phone</button>
+            <button type="button" class="studio-btn secondary" data-preview-width="desktop" aria-pressed="true">Desktop</button>
+            <a class="studio-plain-link" href="${escapeHtml(route)}" target="_blank" rel="noopener" style="font-size:0.78rem;">Open the page</a>
+          </div>
+        </div>
+        <div class="studio-preview-body">
+          <div class="studio-preview-frame" data-preview-frame data-mode="desktop">
+            <iframe src="${escapeHtml(route)}" title="Preview of ${escapeHtml(route)}" loading="lazy" sandbox="allow-same-origin"></iframe>
+          </div>
+          <div class="studio-preview-fields">${fields || '<p class="studio-muted" style="font-size:0.82rem;margin:0;">No wording changes to compare.</p>'}</div>
+        </div>
+        <p class="studio-muted" style="margin:0.5rem 0 0;font-size:0.78rem;">
+          The frame shows the live ${escapeHtml(route)} as it is published now. The wording below is what this change would put there;
+          nothing has been published, and the page itself is unchanged until you do.
+        </p>
+      </div>`;
+  }
+
+  /**
+   * Offers, not actions.
+   *
+   * A read-only answer that ends with "you could do X" makes Leo retype X into a
+   * new message. These turn each offer into a click that asks for it properly, in
+   * Implementation mode, where a preview and an undoable publish exist.
+   */
+  function renderSuggestions(entry: ChatEntry, index: number): string {
+    const list = entry.suggestions ?? [];
+    if (list.length === 0) return '';
+    return `
+      <div class="studio-suggestions is-menu" data-suggestions="${index}">
+        <p class="studio-muted" style="margin:0 0 0.4rem;font-size:0.8rem;">I could do one of these. Pick one and I will prepare it for review:</p>
+        ${list
+          .map(
+            (s, i) => `
+          <button type="button" class="studio-suggestion" data-suggestion-index="${i}" data-suggestion-label="${escapeHtml(s.label)}">
+            <strong>${escapeHtml(s.label)}</strong>
+            ${s.detail ? `<span>${escapeHtml(s.detail)}</span>` : ''}
+            <em data-impact="${escapeHtml(s.impact)}">${escapeHtml(s.impact)} impact</em>
+          </button>`
+          )
+          .join('')}
+      </div>`;
   }
 
   /** Short inline status above the composer, so failures are never bare. */
@@ -669,6 +748,10 @@ export function createAssistant(): AssistantHandle {
           ok: boolean;
           reply?: string;
           proposal?: Proposal | null;
+  /** Menu items the answer ends with, offered rather than performed. */
+  suggestions?: Array<{ label: string; detail: string; impact: 'high' | 'medium' | 'low' }>;
+  /** The real page this change affects, so the preview shows the site, not a diff. */
+  preview?: { route: string; fields: Array<{ label: string; before: string; after: string }> } | null;
           message?: string;
           hint?: string | null;
           error?: string;
@@ -681,6 +764,8 @@ export function createAssistant(): AssistantHandle {
           evidence?: Evidence;
           notice?: string | null;
           findings?: ChatEntry['findings'];
+          suggestions?: ChatEntry['suggestions'];
+          preview?: ChatEntry['preview'];
         }
       | null;
 
@@ -710,6 +795,8 @@ export function createAssistant(): AssistantHandle {
       evidence: data.evidence ?? null,
       notice: data.notice ?? null,
       findings: data.findings ?? [],
+      suggestions: data.suggestions ?? [],
+      preview: data.preview ?? null,
       mode: data.mode?.id ?? mode,
     });
     void container;
@@ -804,6 +891,34 @@ export function createAssistant(): AssistantHandle {
       sendBtn.disabled = busy || !status.configured;
       input.disabled = busy || !status.configured;
     }
+
+    // A suggestion is an offer, so picking one asks for it properly: switch to
+    // Implementation, where a proposal and an undoable publish exist, and send it as
+    // a request rather than filling the box for Leo to press send himself.
+    container.querySelectorAll<HTMLButtonElement>('[data-suggestion-index]').forEach((btn) => {
+      btn.onclick = () => {
+        const label = btn.dataset.suggestionLabel ?? '';
+        if (!label || busy) return;
+        if (mode !== 'implement') {
+          setMode('implement');
+          renderModeBar(container);
+        }
+        void send(container, `${label}. Show me the change as a preview first, then the files.`);
+      };
+    });
+
+    // Preview width: the same page, framed the way the reader will see it.
+    container.querySelectorAll<HTMLButtonElement>('[data-preview-width]').forEach((btn) => {
+      btn.onclick = () => {
+        const host = btn.closest('.studio-preview');
+        const frame = host?.querySelector<HTMLElement>('[data-preview-frame]');
+        const next = btn.dataset.previewWidth ?? 'desktop';
+        if (frame) frame.dataset.mode = next;
+        host?.querySelectorAll<HTMLButtonElement>('[data-preview-width]').forEach((other) => {
+          other.setAttribute('aria-pressed', String(other === btn));
+        });
+      };
+    });
 
     container.querySelectorAll<HTMLButtonElement>('[data-suggestion]').forEach((btn) => {
       btn.onclick = () => {

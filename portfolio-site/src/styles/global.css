@@ -3335,3 +3335,181 @@ html.lightbox-open {
   font-size: 0.8rem;
   word-break: break-all;
 }
+
+/* ------------------------------------------------------------------ assistant
+   An answer ends with offers, and a proposed change shows the real page. Both
+   are here because the alternative — a paragraph to act on and a diff to read —
+   makes Leo do the work of imagining the result.
+   ------------------------------------------------------------------------ */
+
+.studio-suggestions.is-menu {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+}
+
+.studio-suggestion {
+  display: grid;
+  gap: 0.2rem;
+  justify-items: start;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgb(16 28 48 / 55%);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.studio-suggestion:hover,
+.studio-suggestion:focus-visible {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.studio-suggestion strong {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.studio-suggestion span {
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: var(--text-dim);
+}
+
+.studio-suggestion em {
+  font: 0.62rem var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.studio-suggestion em[data-impact='high'] {
+  color: var(--accent);
+}
+
+.studio-preview {
+  margin-top: 0.9rem;
+  padding: 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.studio-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.65rem;
+}
+
+.studio-preview-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.studio-preview-tools .studio-btn {
+  padding: 0.25rem 0.6rem;
+  font-size: 0.74rem;
+}
+
+.studio-preview-tools .studio-btn[aria-pressed='true'] {
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
+.studio-preview-body {
+  display: grid;
+  gap: 0.75rem;
+}
+
+@media (min-width: 900px) {
+  .studio-preview-body {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.studio-preview-frame {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  /* Fixed height so the frame does not resize the page as the document loads. */
+  height: 460px;
+  margin-inline: auto;
+  transition: width 0.2s ease;
+}
+
+.studio-preview-frame[data-mode='desktop'] {
+  width: 100%;
+}
+
+.studio-preview-frame[data-mode='phone'] {
+  width: 390px;
+  max-width: 100%;
+}
+
+.studio-preview-frame iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: var(--bg);
+}
+
+.studio-preview-fields {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.pv-change {
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.pv-change-label {
+  display: block;
+  font: 0.62rem var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-bottom: 0.35rem;
+}
+
+.pv-before,
+.pv-after {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.6;
+}
+
+.pv-before {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: rgb(255 180 168 / 55%);
+}
+
+.pv-before span,
+.pv-after span {
+  display: inline-block;
+  margin-right: 0.4rem;
+  font: 0.6rem var(--mono);
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--muted);
+}
+
+.pv-after {
+  color: var(--text);
+}
+
+.pv-after span {
+  color: var(--accent);
+}
