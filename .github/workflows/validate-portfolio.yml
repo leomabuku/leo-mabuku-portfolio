@@ -6,8 +6,12 @@ on:
     paths:
       - "portfolio-site/**"
       - ".github/workflows/validate-portfolio.yml"
+  # Push coverage is the point of this change. On 3 December 2026 two Studio
+  # saves went straight to master, damaged the hero headline and shipped with the
+  # deploy reported green, because nothing ran on push. The editor commits to
+  # master directly, so master itself has to be validated.
   push:
-    branches: [orbital-redesign]
+    branches: [master, orbital-redesign]
     paths:
       - "portfolio-site/**"
       - ".github/workflows/validate-portfolio.yml"
@@ -41,3 +45,8 @@ jobs:
         run: npm test
       - name: Run Astro checks and production build
         run: npm run build
+      # The build alone does not catch a broken internal link or a missing asset.
+      # This is what would have flagged the joined headline's page and any
+      # genuinely missing file, so it runs on every push and every PR.
+      - name: Audit built HTML
+        run: npm run audit

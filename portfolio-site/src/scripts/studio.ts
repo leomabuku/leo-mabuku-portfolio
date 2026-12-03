@@ -320,25 +320,43 @@ async function renderNotes() {
   `;
 }
 
+/**
+ * The Audit Log tab now leads with History: changes you can actually reverse,
+ * then the raw accountability trail underneath. The log alone told Leo what
+ * happened without letting him do anything about it.
+ */
 async function renderAudit() {
-  panelEl.innerHTML = '<h2>Audit Log</h2><p class="studio-muted">Loading…</p>';
+  const { renderHistory } = await import('./studio-history.ts');
+  const host = document.createElement('div');
+  host.className = 'studio-history-host';
+  panelEl.innerHTML = '';
+  panelEl.appendChild(host);
+  await renderHistory(host);
+  const trail = document.createElement('section');
+  trail.className = 'studio-audit-trail';
+  panelEl.appendChild(trail);
+  await renderAuditTrail(trail);
+}
+
+async function renderAuditTrail(panelEl: HTMLElement) {
+  panelEl.innerHTML = '<h2>Audit trail</h2><p class="studio-muted">Loading…</p>';
   const res = await fetch('/api/studio/audit');
   if (!res.ok) {
-    panelEl.innerHTML = '<h2>Audit Log</h2><p class="studio-muted">Failed to load audit log.</p>';
+    panelEl.innerHTML = '<h2>Audit trail</h2><p class="studio-muted">Failed to load audit log.</p>';
     return;
   }
   const data = (await res.json()) as { dbConnected: boolean; logs: AuditLog[] };
   if (!data.dbConnected) {
     panelEl.innerHTML =
-      '<h2>Audit Log</h2><p class="studio-muted">D1 database (<code>STUDIO_DB</code>) is not bound yet.</p>';
+      '<h2>Audit trail</h2><p class="studio-muted">D1 database (<code>STUDIO_DB</code>) is not bound yet.</p>';
     return;
   }
   if (data.logs.length === 0) {
-    panelEl.innerHTML = '<h2>Audit Log</h2><p class="studio-muted">No audit events recorded yet.</p>';
+    panelEl.innerHTML = '<h2>Audit trail</h2><p class="studio-muted">No audit events recorded yet.</p>';
     return;
   }
   panelEl.innerHTML = `
-    <h2>Audit Log</h2>
+    <h2>Audit trail</h2>
     <div class="studio-list">
       ${data.logs
         .map(

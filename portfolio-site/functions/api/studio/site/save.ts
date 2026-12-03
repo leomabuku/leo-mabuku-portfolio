@@ -1,5 +1,6 @@
 import type { StudioEnv } from '../_lib/session';
 import { jsonResponse, verifySession, writeAuditLog } from '../_lib/session';
+import { createRelease, recordRevision, stampRevisionCommit, updateRelease } from '../_lib/history';
 
 /**
  * PUT /api/studio/site/save
@@ -32,6 +33,26 @@ const WRITABLE: Record<string, string> = {
 
 const MAX_BYTES = 220_000;
 
+/**
+ * Decodes the base64 body the Contents API returns.
+ *
+ * GitHub wraps its base64 at 60 characters per line, and `atob` rejects those
+ * newlines, so they are stripped first. A missing body means the file did not
+ * exist yet, which is reported as null rather than an empty string: "no previous
+ * version" and "an empty previous version" need different handling on restore.
+ */
+function decodeContents(payload: { content?: string; encoding?: string }): string | null {
+  if (typeof payload.content !== 'string' || !payload.content) return null;
+  if (payload.encoding && payload.encoding !== 'base64') return payload.content;
+  try {
+    const binary = atob(payload.content.replace(/\s/g, ''));
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    return new TextDecoder('utf-8').decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
 function toBase64(text: string): string {
   const bytes = new TextEncoder().encode(text);
   let binary = '';
@@ -61,8 +82,30 @@ function validate(path: string, content: unknown): { ok: true; text: string } | 
         return { ok: false, issue: `The hero needs a ${key}.` };
       }
     }
+
+    // The home page renders the headline as `<h1>{first}<br/><em>{second}</em></h1>`,
+    // split on a newline. Exactly two non-empty lines is the contract; anything
+    // else silently renders as one run-on line, which is how a joined headline
+    // reached production on 3 December.
+    const headline = String(record.headline).trim();
+    const lines = headline.split('\n');
+    if (lines.length !== 2 || lines.some((line) => !line.trim())) {
+      return {
+        ok: false,
+        issue:
+          lines.length === 1
+            ? 'The headline needs a line break between its two lines, or the page shows it as one run-on sentence. Press Enter between them.'
+            : 'The headline takes exactly two lines. Remove the extra line breaks.',
+      };
+    }
+    if (String(record.highlightBody).split('\n').length > 3) {
+      return { ok: false, issue: 'The achievement badge takes at most three lines.' };
+    }
     const portrait = String(record.portrait).trim();
-    if (!/^\/(?:images|uploads)\/[\w./-]+\.(?:png|jpe?g|webp|avif|svg)$/i.test(portrait)) {
+    // `..` is excluded explicitly. The character class would otherwise allow
+    // `/uploads/../secret.png`, which resolves outside the uploads folder.
+    const hasTraversal = portrait.split('/').some((segment) => segment === '..' || segment === '.');
+    if (hasTraversal || !/^\/(?:images|uploads)\/[\w./-]+\.(?:png|jpe?g|webp|avif|svg)$/i.test(portrait)) {
       return {
         ok: false,
         issue: 'The portrait must be a site path such as /images/portrait.webp or /uploads/<name>.jpg.',
@@ -154,8 +197,29 @@ export const onRequestPut: PagesFunction<SaveEnv> = async ({ request, env }) => 
   if (!currentRes.ok) {
     return jsonResponse({ ok: false, error: 'github_fetch_failed', message: `Could not read ${path}.` }, 502);
   }
-  const current = (await currentRes.json()) as { sha?: string };
+  const current = (await currentRes.json()) as { sha?: string; content?: string; encoding?: string };
   if (!current.sha) return jsonResponse({ ok: false, error: 'github_sha_missing' }, 502);
+
+  // The previous file, decoded, so this publish can be reversed exactly. This is
+  // read from the same response as the sha, so the revision cannot describe a
+  // different version than the one being replaced.
+  const previous = decodeContents(current);
+
+  const releaseId = await createRelease(env, {
+    paths: [path],
+    title: `Content update: ${path.split('/').pop()}`,
+    source: 'editor',
+    actor: session.login,
+    status: 'committing',
+  });
+
+  const revisionId = await recordRevision(env, {
+    path,
+    before: previous,
+    after: checked.text,
+    source: 'editor',
+    actor: session.login,
+  });
 
   const message =
     typeof body.message === 'string' && body.message.trim()
@@ -177,10 +241,24 @@ export const onRequestPut: PagesFunction<SaveEnv> = async ({ request, env }) => 
   }
 
   const commit = (await putRes.json()) as { commit?: { sha?: string; html_url?: string } };
+  const commitSha = commit.commit?.sha ?? null;
+
+  // History is stamped after the fact: a revision row that claims a commit which
+  // never landed would be a trap during rollback.
+  await stampRevisionCommit(env, revisionId, commitSha);
+  await updateRelease(env, releaseId, {
+    commitSha,
+    status: 'committed',
+    statusDetail: 'Committed to master. Cloudflare is building.',
+  });
   await writeAuditLog(env, session.login, 'site.edit', path, message);
 
   return jsonResponse({
     ok: true,
+    releaseId,
+    revisionId,
+    commit: commitSha,
+    undoAvailable: Boolean(revisionId),
     path,
     commit: commit.commit?.sha ?? null,
     commitUrl: commit.commit?.html_url ?? null,

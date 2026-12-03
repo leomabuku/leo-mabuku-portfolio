@@ -53,3 +53,62 @@ CREATE INDEX IF NOT EXISTS idx_visit_events_day ON visit_events (day);
 CREATE INDEX IF NOT EXISTS idx_visit_events_country ON visit_events (country, day);
 CREATE INDEX IF NOT EXISTS idx_visit_events_path ON visit_events (path, day);
 CREATE INDEX IF NOT EXISTS idx_visit_events_created ON visit_events (created_at DESC);
+
+-- ---------------------------------------------------------------------------
+-- Content revisions: the previous state of every published file.
+--
+-- Rollback needs the OLD content, not a description of the change. The audit
+-- log records what happened; this table records what was there before, so any
+-- publish can be reversed exactly.
+--
+-- `content` is the full file text as published. Kept as text rather than a
+-- delta because these files are small (the largest is about 46 KB) and a whole
+-- copy cannot fail to apply the way a patch can.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS content_revisions (
+  id TEXT PRIMARY KEY,
+  path TEXT NOT NULL,
+  -- Previous content, before this publish. NULL for the first publish of a file.
+  content TEXT,
+  -- Content that replaced it.
+  new_content TEXT,
+  -- Newline-delimited summary: fields that changed, for the list view.
+  summary TEXT,
+  -- github commit sha of the publish this revision was captured for
+  commit_sha TEXT,
+  -- where the change came from: editor | assistant | restore
+  source TEXT NOT NULL DEFAULT 'editor',
+  actor TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_content_revisions_path
+  ON content_revisions (path, created_at DESC);
+
+-- ---------------------------------------------------------------------------
+-- Releases: one row per publish operation, so the Studio can show a history
+-- with deployment status rather than a list of unattributed commits.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS content_releases (
+  id TEXT PRIMARY KEY,
+  -- files changed, as a JSON array of paths
+  paths TEXT NOT NULL,
+  -- number of files
+  file_count INTEGER NOT NULL DEFAULT 0,
+  title TEXT,
+  commit_sha TEXT,
+  branch TEXT,
+  pr_url TEXT,
+  pr_number INTEGER,
+  source TEXT NOT NULL DEFAULT 'editor',
+  actor TEXT NOT NULL,
+  -- pending | committed | pr_open | build_running | live | failed
+  status TEXT NOT NULL DEFAULT 'pending',
+  -- a short human note about the last status change
+  status_detail TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_content_releases_created
+  ON content_releases (created_at DESC);
