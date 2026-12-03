@@ -587,6 +587,7 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
       definitions?: Record<string, string>;
       sitemaps?: { state: string; items: Array<{ path: string; lastSubmitted: string | null; errors: number; warnings: number }>; note: string };
       diagnosis?: { problem: string; message: string; fixUrl: string | null };
+      deadline?: { days: number; expired: boolean; message: string } | null;
     }
 
     // Search Console allows 7, 28 or 90 days. The range buttons offer 7/30/90/365,
@@ -631,6 +632,19 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
       // A connected Google account can still be unable to read the property. That
       // is a different problem from "not connected", and the fix is different, so
       // it gets its own block rather than a generic failure.
+      // A connection with a deadline still works; the warning is shown with the data,
+      // not instead of it, so the numbers are never withheld over a metadata issue.
+      const deadlineNote = data.deadline
+        ? `<div class="studio-alert" data-sc-deadline="${data.deadline.expired ? 'expired' : 'running'}">
+             <p style="margin:0;font-size:0.86rem;">${escapeHtml(data.deadline.message)}</p>
+             ${
+               data.deadline.expired
+                 ? ''
+                 : '<p style="margin:0.4rem 0 0;font-size:0.82rem;"><a href="https://console.cloud.google.com/auth/audience?project=portfolio-516612" target="_blank" rel="noopener">Publish the app to remove it</a></p>'
+             }
+           </div>`
+        : '';
+
       if (data.diagnosis && (!data.totals || data.ok === false)) {
         target.innerHTML = `
           <div class="studio-alert" data-sc-diagnosis="${escapeHtml(data.diagnosis.problem)}">
@@ -652,6 +666,15 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
       }
 
       if (!data.configured || !data.connected) {
+        if (data.deadline?.expired) {
+          target.innerHTML = `
+            ${deadlineNote}
+            <p style="margin-top:1rem;">
+              <a class="studio-btn" href="/api/studio/google/connect?service=search-console">Connect Search Console again</a>
+            </p>
+            <p class="studio-muted" style="font-size:0.82rem;">${escapeHtml(data.note ?? '')}</p>`;
+          return;
+        }
         target.innerHTML = `
           <p class="studio-muted" style="margin-top:0;">${escapeHtml(data.message ?? '')}</p>
           ${
@@ -677,6 +700,7 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
       const definitions = data.definitions ?? {};
 
       target.innerHTML = `
+        ${deadlineNote}
         <p class="studio-muted" style="margin-top:0;font-size:0.85rem;">
           <strong>${escapeHtml(data.site ?? '')}</strong> · ${escapeHtml(data.period?.startDate ?? '')} to ${escapeHtml(
             data.period?.endDate ?? ''

@@ -9,7 +9,14 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { decryptToken, encryptToken, redirectUri, type GoogleTokenRecord } from '../functions/api/studio/_lib/google';
+import {
+  decryptToken,
+  encryptToken,
+  googleConnectionStatus,
+  redirectUri,
+  saveGoogleToken,
+  type GoogleTokenRecord,
+} from '../functions/api/studio/_lib/google';
 import { onRequestGet as scGet } from '../functions/api/studio/search-console/index';
 import { onRequestGet as connectGet, onRequestPost as connectPost } from '../functions/api/studio/google/connect';
 import { onRequestGet as callbackGet } from '../functions/api/studio/google/callback';
@@ -460,5 +467,65 @@ describe('diagnosing Google', () => {
     const data = (await res.json()) as { connected: boolean; totals?: unknown };
     expect(data.connected).toBe(true);
     expect(data.totals).toBeUndefined();
+  });
+});
+
+/**
+ * Google only sends refresh_token_expires_in while the OAuth app is in Testing. The
+ * difference between "expires in 7 days" and "has no deadline" is the difference
+ * between a connection that breaks next week and one that does not, so it is
+ * recorded and reported rather than defaulted.
+ */
+describe('the life of a refresh token', () => {
+  it('records the deadline Google sets in Testing', async () => {
+    const envValue = env({ STUDIO_DB: await withToken('search-console', { connectedAt: new Date().toISOString(), refreshTokenExpiresIn: 604800 }) });
+    const status = await googleConnectionStatus(envValue, 'search-console');
+    expect(status.expiresInDays).toBe(7);
+    expect(status.expired).toBe(false);
+  });
+
+  it('reports no deadline when Google omits the field, which is what publishing does', async () => {
+    const envValue = env({ STUDIO_DB: await withToken('search-console', { connectedAt: new Date().toISOString() }) });
+    const status = await googleConnectionStatus(envValue, 'search-console');
+    // Null, not 0: "no deadline" and "expired" must not look alike.
+    expect(status.expiresInDays).toBeNull();
+    expect(status.expired).toBe(false);
+  });
+
+  it('says an expired token is expired instead of failing on the next request', async () => {
+    const eightDaysAgo = new Date(Date.now() - 8 * 86_400_000).toISOString();
+    const envValue = env({
+      STUDIO_DB: await withToken('search-console', { connectedAt: eightDaysAgo, refreshTokenExpiresIn: 604800 }),
+    });
+    const status = await googleConnectionStatus(envValue, 'search-console');
+    expect(status.expired).toBe(true);
+    expect(status.expiresInDays).toBe(0);
+  });
+
+  it('marks a Testing connection as such on the way back from Google', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('oauth2')) {
+          return Response.json({
+            access_token: 'a',
+            refresh_token: 'r',
+            refresh_token_expires_in: 604800,
+            scope: 'openid email https://www.googleapis.com/auth/webmasters.readonly',
+            id_token: 'x.y.z',
+          });
+        }
+        return Response.json({});
+      })
+    );
+    const state = 'state-1';
+    const res = await callbackGet({
+      request: new Request(`${ORIGIN}/api/studio/google/callback?code=c&state=${state}&service=search-console`, {
+        headers: { cookie: `${await cookie()}; studio_google_state=${state}; studio_google_service=search-console` },
+      }),
+      env: env({ STUDIO_DB: await withToken('search-console') }),
+    } as never);
+    expect(res.headers.get('location')).toContain('google=connected_testing');
   });
 });

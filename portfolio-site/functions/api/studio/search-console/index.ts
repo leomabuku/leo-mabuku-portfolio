@@ -199,6 +199,36 @@ export async function onRequestGet(context: { request: Request; env: StudioEnv; 
     });
   }
 
+  // A connection Google has put a deadline on. Saying this at the top means Leo can
+  // see the clock while it is still running, not only after it stops.
+  const deadline =
+    status.expiresInDays === null
+      ? null
+      : {
+          days: status.expiresInDays,
+          expired: status.expired,
+          message: status.expired
+            ? 'The Google connection has expired. Connect again to continue.'
+            : `Google set this connection to expire in ${status.expiresInDays} day${
+                status.expiresInDays === 1 ? '' : 's'
+              }, because the OAuth app is in Testing. Publishing the app removes the deadline.`,
+        };
+
+  if (deadline?.expired) {
+    return jsonResponse({
+      ok: true,
+      connected: false,
+      configured: true,
+      source: 'search-console',
+      note: SOURCE_NOTE,
+      days,
+      deadline,
+      message: deadline.message,
+      missing: [],
+      sites: [],
+    });
+  }
+
   const record = await loadGoogleToken(env, 'search-console');
   if (!record) {
     return jsonResponse({
@@ -351,6 +381,7 @@ export async function onRequestGet(context: { request: Request; env: StudioEnv; 
       source: 'search-console',
       note: SOURCE_NOTE,
       days,
+      deadline,
       site: preferred,
       sites,
       period: { startDate, endDate },

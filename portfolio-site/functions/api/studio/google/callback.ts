@@ -111,6 +111,7 @@ export async function onRequestGet(context: { request: Request; env: StudioEnv }
     scopes: granted.length > 0 ? granted : scopeString(typed).split(' '),
     connectedAt: new Date().toISOString(),
     email: emailFromIdToken(exchange.tokens.id_token),
+    refreshTokenExpiresIn: exchange.tokens.refresh_token_expires_in ?? null,
   };
 
   const saved = await saveGoogleToken(env, typed, record);
@@ -126,5 +127,8 @@ export async function onRequestGet(context: { request: Request; env: StudioEnv }
     typed,
     `Connected${record.email ? ` as ${record.email}` : ''} with ${record.scopes.length} scope(s)`
   );
-  return redirectTo(origin, typed, 'connected');
+  // A token with a deadline gets its own word, so the screen can say "expires in 7
+  // days, here is how to fix it" on the way in rather than a week later.
+  const testing = Boolean(exchange.tokens.refresh_token_expires_in);
+  return redirectTo(origin, typed, testing ? 'connected_testing' : 'connected');
 }

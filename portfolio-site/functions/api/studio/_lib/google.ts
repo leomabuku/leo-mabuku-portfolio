@@ -24,6 +24,15 @@ export interface GoogleTokenRecord {
   connectedAt: string;
   /** The Google account, for display only. */
   email?: string | null;
+  /**
+   * Seconds until Google expires this refresh token, when Google says so.
+   *
+   * Google only sends this while the OAuth app is in Testing: the token then dies
+   * after seven days. In production (or Personal mode) the field is absent and the
+   * token does not expire on a timer. Recording it at connect time is the only
+   * honest way to warn before the connection breaks rather than after.
+   */
+  refreshTokenExpiresIn?: number | null;
 }
 
 /**
@@ -161,14 +170,41 @@ export async function clearGoogleToken(env: StudioEnv, service: GoogleService): 
 export async function googleConnectionStatus(
   env: StudioEnv,
   service: GoogleService
-): Promise<{ connected: boolean; scopes: string[]; connectedAt: string | null; email: string | null }> {
+): Promise<{
+  connected: boolean;
+  scopes: string[];
+  connectedAt: string | null;
+  email: string | null;
+  /** Every day the connection still has, when Google gave it a deadline. */
+  expiresInDays: number | null;
+  /** True when the token has a deadline that has passed, i.e. it must be remade. */
+  expired: boolean;
+}> {
   const record = await loadGoogleToken(env, service);
+  const expires = refreshTokenDeadline(record);
   return {
     connected: Boolean(record?.refreshToken),
     scopes: record?.scopes ?? [],
     connectedAt: record?.connectedAt ?? null,
     email: record?.email ?? null,
+    expiresInDays: expires ? Math.max(0, Math.ceil((expires.at - Date.now()) / 86_400_000)) : null,
+    expired: Boolean(expires && expires.at <= Date.now()),
   };
+}
+
+/**
+ * When the refresh token dies, if it does.
+ *
+ * Undefined means Google did not set a deadline — production and Personal mode both
+ * leave `refresh_token_expires_in` out. That is a different fact from "expires in
+ * 0 days" and the UI must not collapse the two.
+ */
+export function refreshTokenDeadline(record: GoogleTokenRecord | null): { at: number } | null {
+  const seconds = record?.refreshTokenExpiresIn;
+  if (!seconds || seconds <= 0 || !record?.connectedAt) return null;
+  const started = Date.parse(record.connectedAt);
+  if (Number.isNaN(started)) return null;
+  return { at: started + seconds * 1000 };
 }
 
 /* ---------------------------------------------------------------------------
@@ -187,6 +223,11 @@ export interface TokenResponse {
   access_token?: string;
   refresh_token?: string;
   expires_in?: number;
+  /**
+   * Present only while the OAuth app is in Testing. Its absence is the signal that
+   * the token does not expire on a timer, so it must not be defaulted.
+   */
+  refresh_token_expires_in?: number;
   scope?: string;
   error?: string;
   error_description?: string;

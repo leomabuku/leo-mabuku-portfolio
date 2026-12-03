@@ -239,10 +239,25 @@ both fail in ways that look like a bug rather than a missing switch:
    Library → Search Console API → Enable). Creating an OAuth client does not do
    it. If it is off, Google sends Leo back with `api_disabled` and the Studio
    links straight to the library page.
-2. **The consent screen must be published, not left in Testing.** In Testing a
-   refresh token expires after 7 days, so the connection would appear to work and
-   then die silently a week later. Publishing needs the `webmasters.readonly`
-   scope on the consent screen and Leo as the only user.
+2. **The consent screen must not be left in Testing.** In Testing a refresh token
+   expires after 7 days, so the connection would appear to work and then die a
+   week later. There are two ways out, and the choice belongs to Leo:
+
+   - **Personal mode** (`console.cloud.google.com/auth/overview/personal`) is
+     built for exactly this: one user, the creator's account. No verification, no
+     unverified-app warning, and *no 7-day token expiry*. It is a one-time choice
+     on a new project — an External project cannot be converted. Because Leo owns
+     the property with `leokmabuku@gmail.com`, and the account that authorises must
+     be the one that created the Personal-mode client, that account has to be the
+     owner. This is the better option if the two-account detail is acceptable.
+   - **Publish the External app** (Audience → Publish app). Tokens then stop
+     expiring even while the app stays unverified; the cost is one "Google hasn't
+     verified this app" screen, clicked past once.
+
+   Whichever is used, the Studio records `refresh_token_expires_in` when Google
+   sends it, shows the days remaining, and says when a connection has expired
+   instead of failing on the next request. The old behaviour — connecting cleanly
+   and dying silently seven days later — is the failure this session removed.
 
 The redirect URI must be registered exactly, including the query string:
 `https://leomabuku.me/api/studio/google/callback?service=search-console`.
