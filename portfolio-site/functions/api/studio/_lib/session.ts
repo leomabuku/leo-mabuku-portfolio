@@ -5,6 +5,8 @@ export interface StudioEnv {
   GITHUB_CLIENT_SECRET?: string;
   STUDIO_SESSION_SECRET?: string;
   STUDIO_OWNER_LOGIN?: string;
+  /** Server-side credential for publishing. Never sent to a browser. */
+  GITHUB_TOKEN?: string;
   STUDIO_DB?: {
     prepare(query: string): {
       bind(...values: unknown[]): {

@@ -7,6 +7,18 @@
  */
 import { studioFetch } from './studio-api.ts';
 
+interface Overview {
+  integrations?: {
+    githubPublishing?: {
+      configured: boolean;
+      valid: boolean;
+      canPublish: boolean;
+      kind: 'fine-grained' | 'classic' | 'app' | 'unknown';
+      message: string;
+    };
+  };
+}
+
 interface SchemaState {
   ok: boolean;
   dbConnected: boolean;
@@ -26,12 +38,15 @@ const REQUIRED_TABLES = [
 export async function renderSettings(panel: HTMLElement): Promise<void> {
   panel.innerHTML = '<h2>Settings</h2><p class="studio-muted">Checking the deployment…</p>';
 
-  const [me, schema] = await Promise.all([
+  const [me, schema, overview] = await Promise.all([
     studioFetch<{ authenticated: boolean; configured: boolean; user?: { login: string; name: string } }>(
       '/api/studio/auth/me'
     ),
     studioFetch<SchemaState>('/api/studio/schema'),
+    studioFetch<Overview>('/api/studio/overview'),
   ]);
+
+  const github = overview.data?.integrations?.githubPublishing;
 
   const present = new Set(schema.data?.tables ?? []);
   const missing = REQUIRED_TABLES.filter(([table]) => !present.has(table));
@@ -48,6 +63,27 @@ export async function renderSettings(panel: HTMLElement): Promise<void> {
         only this account can use the Studio
       </p>
     </section>
+
+    <h3 style="font-size:1rem;margin:1.5rem 0 0.6rem;">Publishing to GitHub</h3>
+    ${
+      !github
+        ? `<p class="studio-muted" style="font-size:0.86rem;margin:0;">
+             The credential check did not respond, so publishing is unverified.
+           </p>`
+        : `<div class="studio-row" style="align-items:flex-start;">
+             <div>
+               <strong>${github.canPublish ? 'Ready to publish' : github.valid ? 'Read only' : 'Not working'}</strong>
+               <p class="studio-muted" style="margin:0.2rem 0 0;font-size:0.84rem;">${escapeHtml(github.message)}</p>
+             </div>
+             <span class="studio-badge ${github.canPublish ? 'ok' : github.valid ? '' : 'bad'}">
+               ${github.canPublish ? 'Verified' : 'Check'}
+             </span>
+           </div>
+           <p class="studio-muted" style="margin:0.6rem 0 0;font-size:0.8rem;">
+             Checked against GitHub just now${github.kind === 'unknown' ? '' : `, and it is a ${escapeHtml(github.kind)} token`}.
+             The token itself is never shown.
+           </p>`
+    }
 
     <h3 style="font-size:1rem;margin:1.5rem 0 0.6rem;">Database</h3>
     ${

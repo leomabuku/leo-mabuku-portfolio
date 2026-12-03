@@ -258,10 +258,12 @@ export const onRequestPut: PagesFunction<SaveEnv> = async ({ request, env }) => 
     ok: true,
     releaseId,
     revisionId,
-    commit: commitSha,
+    // One commit key. The duplicate silently shadowed the first, so the value the
+    // Studio read as "the commit" was GitHub's parse of the same response, not the
+    // stamped one — identical today, confusing forever.
+    commit: commit.commit?.sha ?? commitSha ?? null,
     undoAvailable: Boolean(revisionId),
     path,
-    commit: commit.commit?.sha ?? null,
     commitUrl: commit.commit?.html_url ?? null,
   });
 };

@@ -1,5 +1,6 @@
 import type { StudioEnv } from './_lib/session';
 import { jsonResponse, verifySession } from './_lib/session';
+import { checkPublishingCredentials } from './_lib/github';
 
 interface OverviewEnv extends StudioEnv {
   RESEND_API_KEY?: string;
@@ -11,6 +12,9 @@ interface OverviewEnv extends StudioEnv {
 export const onRequestGet: PagesFunction<OverviewEnv> = async ({ request, env }) => {
   const session = await verifySession(request, env);
   if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
+
+  // The credential check is started before the database work so the two overlap.
+  const githubCheck = checkPublishingCredentials(env.GITHUB_TOKEN);
 
   let unreadMessages = 0;
   let totalMessages = 0;
@@ -33,6 +37,11 @@ export const onRequestGet: PagesFunction<OverviewEnv> = async ({ request, env })
     }
   }
 
+
+  // The token is verified by asking GitHub, in parallel with the database read so
+  // the dashboard is not slower for it.
+  const github = await githubCheck;
+
   return jsonResponse({
     ok: true,
     user: session,
@@ -46,6 +55,7 @@ export const onRequestGet: PagesFunction<OverviewEnv> = async ({ request, env })
       turnstile: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY),
       kvRateLimit: Boolean(env.CONTACT_KV),
       githubOAuth: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET),
+      githubPublishing: github,
     },
   });
 };

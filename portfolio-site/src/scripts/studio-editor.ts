@@ -573,16 +573,13 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
         reader.readAsDataURL(file);
       });
       try {
-        const res = await fetch('/api/studio/media/upload', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ filename: file.name, data }),
-        });
-        const result = (await res.json().catch(() => null)) as
-          | { ok: boolean; url?: string; message?: string; note?: string; storage?: string }
-          | null;
-        if (!res.ok || !result?.ok || !result.url) {
-          imageStatus(name, result?.message || 'Upload failed.', 'error');
+        const upload = await studioFetch<{ url?: string; note?: string; storage?: string }>(
+          '/api/studio/media/upload',
+          { method: 'POST', body: JSON.stringify({ filename: file.name, data }) }
+        );
+        const result = upload.data;
+        if (!upload.ok || !result?.url) {
+          imageStatus(name, upload.message, 'error');
           return;
         }
         setImageValue(name, result.url);

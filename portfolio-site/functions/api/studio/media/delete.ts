@@ -7,14 +7,18 @@ import { buildUsageIndex, usageFor } from './_usage';
  *
  * Body: { url, confirm?: boolean }
  *
- * Deletes one uploaded image from R2.
+ * Deletes one uploaded image from R2 — but only when `confirm` is exactly `true`.
  *
- * The refusal is the point of this endpoint. An image that any content file still
- * points at cannot be deleted without `confirm: true`, and even then the reply
- * names every place it was used, so the site's breakage is predictable rather
- * than discovered by a visitor. Nothing in `public/images/` can be deleted here
- * at all: those files live in the repository, and removing one is a code change,
- * not a media action.
+ * Without that flag the request is a **dry run**: it reports where the image is
+ * used and deletes nothing. This matters because deletion is not reversible from
+ * the Studio; a wrong tap should cost a second tap, never a file. A bug found by
+ * the browser-level panel test is why this is the design: the panel originally
+ * sent the delete on the first tap and only asked afterwards.
+ *
+ * An image that any content file still points at answers 409 with every use, so
+ * the site's breakage is predictable rather than discovered by a visitor.
+ * Nothing in `public/images/` can be deleted here at all: those files live in the
+ * repository, and removing one is a code change, not a media action.
  */
 
 interface MediaEnv extends StudioEnv {
@@ -47,15 +51,32 @@ export const onRequestDelete: PagesFunction<MediaEnv> = async ({ request, env })
   }
 
   const usage = usageFor(buildUsageIndex(), url);
+  const confirmed = body.confirm === true;
 
-  if (usage.length > 0 && body.confirm !== true) {
+  // No explicit confirmation: report, never remove.
+  if (!confirmed) {
+    if (usage.length > 0) {
+      return jsonResponse(
+        {
+          ok: false,
+          error: 'in_use',
+          preview: true,
+          message: `That image is still used in ${usage.length} place${usage.length === 1 ? '' : 's'}. Deleting it will leave those pages with a broken image.`,
+          usage,
+        },
+        409
+      );
+    }
     return jsonResponse(
       {
         ok: false,
-        error: 'in_use',
-        message: `That image is still used in ${usage.length} place${usage.length === 1 ? '' : 's'}. Remove it from the content first, or confirm to delete it and leave those pages with a broken image.`,
+        error: 'confirmation_required',
+        preview: true,
+        message: 'Nothing on the site uses this image, so it is safe to delete. Confirm to remove it.',
         usage,
       },
+      // 409, not the 200 default: the body said `ok: false`, and a client that
+      // trusts the status would have shown the delete as a success.
       409
     );
   }
