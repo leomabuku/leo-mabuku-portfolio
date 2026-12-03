@@ -105,14 +105,22 @@ function fieldControl(field: Field, value: unknown, idPrefix: string): string {
       </label>`;
   }
 
-  const isLong = String(value ?? '').length > 70;
+  // Why a line break forces a textarea, not just long text:
+  // a single-line <input> cannot hold a newline, so a value like
+  // "From a question.\nTo a working system." is silently joined when the editor
+  // round-trips it. Opening the hero and pressing Publish was enough to damage
+  // the headline. Anything that contains a line break, or might, must be a
+  // textarea.
+  const text = String(value ?? '');
+  const isLong = text.length > 70;
+  const multiline = text.includes('\n') || isLong;
   return `
     <label class="studio-field">
       <span class="studio-field-label">${label}</span>
       ${
-        isLong
-          ? `<textarea name="${escapeHtml(name)}" rows="3">${escapeHtml(String(value ?? ''))}</textarea>`
-          : `<input name="${escapeHtml(name)}" value="${escapeHtml(String(value ?? ''))}" />`
+        multiline
+          ? `<textarea name="${escapeHtml(name)}" rows="${text.includes('\n') && !isLong ? 2 : 3}">${escapeHtml(text)}</textarea>`
+          : `<input name="${escapeHtml(name)}" value="${escapeHtml(text)}" />`
       }
     </label>`;
 }
@@ -132,8 +140,41 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
   let activeSectionId = manifest.sections[0]?.id ?? '';
   let activeRecordId: string | null = null;
   let query = '';
-  /** Pending edits, keyed by section id, kept in memory until published. */
+  /**
+   * Pending edits, keyed by section id.
+   *
+   * Persisted to localStorage as well as held in memory, because on a phone a
+   * tab can be discarded at any moment and an unpublished edit was previously
+   * lost without warning. Drafts are per-browser and cleared on publish or
+   * discard, so nothing stale can outlive the content it describes.
+   */
+  const DRAFT_KEY = 'leo-studio-drafts-v1';
   const drafts = new Map<string, unknown>();
+
+  function loadDrafts(): void {
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      for (const [sectionId, value] of Object.entries(parsed)) drafts.set(sectionId, value);
+    } catch {
+      /* storage disabled or corrupt: start clean rather than fail to load */
+    }
+  }
+
+  function persistDrafts(): void {
+    try {
+      if (drafts.size === 0) {
+        localStorage.removeItem(DRAFT_KEY);
+        return;
+      }
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(Object.fromEntries(drafts)));
+    } catch {
+      /* quota or private mode: drafts stay in memory only */
+    }
+  }
+
+  loadDrafts();
 
   const sectionById = (id: string) => manifest.sections.find((s) => s.id === id) ?? manifest.sections[0];
 
@@ -403,9 +444,11 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
         const values = readForm(form, section, record);
         if (section.kind === 'object') {
           drafts.set(section.id, values);
+          persistDrafts();
         } else {
           const list = section.records.map((r) => (r.id === record.id ? values : r.fields));
           drafts.set(section.id, list);
+          persistDrafts();
         }
         updatePreview(section, record);
       });
@@ -612,6 +655,7 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
 
     panel.querySelector('[data-editor-reset]')?.addEventListener('click', () => {
       drafts.delete(section.id);
+      persistDrafts();
       draw();
     });
 
@@ -635,18 +679,42 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
           body: JSON.stringify({ path: section.file, content }),
         });
         const result = (await putRes.json().catch(() => null)) as
-          | { ok: boolean; message?: string; commitUrl?: string | null; error?: string }
+          | {
+              ok: boolean;
+              message?: string;
+              commitUrl?: string | null;
+              error?: string;
+              revisionId?: string | null;
+              undoAvailable?: boolean;
+            }
           | null;
 
         if (putRes.ok && result?.ok) {
           drafts.delete(section.id);
+          persistDrafts();
           if (statusEl) {
             statusEl.className = 'studio-editor-status is-ok';
             statusEl.innerHTML = `Published. Cloudflare Pages is rebuilding and the site updates in about two minutes.${
               result.commitUrl
                 ? ` <a href="${escapeHtml(result.commitUrl)}" target="_blank" rel="noopener">See the commit</a>`
                 : ''
+            }${
+              // The previous version was recorded, so a mistake is one tap away
+              // from being undone instead of a trip to GitHub.
+              result.undoAvailable && result.revisionId
+                ? ` <button type="button" class="studio-btn secondary studio-undo" data-editor-undo="${escapeHtml(
+                    result.revisionId
+                  )}">Undo this publish</button>`
+                : ''
             }`;
+            statusEl
+              .querySelector<HTMLButtonElement>('[data-editor-undo]')
+              ?.addEventListener('click', (event) => {
+                const button = event.currentTarget as HTMLButtonElement;
+                button.disabled = true;
+                button.textContent = 'Restoring…';
+                void restorePublish(button.dataset.editorUndo ?? '', statusEl, section);
+              });
           }
           draw();
           return;
@@ -671,6 +739,45 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
         saveBtn.textContent = original;
       }
     });
+  }
+
+  /**
+   * Puts the section back to what it was before the publish that just happened.
+   *
+   * Deliberately not a silent reversal: the confirmation names the file, and the
+   * result is reported in the same status line as the publish, so the last thing
+   * Leo reads always describes the true current state.
+   */
+  async function restorePublish(
+    revisionId: string,
+    statusEl: HTMLElement,
+    section: { file: string; label: string }
+  ): Promise<void> {
+    if (!window.confirm(`Undo the last publish of ${section.label}?\n\nThe values from before it will be put back.`)) {
+      statusEl.className = 'studio-editor-status';
+      statusEl.textContent = 'Nothing was changed.';
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/studio/history/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revisionId }),
+      });
+      const data = (await res.json().catch(() => null)) as
+        | { ok: boolean; message?: string; error?: string }
+        | null;
+
+      statusEl.className = `studio-editor-status ${res.ok && data?.ok ? 'is-ok' : 'is-error'}`;
+      statusEl.textContent =
+        res.ok && data?.ok
+          ? `${data.message ?? 'Restored.'} Reload the editor to see the previous values.`
+          : (data?.message ?? 'The undo did not complete. Open History to try again.');
+    } catch {
+      statusEl.className = 'studio-editor-status is-error';
+      statusEl.textContent = 'Could not reach the server. The publish is still live; try History when you are back online.';
+    }
   }
 
   draw();

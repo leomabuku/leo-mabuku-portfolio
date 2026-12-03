@@ -166,6 +166,7 @@
 </head>
 <body>
 
+
   <p class="eyebrow">Leo Mabuku · leomabuku.me</p>
   <h1>Leo Studio — Complete Capability Reference</h1>
   <p class="lede">What the private control room for this portfolio can do today: every section, every field, every limit, and what to build next.</p>
@@ -176,6 +177,11 @@
     <div><span>Models wired</span><strong>19 across 8 providers</strong></div>
   </div>
 </section>
+
+<p><strong>Site:</strong> https://leomabuku.me · <strong>Studio:</strong> https://leomabuku.me/studio/
+<strong>Version:</strong> as of 3 December 2026, from <code>master</code> commit <code>b0d0f85</code>
+<strong>Owner access:</strong> GitHub OAuth, owner-only (<code>leomabuku</code>)</p>
+<hr>
 
 <p><strong>Site:</strong> https://leomabuku.me · <strong>Studio:</strong> https://leomabuku.me/studio/
 <strong>Version:</strong> as of 3 December 2026, from <code>master</code> commit <code>b0d0f85</code>
@@ -475,8 +481,9 @@
 <p>Two ways in — the Site Editor's image fields, and attaching a photo in the Assistant. Both use the same endpoint and the same rules.</p>
 <ul>
 <li><strong>Where it goes</strong>: Cloudflare <strong>R2</strong> (<code>STUDIO_MEDIA</code> bucket). Falls back to the repository only if R2 is unavailable.</li>
-<li><strong>How it is served</strong>: <code>/uploads/&lt;name&gt;</code>, with a one-year immutable cache.</li>
+<li><strong>How it is served</strong>: <code>/uploads/&lt;name&gt;</code> is answered by <code>functions/uploads/[[path]].ts</code>, which reads the bucket and sets a one-year immutable cache. The image is deliberately <strong>not</strong> in the repository.</li>
 <li><strong>When it is live</strong>: immediately. No rebuild, no waiting. Publishing a section only points the page at it.</li>
+<li><strong>One consequence worth knowing</strong>: because the file is not built, <code>npm run audit</code> cannot verify an R2 image at build time. It counts those references separately and says so, rather than reporting a false "missing asset".</li>
 <li><strong>Limits</strong>: 4 MB, JPEG/PNG/WebP/AVIF only. The type is read from the <strong>bytes</strong>, not the filename, so a mislabelled file cannot sneak through.</li>
 <li><strong>Names</strong>: generated, dated and ASCII-safe (<code>portrait-2026-12-03.jpg</code>) — never a name that could collide.</li>
 <li><strong>Never overwrites artwork.</strong> A phone photo does not replace <code>portrait.webp</code>; it becomes a new file. Old blobs in git history are permanent bloat, and the original is kept.</li>
@@ -533,7 +540,18 @@
 <li><strong>Honest fallbacks.</strong> Search that did not run is reported. Storage that fell back to GitHub is reported. A missing D1 binding is a sentence, not an empty list.</li>
 </ul>
 <hr>
-<h2 id="7-recommended-next">7. Recommended next</h2>
+<h2 id="7-version-history-and-rollback">7. Version history and rollback</h2>
+<p>Every publish from the Site Editor or the Assistant records the state it replaced.</p>
+<ul>
+<li><strong>Changes tab</strong>: each publish, which fields changed, and a field-level diff ("headline: <code>From a question.To a working system.</code> → <code>From a question.\nTo a working system.</code>").</li>
+<li><strong>Restore this version</strong>: puts the previous values back exactly, as a new publish. The restore is itself recorded, so an undo can be undone.</li>
+<li><strong>Roll back this release</strong>: reverts every file in one publish together.</li>
+<li><strong>Conflict guard</strong>: if a newer publish has changed the same file, the restore refuses unless forced, so newer work cannot be silently discarded.</li>
+<li><strong>Undo this publish</strong>: offered in the Site Editor immediately after a publish, so a mistake is one tap from being reversed.</li>
+<li><strong>Publishing tab</strong>: every publish with its commit and status.</li>
+</ul>
+<p>History lives in two D1 tables, <code>content_revisions</code> and <code>content_releases</code>, created by the schema step in the Studio. Without D1 the publish still succeeds; only the history is missing, and the response says so.</p>
+<h2 id="8-recommended-next">8. Recommended next</h2>
 <p>Ordered by value for effort, with the reasoning.</p>
 <h3 id="do-first-small-high-value">Do first — small, high value</h3>
 <ol>
@@ -562,7 +580,7 @@
 <li><strong>Clearing the old <code>.png</code> portrait mismatch by pointing everything at one file.</strong> There are two portrait paths in the data (<code>profile.avatar</code> and <code>hero.portrait</code>). Unifying them is a five-minute job, but it should be done with a deliberate decision about which file survives, not as a side effect.</li>
 </ul>
 <hr>
-<h2 id="8-reference-api-routes">8. Reference: API routes</h2>
+<h2 id="9-reference-api-routes">9. Reference: API routes</h2>
 <p>All authenticated unless stated.</p>
 <table>
 <thead>
@@ -649,6 +667,21 @@
 <td>Every image on the site</td>
 </tr>
 <tr>
+<td><code>/api/studio/history</code></td>
+<td>GET / POST</td>
+<td>Revisions for a file, or one revision's full diff</td>
+</tr>
+<tr>
+<td><code>/api/studio/history/releases</code></td>
+<td>GET</td>
+<td>Publishing history with commit and status</td>
+</tr>
+<tr>
+<td><code>/api/studio/history/restore</code></td>
+<td>POST</td>
+<td>Restore a revision or a release, with dry run and conflict guard</td>
+</tr>
+<tr>
 <td><code>/api/studio/ai/chat</code></td>
 <td>POST</td>
 <td>Ask the assistant</td>
@@ -666,7 +699,7 @@
 </tbody>
 </table>
 <hr>
-<h2 id="9-reference-configuration">9. Reference: configuration</h2>
+<h2 id="10-reference-configuration">10. Reference: configuration</h2>
 <table>
 <thead>
 <tr>
@@ -744,5 +777,6 @@
 </tbody>
 </table>
 <hr>
-<p><em>Written 3 December 2026 against <code>master</code> at <code>b0d0f85</code>. Anything not in this document is not built yet — this describes what exists, not what is planned.</em></p></body>
+<p><em>Written 3 December 2026 against <code>master</code> at <code>b0d0f85</code>. Anything not in this document is not built yet — this describes what exists, not what is planned.</em></p>
+</body>
 </html>

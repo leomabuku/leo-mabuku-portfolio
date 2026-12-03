@@ -20,7 +20,13 @@ interface SchemaEnv extends StudioEnv {
   };
 }
 
-const TABLES = ['studio_messages', 'studio_audit_logs', 'visit_events'];
+const TABLES = [
+  'studio_messages',
+  'studio_audit_logs',
+  'visit_events',
+  'content_revisions',
+  'content_releases',
+];
 
 export const onRequestGet: PagesFunction<SchemaEnv> = async ({ request, env }) => {
   const session = await verifySession(request, env);

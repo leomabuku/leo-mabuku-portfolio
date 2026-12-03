@@ -1547,3 +1547,89 @@ body.studio-sheet-open { overflow: hidden; }
 }
 .studio-notice.is-ok { color: var(--st-accent); }
 .studio-notice.is-error { color: #f5b45a; }
+
+/* ---------- History and rollback ---------- */
+
+.sh-tabs {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border: 1px solid var(--st-border-soft);
+  border-radius: 999px;
+  margin: 0.5rem 0 0.75rem;
+}
+.sh-tabs button {
+  border: 0;
+  background: transparent;
+  color: var(--st-muted);
+  font: inherit;
+  font-size: 0.82rem;
+  padding: 0.32rem 0.85rem;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.sh-tabs button[aria-selected='true'] {
+  background: var(--st-accent);
+  color: #06202a;
+  font-weight: 600;
+}
+.sh-intro { font-size: 0.84rem; margin-bottom: 0.9rem; }
+.sh-meta { font-size: 0.8rem; margin: 0.35rem 0 0; overflow-wrap: anywhere; }
+.sh-meta code { font-size: 0.78rem; }
+.sh-note { font-size: 0.76rem; }
+.sh-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.55rem; }
+.sh-actions .studio-btn { font-size: 0.78rem; padding: 0.34rem 0.7rem; }
+.sh-sha { font-size: 0.76rem; color: var(--st-muted); }
+
+.sh-badge {
+  display: inline-block;
+  margin-left: 0.4rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.1rem 0.4rem;
+  border-radius: 3px;
+  vertical-align: middle;
+}
+.sh-ok { background: rgba(47, 196, 158, 0.16); color: var(--st-accent); }
+.sh-busy { background: rgba(245, 180, 90, 0.16); color: #f5b45a; }
+.sh-bad { background: rgba(240, 110, 110, 0.18); color: #f08a8a; }
+.sh-quiet { background: rgba(255, 255, 255, 0.07); color: var(--st-muted); }
+
+/* The diff itself, sized to read on a phone. */
+.sh-diff {
+  margin-top: 0.6rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--st-border-soft);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.sh-diff-title { margin: 0 0 0.45rem; font-size: 0.8rem; color: var(--st-muted); }
+.sh-changes { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.sh-changes li { font-size: 0.8rem; line-height: 1.5; overflow-wrap: anywhere; }
+.sh-field { display: block; font-weight: 600; color: var(--st-text, #eaf3f8); font-size: 0.76rem; }
+.sh-before { color: #f08a8a; text-decoration: line-through; }
+.sh-after { color: var(--st-accent); }
+.sh-arrow { color: var(--st-muted); padding: 0 0.2rem; }
+.sh-added { color: var(--st-accent); font-weight: 600; }
+.sh-removed { color: #f08a8a; font-weight: 600; }
+.sh-changes code { display: inline; white-space: pre-wrap; }
+
+.sh-banner { position: relative; margin-bottom: 0.9rem; display: flex; gap: 0.5rem; align-items: flex-start; }
+.sh-banner.is-ok { border-left: 3px solid var(--st-accent); }
+.sh-banner.is-error { border-left: 3px solid #f08a8a; }
+.sh-banner-close {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--st-muted);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.studio-audit-trail {
+  margin-top: 2.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--st-border-soft);
+}

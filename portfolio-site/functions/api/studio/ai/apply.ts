@@ -57,9 +57,15 @@ function preflightIssues(proposal: { changes: Array<{ path: string; content: str
 }
 
 /**
- * Commits an approved proposal straight to master as one commit.
- * Low-level Git data API is used so multi-file changes land atomically and a
- * new note page can be added without a separate contents call.
+ * Publishes an approved proposal on its own branch and opens a pull request.
+ *
+ * Beyond this doc comment, nothing here writes to master: the commit is created
+ * on a `studio/ai-*` branch and `master` only moves when that PR is merged, so
+ * an assistant edit is always reviewable. (The Site Editor's own save path is the
+ * one that commits directly, and it is the reason the hero needs a validator.)
+ *
+ * The low-level Git data API is used so a multi-file change lands atomically and
+ * a new note page can be added without a separate contents call.
  */
 export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
   const session = await verifySession(request, env);

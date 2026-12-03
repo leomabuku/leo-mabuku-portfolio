@@ -22,6 +22,21 @@ function walk(dir) {
 
 const files = walk(root);
 const pages = files.filter((file) => file.endsWith('.html'));
+/**
+ * Uploads are served at runtime, not built.
+ *
+ * `/uploads/<name>` is answered by functions/uploads/[[path]].ts, which reads the
+ * R2 bucket. The image is deliberately NOT in the repository: that is the whole
+ * point of the R2 move. A build-time file check therefore cannot judge it, and
+ * reporting it as missing produced a false alarm on 3 December 2026 that looked
+ * exactly like a real breakage.
+ *
+ * They are counted separately and reported as a note, so the check stays honest
+ * about what it did and did not verify.
+ */
+const runtimeServed = (target) => target.startsWith('/uploads/');
+let runtimeAssetCount = 0;
+
 const exists = (target) => {
   const clean = decodeURIComponent(target.split('#')[0].split('?')[0]);
   const candidates = [
@@ -64,11 +79,19 @@ for (const page of pages) {
   }
   for (const [, href] of html.matchAll(/href="(\/[^":]*)"/g)) {
     referenceCount += 1;
+    if (runtimeServed(href)) {
+      runtimeAssetCount += 1;
+      continue;
+    }
     if (href.startsWith('/_astro/') || exists(href)) continue;
     problems.push(`${name}: internal link "${href}" does not resolve`);
   }
   for (const [, src] of html.matchAll(/src="(\/[^"]+)"/g)) {
     referenceCount += 1;
+    if (runtimeServed(src)) {
+      runtimeAssetCount += 1;
+      continue;
+    }
     if (!exists(src)) problems.push(`${name}: asset "${src}" is missing`);
   }
 
@@ -88,3 +111,8 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(`✔ ${pageCount} pages, ${referenceCount} internal references, no problems found`);
+if (runtimeAssetCount > 0) {
+  console.log(
+    `· ${runtimeAssetCount} /uploads/ reference(s) served from R2 at runtime, not checked at build time`
+  );
+}

@@ -196,8 +196,9 @@ Note pages themselves live in `src/pages/notes/` and are created only through th
 Two ways in — the Site Editor's image fields, and attaching a photo in the Assistant. Both use the same endpoint and the same rules.
 
 - **Where it goes**: Cloudflare **R2** (`STUDIO_MEDIA` bucket). Falls back to the repository only if R2 is unavailable.
-- **How it is served**: `/uploads/<name>`, with a one-year immutable cache.
+- **How it is served**: `/uploads/<name>` is answered by `functions/uploads/[[path]].ts`, which reads the bucket and sets a one-year immutable cache. The image is deliberately **not** in the repository.
 - **When it is live**: immediately. No rebuild, no waiting. Publishing a section only points the page at it.
+- **One consequence worth knowing**: because the file is not built, `npm run audit` cannot verify an R2 image at build time. It counts those references separately and says so, rather than reporting a false "missing asset".
 - **Limits**: 4 MB, JPEG/PNG/WebP/AVIF only. The type is read from the **bytes**, not the filename, so a mislabelled file cannot sneak through.
 - **Names**: generated, dated and ASCII-safe (`portrait-2026-12-03.jpg`) — never a name that could collide.
 - **Never overwrites artwork.** A phone photo does not replace `portrait.webp`; it becomes a new file. Old blobs in git history are permanent bloat, and the original is kept.
@@ -232,7 +233,20 @@ This matters more than any feature, because a control room that fails mysterious
 
 ---
 
-## 7. Recommended next
+## 7. Version history and rollback
+
+Every publish from the Site Editor or the Assistant records the state it replaced.
+
+- **Changes tab**: each publish, which fields changed, and a field-level diff ("headline: `From a question.To a working system.` → `From a question.\nTo a working system.`").
+- **Restore this version**: puts the previous values back exactly, as a new publish. The restore is itself recorded, so an undo can be undone.
+- **Roll back this release**: reverts every file in one publish together.
+- **Conflict guard**: if a newer publish has changed the same file, the restore refuses unless forced, so newer work cannot be silently discarded.
+- **Undo this publish**: offered in the Site Editor immediately after a publish, so a mistake is one tap from being reversed.
+- **Publishing tab**: every publish with its commit and status.
+
+History lives in two D1 tables, `content_revisions` and `content_releases`, created by the schema step in the Studio. Without D1 the publish still succeeds; only the history is missing, and the response says so.
+
+## 8. Recommended next
 
 Ordered by value for effort, with the reasoning.
 
@@ -264,7 +278,7 @@ Ordered by value for effort, with the reasoning.
 
 ---
 
-## 8. Reference: API routes
+## 9. Reference: API routes
 
 All authenticated unless stated.
 
@@ -285,13 +299,16 @@ All authenticated unless stated.
 | `/api/studio/site/save` | PUT | Validate and commit one section |
 | `/api/studio/media/upload` | POST | Store an image, return its path |
 | `/api/studio/media/list` | GET | Every image on the site |
+| `/api/studio/history` | GET / POST | Revisions for a file, or one revision's full diff |
+| `/api/studio/history/releases` | GET | Publishing history with commit and status |
+| `/api/studio/history/restore` | POST | Restore a revision or a release, with dry run and conflict guard |
 | `/api/studio/ai/chat` | POST | Ask the assistant |
 | `/api/studio/ai/apply` | POST | Publish an approved proposal |
 | `/api/studio/ai/check` | GET | Provider and model status, quota, failures |
 
 ---
 
-## 9. Reference: configuration
+## 10. Reference: configuration
 
 | Variable / binding | Needed for | Notes |
 | --- | --- | --- |
