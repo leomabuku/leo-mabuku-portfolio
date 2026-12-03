@@ -25,7 +25,7 @@ work stays `In Progress`. Nothing here is marked complete because code exists.
 | 1.9 | Browser/server protocol contract tested | Completed | `studio-client-contract.test.ts` sends the client's real request into each handler |
 | 1.10 | Settings page: live readiness of every dependency | Completed | `studio-settings.ts`, `auth/revoke.ts` |
 | 1.11 | Minimise `GITHUB_TOKEN` scope | Completed | Leo confirmed a fine-grained token; the sandbox credential reports no OAuth scopes, which is the fine-grained signature. Verified live in Settings. |
-| 1.12 | Diagnose daily `refresh-portfolio` failure | Completed | Not flaky. `npm run refresh` rewrites `src/data`, the résumé PDF is generated from that data, and the workflow never rebuilt it — so the drift test failed every time Drive changed a field. Fixed by `npm run resume` before `npm test`, and the PDF is now committed with the data. Reproduced and confirmed locally. |
+| 1.12 | Diagnose daily `refresh-portfolio` failure | Completed | Verified on master `61a8765`: the `refresh` job ran green for the first time in ten days. Not flaky. `npm run refresh` rewrites `src/data`, the résumé PDF is generated from that data, and the workflow never rebuilt it — so the drift test failed every time Drive changed a field. Fixed by `npm run resume` before `npm test`, and the PDF is now committed with the data. Reproduced and confirmed locally. |
 | 1.14 | Verify the publishing credential against GitHub, not its presence | Completed | `_lib/github.ts`; 9 tests covering 401, 403, 404, read-only, unreachable |
 | 1.13 | CI runs tests, typecheck and HTML audit on push to master | Completed | `validate-portfolio.yml` |
 
