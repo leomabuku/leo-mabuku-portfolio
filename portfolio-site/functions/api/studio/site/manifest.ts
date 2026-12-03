@@ -223,8 +223,11 @@ export const onRequestGet: PagesFunction = async () => {
         { key: 'readingTime', type: 'string', required: true },
         { key: 'topic', type: 'string', required: true },
         { key: 'tags', type: 'list', required: false },
-        { key: 'order', type: 'string', required: false },
+        { key: 'order', type: 'number', required: false },
         { key: 'archived', type: 'string', required: false },
+        { key: 'layout', type: 'hidden', required: true },
+        { key: 'hero', type: 'hidden', required: true },
+        { key: 'waypoints', type: 'hidden', required: false },
         { key: 'prose', type: 'text', required: true },
         /*
          * Editing the archived copy is optional and can wait until Leo wants to
@@ -256,8 +259,20 @@ export const onRequestGet: PagesFunction = async () => {
           readingTime: article.readingTime,
           topic: article.topic,
           tags: article.tags,
-          order: String(article.order),
+          // A number, not text: the record stores a number, and a string here
+          // meant publishing an unchanged article failed validation with
+          // "the reading order must be a number".
+          order: article.order,
           archived: Boolean(article.archived),
+          /*
+           * The hero and the layout are part of the record, and publishing sends
+           * the record back. They are not drawn as form controls — the hero is a
+           * carefully written block and the layout is a per-article decision —
+           * but they must travel with the record or a publish would erase them.
+           */
+          layout: article.layout,
+          hero: article.hero,
+          waypoints: article.waypoints,
           prose: article.prose,
           indexTitle: article.index?.title ?? '',
           indexDek: article.index?.dek ?? '',

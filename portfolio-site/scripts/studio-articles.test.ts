@@ -332,6 +332,29 @@ describe('articles in the site manifest', () => {
     });
   });
 
+  it('sends each record in the shape the validator accepts', async () => {
+    // A round-trip regression: the manifest used to send `order` as the string
+    // "1", so publishing an article without changing anything was refused with
+    // "the reading order must be a number".
+    const res = await manifestGet({ request: new Request('https://leomabuku.me/api/studio/site/manifest') } as never);
+    const data = (await res.json()) as {
+      sections: Array<{ id: string; fields: Array<{ key: string; type: string }>; records: Array<{ id: string; path?: string; fields: Record<string, unknown> }> }>;
+    };
+    const section = data.sections.find((s) => s.id === 'articles');
+    expect(section?.fields.find((f) => f.key === 'order')?.type).toBe('number');
+
+    section?.records.forEach((record) => {
+      expect(typeof record.fields.order, record.id).toBe('number');
+      expect(typeof record.fields.archived, record.id).toBe('boolean');
+      // The validator is asked about the record as the editor sends it: the flat
+      // form mirrors folded back, and the slug taken from the record's file.
+      const { indexTitle, indexDek, seoTitle, seoDescription, seoImage, ...record0 } = record.fields as Record<string, unknown>;
+      void indexTitle, void indexDek, void seoTitle, void seoDescription, void seoImage;
+      const result = validateArticle({ ...record0, slug: record.id }, record.id);
+      expect(result.ok, result.ok ? record.id : `${record.id}: ${result.issue}`).toBe(true);
+    });
+  });
+
   it('never hands the editor a template path to write to', async () => {
     const res = await manifestGet({ request: new Request('https://leomabuku.me/api/studio/site/manifest') } as never);
     const data = (await res.json()) as { sections: Array<{ id: string; file: string; records: Array<{ path?: string }> }> };

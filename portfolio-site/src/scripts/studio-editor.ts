@@ -11,7 +11,7 @@ import { studioFetch } from './studio-api.ts';
 
 interface Field {
   key: string;
-  type: 'string' | 'text' | 'list';
+  type: 'string' | 'text' | 'list' | 'number' | 'hidden';
   required: boolean;
 }
 
@@ -127,6 +127,8 @@ function fieldControl(field: Field, value: unknown, idPrefix: string): string {
       </label>`;
   }
 
+  if (field.type === 'hidden') return '';
+
   if (field.type === 'list') {
     const items = Array.isArray(value) ? (value as unknown[]).map((v) => String(v)) : [];
     return `
@@ -139,13 +141,41 @@ function fieldControl(field: Field, value: unknown, idPrefix: string): string {
       </label>`;
   }
 
-  if (field.type === 'text') {
+  /**
+   * A number gets a number input, so a phone shows the numeric keypad and the
+   * value is compared as a number rather than as the text "1".
+   */
+  if (field.type === 'number') {
     return `
       <label class="studio-field">
         <span class="studio-field-label">${label}</span>
-        <textarea name="${escapeHtml(name)}" rows="${Math.min(10, Math.max(3, Math.ceil(String(value ?? '').length / 70)))}">${escapeHtml(
+        <input type="number" inputmode="numeric" step="1" name="${escapeHtml(name)}" value="${escapeHtml(
           String(value ?? '')
-        )}</textarea>
+        )}" />
+        <span class="studio-field-help">Lower numbers come first on the notes page.</span>
+      </label>`;
+  }
+
+  if (field.type === 'text') {
+    /*
+     * Long text keeps its exact leading and trailing whitespace.
+     *
+     * The article bodies and heroes are HTML written by hand, indented and
+     * starting with a newline. A browser trims a textarea's first newline when
+     * it *parses* the markup, so an opening newline is written twice — once to
+     * survive the parse, once as the real one. Without this, opening an article
+     * and publishing it without touching the body rewrote the start of every
+     * paragraph in the diff.
+     */
+    const text = String(value ?? '');
+    const rows = Math.min(18, Math.max(3, Math.ceil(text.length / 70)));
+    return `
+      <label class="studio-field">
+        <span class="studio-field-label">${label}</span>
+        <textarea name="${escapeHtml(name)}" rows="${rows}" spellcheck="false"${
+          text.length > 400 ? ' data-long-text' : ''
+        }>
+${escapeHtml(text)}</textarea>
       </label>`;
   }
 
@@ -301,8 +331,16 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
         : '';
 
     const editable = record?.fields ?? {};
+    /*
+     * `hidden` fields are part of the record but not part of the form: the hero
+     * markup and the layout flags travel with the record so a publish cannot
+     * erase them, and they are shown read-only below rather than edited here.
+     * They are stripped out of the form rather than rendered as inputs, because
+     * a textarea holding a whole hero invites exactly the edit the preview
+     * cannot show.
+     */
     const fields = section.fields
-      .filter((f) => f.key in editable)
+      .filter((f) => f.type !== 'hidden' && f.key in editable)
       .map((f) => fieldControl(f, editable[f.key], record?.id ?? 'record'))
       .join('');
 
@@ -569,14 +607,23 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
     if (form && record) {
       form.addEventListener('input', () => {
         const values = readForm(form, section, record);
+        /*
+         * What a draft is depends on what a publish writes.
+         *
+         * A single-file section publishes the whole list, so its draft is the
+         * list. An article publishes one record to one file, so its draft is
+         * that record — storing the list here made the draft an array, and the
+         * first publish of an edit would have written an array into an article.
+         */
+        const perRecord = section.records.some((r) => r.path);
         if (section.kind === 'object') {
           drafts.set(section.id, values);
-          persistDrafts();
+        } else if (perRecord) {
+          drafts.set(section.id, values);
         } else {
-          const list = section.records.map((r) => (r.id === record.id ? values : r.fields));
-          drafts.set(section.id, list);
-          persistDrafts();
+          drafts.set(section.id, section.records.map((r) => (r.id === record.id ? values : r.fields)));
         }
+        persistDrafts();
         updatePreview(section, record);
       });
     }
@@ -802,7 +849,17 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
         section.id === 'articles'
           ? pending ?? recordToPublish?.fields
           : pending ?? currentContent(section);
-      const content = section.id === 'articles' && raw ? foldNested(raw as Record<string, unknown>) : raw;
+      /*
+       * An article's identity is its file: the path is built from the record id,
+       * and the validator requires the record's own slug to match. The slug is
+       * set here rather than shown in the form, because renaming it would move
+       * the file and change a published URL — a separate, deliberate operation
+       * this editor does not offer yet.
+       */
+      const content =
+        section.id === 'articles' && raw
+          ? { ...foldNested(raw as Record<string, unknown>), slug: recordToPublish?.id }
+          : raw;
 
       if (section.id === 'articles' && !content) {
         if (statusEl) {
@@ -876,7 +933,25 @@ export async function renderSiteEditor(panel: HTMLElement): Promise<void> {
                 void restorePublish(button.dataset.editorUndo ?? '', statusEl, section);
               });
           }
+          /*
+           * The status is written above and then read by `draw()`'s replacement
+           * of the panel. The result is put back afterwards so the sentence Leo
+           * needs — including the undo button — survives the redraw.
+           */
+          const reported = statusEl?.innerHTML ?? '';
+          const reportedClass = statusEl?.className ?? '';
           draw();
+          const after = panel.querySelector<HTMLElement>('[data-editor-status]');
+          if (after && reported) {
+            after.className = reportedClass;
+            after.innerHTML = reported;
+            after.querySelector<HTMLButtonElement>('[data-editor-undo]')?.addEventListener('click', (event) => {
+              const button = event.currentTarget as HTMLButtonElement;
+              button.disabled = true;
+              button.textContent = 'Restoring…';
+              void restorePublish(button.dataset.editorUndo ?? '', after, sectionById(section.id));
+            });
+          }
           return;
         }
 

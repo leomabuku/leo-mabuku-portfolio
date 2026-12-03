@@ -1823,3 +1823,17 @@ body.studio-sheet-open { overflow: hidden; }
 }
 
 .studio-switch-text { font-size: 0.86rem; color: var(--st-text); }
+
+/*
+ * Long article bodies get a monospace editor.
+ *
+ * Prose fields are HTML, and HTML is read by its indentation and its tags. A
+ * proportional font hides both, which is how a missing closing tag gets found by
+ * the validator instead of by eye.
+ */
+.studio-field textarea[data-long-text] {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  min-height: 16rem;
+}

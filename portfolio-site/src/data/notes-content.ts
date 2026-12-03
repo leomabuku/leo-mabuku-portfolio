@@ -6,12 +6,14 @@
  * every publish already records a revision. Storing it in D1 would mean two
  * sources of truth for one page and a build that depends on a network call.
  *
- * The files are discovered rather than imported one by one. A hand-maintained
- * list of imports meant that creating an article needed a code change in this
- * file as well as a new JSON file, which is exactly the kind of two-step that
- * fails at the second step. With `import.meta.glob` the folder is the list: drop
- * a record in, it appears; archive a record, it goes.
+ * The list of files is generated, not written by hand — see
+ * `_index.generated.ts`. `import.meta.glob` would be tidier, but it only exists
+ * inside Astro's transform: the Cloudflare Functions bundle is built by a plain
+ * bundler, where it is `undefined` at runtime and takes every API route down with
+ * it. Static imports from a generated file work in Astro, in the Functions
+ * bundle and in the test runner alike.
  */
+import { records } from '../content/notes/_index.generated';
 
 export interface Waypoint {
   date: string;
@@ -89,13 +91,6 @@ export function toIsoDate(human: string): string {
   return new Date(parsed).toISOString().slice(0, 10);
 }
 
-type Loader = () => Promise<unknown>;
-
-const files = import.meta.glob('../content/notes/*.json', { eager: true }) as Record<
-  string,
-  { default: Omit<ArticleRecord, 'isoDate'> }
->;
-
 /**
  * The articles, in the order their records declare.
  *
@@ -104,10 +99,9 @@ const files = import.meta.glob('../content/notes/*.json', { eager: true }) as Re
  * the sequence is set once, in the records, rather than re-derived by date at
  * each call site.
  */
-export const articles: ArticleRecord[] = Object.entries(files)
-  .map(([, module]) => module.default)
-  .sort((a, b) => a.order - b.order)
-  .map((record) => ({ ...record, isoDate: toIsoDate(record.published) }));
+export const articles: ArticleRecord[] = (records as unknown as Array<Omit<ArticleRecord, 'isoDate'>>)
+  .map((record) => ({ ...record, isoDate: toIsoDate(record.published) }))
+  .sort((a, b) => a.order - b.order);
 
 /** Everything the public site shows. Archived articles are excluded. */
 export const publishedArticles: ArticleRecord[] = articles.filter((article) => !article.archived);
