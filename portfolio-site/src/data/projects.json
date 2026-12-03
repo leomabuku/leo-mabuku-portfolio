@@ -779,56 +779,86 @@
   {
     "slug": "portfolio-website",
     "name": "Portfolio Website",
-    "shortDescription": "This site: an Astro build with a case study for every project, deployed on Cloudflare Pages.",
+    "shortDescription": "This site, and the private control centre behind it: an editor that commits, an assistant that reads the real code, and analytics that would rather show a gap than a guess.",
     "category": [
       "Web",
       "Astro",
-      "Personal Brand"
+      "TypeScript",
+      "Product Engineering"
     ],
     "type": "Live web project",
     "status": "Live",
     "year": "2026",
-    "featured": false,
+    "featured": true,
     "role": "Designer & Developer",
     "technologies": [
       "Astro",
       "TypeScript",
-      "CSS",
+      "Cloudflare Pages",
+      "Cloudflare D1",
+      "GitHub API",
       "GitHub Actions",
-      "Cloudflare Pages"
+      "Google Search Console",
+      "Workers AI / OpenRouter"
     ],
     "repository": "https://github.com/leomabuku/leo-mabuku-portfolio",
     "repositoryVisibility": "public",
-    "liveDemo": "https://leo-mabuku-portfolio.pages.dev",
+    "liveDemo": "https://leomabuku.me",
     "cover": "/leo-mabuku-portrait.png",
     "coverAlt": "Black-and-white portrait used in Leo Mabuku’s portfolio",
-    "problem": "A repository list alone does not communicate technical decisions, entrepreneurial experience or professional direction.",
-    "solution": "A structured portfolio that presents verified project evidence, case studies, experience and contact paths through a distinctive editorial identity.",
+    "problem": "A portfolio shows the decision, never the reasoning behind it. The interesting engineering — how content is edited safely, how a model is kept from inventing facts about the code, how analytics stays honest — is invisible by construction, and a screenshot cannot carry it.",
+    "solution": "A two-part system: a pre-rendered public site served from the edge, and a private Studio behind GitHub OAuth where every edit is a versioned commit, every AI proposal is reviewed as a preview of the real page, and every measurement states how it was obtained or says it was not measured at all.",
     "contributions": [
-      "Designed the content model and multi-page information architecture.",
-      "Implemented responsive pages, metadata, accessibility support and automated repository refresh.",
-      "Added Google ownership verification and submitted the generated sitemap for discovery.",
-      "Deployed through GitHub and Cloudflare Pages."
+      "Designed the structured content model and the generated article index, so the site, the Studio and the Functions bundle all read one source of truth.",
+      "Built the Studio: GitHub OAuth restricted to one account, a site editor that commits to the repository, media, history and rollback, and a settings page of live binding checks.",
+      "Built the assistant: a repository map narrowed per question, four modes enforced in the route rather than the prompt, and read-only modes that cannot produce a publishable proposal.",
+      "Implemented privacy-first analytics: no IP, no cookie, no user-agent string, a visitor hash that rotates daily, and an explicit \\u201cnot measured\\u201d basis for uptime.",
+      "Integrated Google Search Console as a separate source, reported beside the site\\u2019s own numbers and never added to them.",
+      "Wrote the test suites that found the real defects: 714 tests across 44 files, including the live checks that found two sitemap bugs a stub could not."
     ],
     "features": [
-      "Responsive multi-page site",
-      "Structured project case studies",
-      "SEO, sitemap and structured data",
-      "Google Search Console verification",
-      "Automated GitHub refresh",
-      "Reduced-motion support"
+      "Pre-rendered Astro site on Cloudflare Pages",
+      "Private Studio with owner-only GitHub OAuth",
+      "Content editor that commits, with history and undo",
+      "Repository-aware AI assistant with four enforced modes",
+      "Visual previews of proposed changes on the real page",
+      "Privacy-first analytics with daily-rotating hashes",
+      "Technical health with declared measurement bases",
+      "Search Console as its own, separate source",
+      "Generated CV that fails the build if it drifts",
+      "Scheduled content refresh from GitHub"
     ],
-    "challenges": [],
+    "challenges": [
+      {
+        "title": "Enforcing a mode instead of describing it",
+        "description": "Telling a model it is in read-only mode is a request, not a guarantee. The publish route now refuses any proposal from a research, analysis or planning turn with a 403, and a test asserts it, so a model that ignores its instructions produces text rather than a change."
+      },
+      {
+        "title": "Measurement that cannot flatter itself",
+        "description": "An uptime figure derived from the Worker's own successful requests would read 100% through an outage nobody was present for. The screen reports no figure, names the reason, and points at the scheduled check that could make it real. Every reading carries one of four bases: measured, sampled, scheduled or unavailable."
+      },
+      {
+        "title": "Two sitemap bugs a stub could not find",
+        "description": "The crawl treated a page as a child sitemap because the generated file was named sitemap-0.xml, then crawled absolute production URLs while checking a local build and reported twenty-eight broken links that were one unreachable host. Both were found by running the check against a real server, and unreachable is now a separate outcome from broken."
+      },
+      {
+        "title": "Byte-identical round trips",
+        "description": "Article prose is stored as finished HTML. Opening an article and publishing it must reproduce the file exactly, or every save rewrites an indexed page. A test asserts the round trip for every article."
+      }
+    ],
     "lessons": [
-      "Portfolio storytelling",
-      "Astro content architecture",
-      "Responsive editorial design",
-      "Static deployment"
+      "Safety is an outcome, not an instruction",
+      "Measurements need a stated basis",
+      "Privacy choices cost features, and the cost is worth naming",
+      "Live checks find what unit tests cannot"
     ],
     "plannedFeatures": [
-      "Custom domain",
-      "Additional verified project screenshots"
+      "Scheduled uptime verification from outside the site",
+      "Opportunity pipeline for incoming work",
+      "Native Android client against the same API"
     ],
-    "evidence": "This site is an Astro project deployed on Cloudflare Pages, with a case study for every project, a generated sitemap and Search Console verification."
+    "evidence": "The site is public and every claim here is checkable: the case studies, the notes and the CV are generated from the same records, the Studio is visible only at /studio behind owner-only GitHub OAuth, and the test suite (714 tests, 44 files) runs on every push and every pull request.",
+    "updatedOn": "2026-12-03",
+    "updateSummary": "Added the technical health screen: response-time histograms, Core Web Vitals, and a sitemap crawl that distinguishes a broken page from an unreachable host."
   }
 ]

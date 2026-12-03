@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { projects } from '../src/data/site';
+import { projectSchema, projects } from '../src/data/site';
 
 describe('curated portfolio data', () => {
   it('uses unique project slugs', () => {
@@ -53,5 +53,26 @@ describe('curated portfolio data', () => {
       expect(item.alt.trim().length).toBeGreaterThan(10);
       expect(item.caption.trim().length).toBeGreaterThan(20);
     });
+  });
+});
+
+/**
+ * `updatedOn` is formatted by Intl on the case study page. A human-written date
+ * there builds a page whose date reads "Invalid time value" — the build stays
+ * green, so nothing catches it but this.
+ */
+describe('the updated date on a case study', () => {
+  it('is an ISO date for every project that has one', () => {
+    for (const project of projects) {
+      if (!project.updatedOn) continue;
+      expect(project.updatedOn, project.slug).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(Number.isNaN(Date.parse(`${project.updatedOn}T00:00:00`)), project.slug).toBe(false);
+    }
+  });
+
+  it('refuses a human-written date at the schema, not at the formatter', () => {
+    const base = projects[0];
+    const result = projectSchema.safeParse({ ...base, updatedOn: '3 December 2026' });
+    expect(result.success).toBe(false);
   });
 });

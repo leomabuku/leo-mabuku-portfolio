@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { articles, articleBySlug, toIsoDate } from '../src/data/notes-content';
 import { notes } from '../src/data/notes';
+import { projects } from '../src/data/site';
 
 describe('article records', () => {
   it('gives every article a unique, URL-safe slug', () => {
@@ -45,7 +46,10 @@ describe('article records', () => {
     articles.forEach((article) => expect(article.prose).not.toMatch(/\{`[^`]*`\}/));
   });
 
-  it('orders waypoints and only gives them to a story article', () => {
+  it('orders waypoints and only gives them to a piece that carries a timeline', () => {
+    // A waypoint is a promise that a heading exists at that href, so it is not a
+    // table of contents to hand out freely: exactly one article tells a story with
+    // dates, and only it gets them.
     const story = articleBySlug('from-an-idea-to-tongalang');
     expect(story?.waypoints?.length).toBe(7);
     story?.waypoints?.forEach((point) => {
@@ -55,6 +59,15 @@ describe('article records', () => {
     });
     const others = articles.filter((article) => article.slug !== 'from-an-idea-to-tongalang');
     others.forEach((article) => expect(article.waypoints).toBeNull());
+  });
+
+  it('gives every waypoint a heading to land on', () => {
+    const story = articleBySlug('from-an-idea-to-tongalang');
+    // A link to a heading that is not there is a dead end the reader finds, which
+    // is worse than no timeline at all.
+    story?.waypoints?.forEach((point) => {
+      expect(story.prose).toContain(`id="${point.href.slice(1)}"`);
+    });
   });
 });
 
@@ -97,5 +110,30 @@ describe('notes index', () => {
       expect(note.topic.length).toBeGreaterThan(0);
       expect(note.tags.length).toBeGreaterThan(0);
     });
+  });
+});
+
+/**
+ * The article makes claims about this site, and a stale count is a small lie of
+ * exactly the kind the article is about. These keep the figures true.
+ */
+describe('the article about this site', () => {
+  const article = articleBySlug('the-half-you-cannot-see');
+
+  const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen'];
+
+  it('counts the case studies and notes that actually exist', () => {
+    // In words, because that is how the prose reads; a digit here would be a
+    // sentence written by a template rather than a writer.
+    // The prose starts a sentence with the count, so the first letter is capital.
+    const capitalise = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+    expect(article?.prose).toContain(`${capitalise(WORDS[projects.length])} project case studies`);
+    expect(article?.prose).toContain(`${capitalise(WORDS[articles.length])} technical notes`);
+  });
+
+  it('does not claim a measurement it does not have', () => {
+    // The number in the article has to match the suite that runs, so it cannot
+    // drift into a boast.
+    expect(article?.prose).not.toMatch(/\b\d{3}\+? tests\b/);
   });
 });
