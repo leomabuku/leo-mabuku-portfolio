@@ -765,6 +765,7 @@ export async function runChain<T>(
     /** Pre-ordered models for this task, from chainForTask. */
     order?: ModelSpec[];
     task?: TaskProfile;
+    deadline?: number;
   },
   call: (config: AiConfig, spec: ModelSpec) => Promise<T | ChatFailure>,
   onUsed?: (spec: ModelSpec) => Promise<void>
@@ -810,7 +811,7 @@ export async function runChain<T>(
   let called = 0;
 
   for (const { config, spec } of entries) {
-    if (called >= 5 || Date.now() - started > 110000) break;
+    if (called >= 5 || Date.now() - started > 110000 || (seed.deadline && Date.now() >= seed.deadline - 1000)) break;
     const health = env.STUDIO_CACHE ? await env.STUDIO_CACHE.get(`ai-unhealthy:${spec.id}`).catch(() => null) : null;
     if (health && seed.preferredId !== spec.id && seed.preferredId !== spec.model) {
       attempts.push({ id: spec.id, label: spec.label, error: 'Skipped after a recent provider failure (15 minute cooldown).' }); continue;
@@ -900,8 +901,11 @@ export async function completeChat(
   ai: AiConfig,
   system: string,
   messages: ChatMessage[],
-  images: ChatImage[] = []
+  images: ChatImage[] = [],
+  timeoutMs = 45000
 ): Promise<ChatResult> {
+  const timeout = Math.max(1, Math.min(45000, timeoutMs));
+  const signal = AbortSignal.timeout(timeout);
   const jsonHint = '\n\nRespond with a single JSON object only. No prose, no code fences.';
   const configuredMax = Number.parseInt(ai.maxTokens ?? '', 10);
   const openAiMaxTokens =
@@ -937,7 +941,7 @@ export async function completeChat(
       const callOpenAiStyle = (useJsonMode: boolean) =>
         fetch(endpoint, {
           method: 'POST',
-          signal: AbortSignal.timeout(45000),
+          signal,
           headers: {
             Authorization: `Bearer ${ai.key}`,
             'Content-Type': 'application/json',
@@ -994,7 +998,7 @@ export async function completeChat(
       let raw: unknown;
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        raw = await Promise.race([ai.runner(ai.model, payload), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Workers AI timed out')), 45000); })]);
+        raw = await Promise.race([ai.runner(ai.model, payload), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Workers AI timed out')), timeout); })]);
       } catch (error) {
         const message = (error as Error)?.message || String(error);
         return {
@@ -1037,7 +1041,7 @@ export async function completeChat(
       });
       const res = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
-        signal: AbortSignal.timeout(45000),
+        signal,
         headers: {
           'x-api-key': ai.key,
           'anthropic-version': '2023-06-01',
@@ -1070,7 +1074,7 @@ export async function completeChat(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ai.model)}:generateContent`,
       {
         method: 'POST',
-        signal: AbortSignal.timeout(45000),
+        signal,
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': ai.key },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system + jsonHint }] },

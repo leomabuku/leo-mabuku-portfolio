@@ -1,5 +1,5 @@
 import { boundedText } from './_web';
-import { providerSearch, webEnabled, type WebEnv } from './_web-providers';
+import { providerSearch, webEnabled, webFailure, SEARCH_PROVIDERS, type WebEnv } from './_web-providers';
 /** Shared web search for every model. Structured APIs lead when explicitly
  * enabled; the bounded key-free HTML reader remains best-effort fallback. */
 
@@ -15,6 +15,7 @@ export interface SearchOutcome {
   results: SearchResult[];
   error?: string;
   provider?: string;
+  attempts?: Array<{ provider: string; status: string }>;
 }
 
 const ENDPOINT = 'https://html.duckduckgo.com/html/';
@@ -72,17 +73,17 @@ export function parseResults(html: string): SearchResult[] {
 }
 
 /** Runs a search. Returns at most six results, or the reason there were none. */
-async function htmlSearch(query: string): Promise<SearchOutcome> {
+async function htmlSearch(query: string, timeoutMs = TIMEOUT_MS): Promise<SearchOutcome> {
   const cleaned = query.replace(/\s+/g, ' ').trim().slice(0, 300);
   if (!cleaned) return { ok: false, query: cleaned, results: [], error: 'empty query' };
 
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => abort.abort(), timeoutMs);
 
   try {
     const res = await fetch(`${ENDPOINT}?q=${encodeURIComponent(cleaned)}`, {
       method: 'GET',
-      redirect: 'error',
+      redirect: 'manual',
       headers: {
         // The page differs for unknown clients; a browser UA gets the plain HTML.
         'User-Agent':
@@ -114,13 +115,17 @@ export async function webSearch(query: string, env: WebEnv = {}): Promise<Search
   const cleaned = query.replace(/\s+/g, ' ').trim().slice(0, 240);
   // Defense in depth for callers outside the tool loop too.
   if (!cleaned || /@|bearer\s|sk-[\w-]+|api[_ -]?key|password|secret|token\s*[:=]|memory|conversation|transcript/i.test(cleaned)) return { ok: false, query: '(refused)', results: [], error: 'Use a standalone public topic, never credentials or private context.' };
-  for (const provider of ['brave', 'searchapi'] as const) {
+  const deadline = Date.now() + 12000;
+  const attempts: Array<{ provider: string; status: string }> = [];
+  for (const provider of SEARCH_PROVIDERS) {
+    if (Date.now() >= deadline - 250) break;
     if (!webEnabled(env, provider)) continue;
-    try { const results = await providerSearch(provider, cleaned, env); if (results.length) return { ok: true, query: cleaned, results, provider }; }
-    catch { /* No raw provider errors, credentials or request URLs in the model prompt. */ }
+    try { const results = await providerSearch(provider, cleaned, env, deadline - Date.now()); if (results.length) return { ok: true, query: cleaned, results, provider, attempts: [...attempts, { provider, status: 'Working' }] }; attempts.push({ provider, status: 'No usable results' }); }
+    catch(error) { attempts.push({ provider, status: webFailure(error) }); }
   }
-  const result = await htmlSearch(cleaned);
-  return { ...result, provider: 'duckduckgo-html' };
+  if (Date.now() >= deadline - 250) return { ok: false, query: cleaned, results: [], attempts, error: 'Search time budget reached. Try again or narrow the topic.' };
+  const result = await htmlSearch(cleaned, Math.min(TIMEOUT_MS, deadline - Date.now()));
+  return { ...result, provider: 'duckduckgo-html', attempts };
 }
 
 /** The system-prompt block for a search outcome. Always says what happened. */

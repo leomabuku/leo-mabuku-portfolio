@@ -27,14 +27,18 @@ export function safeSearchQuery(raw: unknown): string | null {
   return query;
 }
 export interface ToolRead { type: string; target: string; text: string; page?: PageRead }
-export async function executeReads(raw: unknown, commit: string | null, env: AiEnv, allowedUrls: Set<string> = new Set()): Promise<ToolRead[]> {
+export async function executeReads(raw: unknown, commit: string | null, env: AiEnv, allowedUrls: Set<string> = new Set(), webAllowed = true, deadline = Infinity): Promise<ToolRead[]> {
   if (!Array.isArray(raw)) return [];
   const results: ToolRead[] = [];
   for (const entry of raw.slice(0, 3)) {
     if (!entry || typeof entry !== 'object') continue;
+    const requiredMs = entry.type === 'read_page' ? 55000 : entry.type === 'search' ? 23000 : 17000;
+    if (Date.now() + requiredMs > deadline) { results.push({ type: String(entry.type), target: '(time budget)', text: 'Read not started: response time budget is nearly used. Answer with existing evidence and disclose the gap.' }); continue; }
+    if (!webAllowed && ['search', 'read_page'].includes(entry.type)) { results.push({ type: entry.type, target: '(web disabled)', text: 'Public web tools are off for this message. Do not claim a search or page read ran.' }); continue; }
     if (entry.type === 'read_repository' && Array.isArray(entry.paths)) {
       for (const path of entry.paths.slice(0, 3)) {
         if (typeof path !== 'string') continue;
+        if (Date.now() + 17000 > deadline) break;
         results.push({ type: entry.type, target: path, text: await readRepositoryFile(path, commit, env) });
       }
     } else if (entry.type === 'search') {

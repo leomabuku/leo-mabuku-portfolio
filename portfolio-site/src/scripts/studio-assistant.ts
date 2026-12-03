@@ -131,10 +131,10 @@ async function uploadImage(base64: string, filename: string): Promise<string | n
 }
 
 const SUGGESTIONS = [
-  'Change my status line to "Building SmartWater Zambia" and keep everything else.',
-  'Tighten the intro paragraph so it reads more like an engineer and less like a CV.',
-  'Add a note page about what I learned shipping the TongaLang installer.',
-  'Review the SmartWater case study and distinguish the physical sensor from simulated tanks.',
+  'Suggest improvements to my homepage',
+  'Research current web development trends',
+  'Help me plan a new technical note',
+  'Review the SmartWater case study',
 ];
 
 function escapeHtml(str: string): string {
@@ -238,6 +238,7 @@ function previewProposal(file: ProposedChange): string | null {
 
 export interface AssistantHandle {
   mount(container: HTMLElement): Promise<void>;
+  continueBuild(id: string): void;
 }
 
 export function createAssistant(): AssistantHandle {
@@ -246,6 +247,9 @@ export function createAssistant(): AssistantHandle {
   let taskId: string | undefined;
   let library: { refresh(): Promise<void> } | null = null;
   let busy = false;
+  let webMode = 'auto';
+  let draft = '';
+  let activeContainer: HTMLElement | null = null;
   /** Staged files for the next message. */
   let pending: Attachment[] = [];
   interface ProviderOption {
@@ -591,7 +595,7 @@ export function createAssistant(): AssistantHandle {
         : `${spec.blurb} Changes are refused by the server, not just by the prompt.`;
     }
     if (input) {
-      input.placeholder = mode === 'auto' ? 'Ask, plan or describe a change. Auto will choose the mode and model.' : modeSpec().canChange
+      input.placeholder = mode === 'auto' ? 'Message your assistant…' : modeSpec().canChange
         ? 'Ask for a change, for example: rewrite the SmartWater summary in one clearer sentence.'
         : 'Ask a question, for example: where does the contact form send submissions?';
     }
@@ -601,13 +605,9 @@ export function createAssistant(): AssistantHandle {
     if (entries.length === 0) {
       return `
         <div class="studio-assistant-empty">
-          <p class="studio-eyebrow">Leo Studio Assistant</p>
-          <h3>${modeSpec().canChange ? 'Tell me what to change on the site.' : 'Ask me about the site.'}</h3>
-          <p class="studio-muted">${
-            modeSpec().canChange
-              ? 'Describe the edit in plain language. I read the real project and note data, draft the exact files, and show you every line before anything reaches GitHub.'
-              : 'I read the repository and the analytics and answer from what I find. Nothing can be changed in this mode, so nothing can be published by accident.'
-          }</p>
+          <div class="studio-agent-mark" aria-hidden="true"><i class="ph ph-sparkle"></i></div>
+          <h3>What are we working on?</h3>
+          <p class="studio-muted">Explore an idea, research the web or improve your site.<br>Changes always come back to you for review.</p>
           <div class="studio-suggestions">
             ${SUGGESTIONS.map((s) => `<button type="button" data-suggestion="${escapeHtml(s)}">${escapeHtml(s)}</button>`).join('')}
           </div>
@@ -623,12 +623,9 @@ export function createAssistant(): AssistantHandle {
           <div class="studio-msg assistant">
             <div class="studio-msg-body">
               ${entry.content ? `<div class="studio-markdown">${renderAssistantMarkdown(entry.content)}</div>` : ''}
-              ${entry.mode ? `<p class="studio-answered-by">${escapeHtml(entry.mode)}${entry.routing ? ` · ${escapeHtml(entry.routing.reason)}` : ''}</p>` : ''}
+              <details class="studio-response-details"><summary>Sources & run details</summary>${entry.mode ? `<p class="studio-answered-by">${escapeHtml(entry.mode)}${entry.routing ? ` · ${escapeHtml(entry.routing.reason)}` : ''}</p>` : ''}
               ${(entry.live ?? []).map(page => `<p class="studio-source-read">${page.ok ? 'Checked' : 'Could not read'} ${escapeHtml(page.url)} · ${escapeHtml(page.checkedAt)}${page.error ? ' · ' + escapeHtml(page.error) : ''}</p>`).join('')}
               ${(entry.toolReads ?? []).map(read => `<p class="studio-source-read">${escapeHtml(read.type)}: ${escapeHtml(read.target)}${read.page && !read.page.ok ? ' (read failed)' : ''}</p>`).join('')}
-              ${(entry.artifacts ?? []).map((a, ai) => `<button type="button" class="studio-btn secondary" data-artifact="${index}:${ai}">Download ${escapeHtml(a.name)} (${escapeHtml(a.format)})</button>`).join('')}
-              ${entry.imageRequest ? `<div class="studio-image-request"><p>Image brief: ${escapeHtml(entry.imageRequest.prompt)}</p><button type="button" class="studio-btn secondary" data-generate-image="${index}">Generate image with Workers AI</button><small>Uses your Workers AI allocation. If your account allows paid overage, charges may apply. Generated media is not placed on a page.</small><p role="status" data-image-status="${index}"></p></div>` : ''}
-              ${entry.generatedImage ? `<figure><img class="studio-generated-image" src="${escapeHtml(entry.generatedImage.url)}" alt="AI-generated image from the requested brief"/><figcaption>AI-generated · <a href="${escapeHtml(entry.generatedImage.url)}" download="${escapeHtml(entry.generatedImage.name)}">Download image</a></figcaption></figure>` : ''}
               ${entry.answeredBy ? `<p class="studio-answered-by"><i class="ph ph-cpu" aria-hidden="true"></i> ${escapeHtml(entry.answeredBy)}${entry.fellBack ? ' · answered after switching from a model that did not respond' : ''}</p>` : ''}
               ${
                 entry.searched
@@ -639,13 +636,19 @@ export function createAssistant(): AssistantHandle {
                     }</p>`
                   : ''
               }
+              ${renderEvidence(entry)}</details>
+              ${(entry.live ?? []).some(p => !p.ok) || entry.evidence?.problems.length ? '<p class="studio-source-gap">Some source checks were unavailable. Open Sources & run details for the gaps.</p>' : ''}
               ${entry.error ? `<div class="studio-alert"><p class="studio-error" style="margin:0;">${escapeHtml(entry.error)}</p>${entry.hint ? `<p class="studio-muted" style="margin:0.5rem 0 0;font-size:0.84rem;">${escapeHtml(entry.hint)}</p>` : ''}</div>` : ''}
               ${
                 entry.notice
                   ? `<p class="studio-notice is-info" style="margin:0.6rem 0 0;">${escapeHtml(entry.notice)}</p>`
                   : ''
               }
-              ${renderEvidence(entry)}
+
+              ${(entry.artifacts ?? []).map((a, ai) => `<button type="button" class="studio-btn secondary" data-artifact="${index}:${ai}">Download ${escapeHtml(a.name)} (${escapeHtml(a.format)})</button>`).join('')}
+              ${entry.imageRequest ? `<div class="studio-image-request"><p>Image brief: ${escapeHtml(entry.imageRequest.prompt)}</p><button type="button" class="studio-btn secondary" data-generate-image="${index}">Generate image with Workers AI</button><small>Uses your Workers AI allocation. If your account allows paid overage, charges may apply. Generated media is not placed on a page.</small><p role="status" data-image-status="${index}"></p></div>` : ''}
+              ${entry.generatedImage ? `<figure><img class="studio-generated-image" src="${escapeHtml(entry.generatedImage.url)}" alt="AI-generated image from the requested brief"/><figcaption>AI-generated · <a href="${escapeHtml(entry.generatedImage.url)}" download="${escapeHtml(entry.generatedImage.name)}">Download image</a></figcaption></figure>` : ''}
+
               ${renderFindings(entry, index)}
               ${renderPreview(entry, index)}
               ${renderSuggestions(entry, index)}
@@ -748,7 +751,7 @@ export function createAssistant(): AssistantHandle {
       body: JSON.stringify({
         provider: selection.provider ?? undefined,
         model: selection.model ?? undefined,
-        mode, sessionId, taskId,
+        mode, sessionId, taskId, webMode,
         messages: entries
           .filter((e) => !e.applied)
           .slice(-10)
@@ -774,6 +777,7 @@ export function createAssistant(): AssistantHandle {
           search?: { ran: boolean; query: string; results: number; error?: string } | null;
           mode?: { id: string; label: string; canChange: boolean };
           routing?: ChatEntry['routing']; artifacts?: TextArtifact[]; imageRequest?: ChatEntry['imageRequest']; live?: ChatEntry['live']; toolReads?: ChatEntry['toolReads'];
+          learnedPreference?: { text: string } | null;
           evidence?: Evidence;
           notice?: string | null;
           findings?: ChatEntry['findings'];
@@ -796,6 +800,7 @@ export function createAssistant(): AssistantHandle {
       });
       return;
     }
+    if (data.learnedPreference) addNotice(container, `Preference remembered: ${data.learnedPreference.text}. Manage or forget it in Settings.`, 'ok');
     if (selection.model) clearFailure(selection.model);
 
     entries.push({
@@ -828,10 +833,11 @@ export function createAssistant(): AssistantHandle {
       content: text.trim() || (images.length ? 'Replace the hero portrait with this image.' : 'Use the attached file.'),
       attachments,
     });
-    pending = [];
+    pending = []; draft = '';
     render(container, true);
     try {
       await postChat(container);
+    } catch { entries.push({ role: 'assistant', content: '', error: 'The request was interrupted. Your message is still here. Please retry.', hint: 'If this repeats, run Test connection from the conversations sidebar.' });
     } finally {
       busy = false;
       render(container); renderModeBar(container); renderPicker(container);
@@ -842,6 +848,8 @@ export function createAssistant(): AssistantHandle {
   function render(container: HTMLElement, thinking = false) {
     const transcript = container.querySelector<HTMLElement>('[data-assistant-transcript]');
     if (!transcript) return;
+    const follow = thinking || transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 120;
+    const previousTop = transcript.scrollTop;
     transcript.innerHTML = renderChat();
     if (thinking) {
       transcript.insertAdjacentHTML(
@@ -849,7 +857,7 @@ export function createAssistant(): AssistantHandle {
         `<div class="studio-msg assistant"><div class="studio-msg-body studio-thinking"><span></span><span></span><span></span> Checking sources and preparing the answer…</div></div>`
       );
     }
-    transcript.scrollTop = transcript.scrollHeight;
+    transcript.scrollTop = follow ? transcript.scrollHeight : previousTop;
     bind(container);
     bindFindings(container);
   }
@@ -1085,23 +1093,11 @@ export function createAssistant(): AssistantHandle {
     container.innerHTML = `
       <div class="studio-assistant">
         <header class="studio-assistant-head">
-          <div>
-            <h2 style="margin:0;">Assistant</h2>
-            <p class="studio-muted" style="margin:0.25rem 0 0;font-size:0.86rem;" data-assistant-status>Checking model connection…</p>
-            <p class="studio-muted" style="margin:0.35rem 0 0;font-size:0.8rem;" data-map-status></p>
-            <p class="studio-keys-warn" data-assistant-keys hidden></p>
-
-          </div>
-          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-            <button type="button" class="studio-btn secondary" data-assistant-check title="Send a one-line test prompt to the configured model">
-              <i class="ph ph-plugs-connected" aria-hidden="true"></i><span>Test connection</span>
-            </button>
-            <button type="button" class="studio-btn secondary" data-assistant-reset title="Start a new conversation">
-              <i class="ph ph-arrow-counter-clockwise" aria-hidden="true"></i><span>New chat</span>
-            </button>
-          </div>
+          <div class="studio-chat-heading"><button type="button" class="studio-icon-btn" data-open-history aria-label="Open conversations"><i class="ph ph-sidebar-simple" aria-hidden="true"></i></button><h2>Assistant <span class="studio-badge">Private</span></h2></div>
+          <div class="studio-chat-head-actions"><button type="button" class="studio-icon-btn" data-assistant-reset title="New chat" aria-label="New chat"><i class="ph ph-note-pencil" aria-hidden="true"></i></button><button type="button" class="studio-icon-btn" data-agent-settings title="Assistant settings" aria-label="Assistant settings"><i class="ph ph-sliders-horizontal" aria-hidden="true"></i></button></div>
         </header>
-        <div data-assistant-memory></div>
+        <details class="studio-agent-diagnostics" data-agent-diagnostics><summary>Connection & source status</summary><p data-assistant-status role="status">Checking configuration…</p><p data-map-status></p><p data-assistant-keys hidden></p><p class="studio-mode-hint" data-assistant-mode-hint></p><p class="studio-quota" data-assistant-quota></p><button type="button" class="studio-btn secondary" data-assistant-check>Test model connection</button></details>
+        <dialog class="studio-history-dialog" data-history-dialog aria-label="Conversations"><div data-assistant-history></div></dialog>
         <div class="studio-assistant-transcript" data-assistant-transcript aria-live="polite"></div>
         <div class="studio-attachment-tray" data-assistant-tray hidden></div>
         <form class="studio-assistant-composer" data-assistant-form>
@@ -1118,26 +1114,35 @@ export function createAssistant(): AssistantHandle {
           <textarea
             data-assistant-input
             rows="2"
-            placeholder="Ask for a change, for example: rewrite the SmartWater summary in one clearer sentence."
+            placeholder="Message your assistant…"
             aria-label="Message the site assistant"
           ></textarea>
           <div class="studio-composer-pickers">
             <div class="studio-model-picker" data-assistant-picker hidden><label><span class="studio-muted">Model</span><select data-assistant-model aria-label="AI model"></select></label></div>
             <div class="studio-mode-bar" data-assistant-modes></div>
+            <label class="studio-web-picker"><span>Web</span><select data-web-mode aria-label="Web tools"><option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option></select></label>
           </div>
           <button type="submit" class="studio-btn" data-assistant-send>
             <i class="ph ph-paper-plane-tilt" aria-hidden="true"></i><span>Send</span>
           </button>
         </form>
-        <p class="studio-mode-hint" data-assistant-mode-hint></p>
-        <p class="studio-quota" data-assistant-quota></p>
+        <p class="studio-chat-disclaimer">Review important details. Nothing is published without your approval.</p>
       </div>
     `;
 
+    activeContainer = container;
+    const webSelect = container.querySelector<HTMLSelectElement>('[data-web-mode]')!;
+    webSelect.value = webMode;
+    webSelect.onchange = () => { webMode = webSelect.value; };
+    const historyDialog = container.querySelector<HTMLDialogElement>('[data-history-dialog]')!;
+    container.querySelector<HTMLButtonElement>('[data-open-history]')!.onclick = () => historyDialog.showModal();
+    historyDialog.addEventListener('click', event => { if (event.target === historyDialog) historyDialog.close(); });
+    container.querySelector<HTMLButtonElement>('[data-agent-settings]')!.onclick = () => document.querySelector<HTMLButtonElement>('[data-studio-tab="settings"]')?.click();
     const statusEl = container.querySelector<HTMLElement>('[data-assistant-status]');
     const form = container.querySelector<HTMLFormElement>('[data-assistant-form]');
     const input = container.querySelector<HTMLTextAreaElement>('[data-assistant-input]');
     const reset = container.querySelector<HTMLButtonElement>('[data-assistant-reset]');
+    if (input) { input.value = draft; input.addEventListener('input', () => { draft = input.value; input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 200) + 'px'; }); }
 
     // Switching modes must not redraw the transcript: a half-written message and
     // the scroll position belong to Leo, not to the picker.
@@ -1299,7 +1304,7 @@ export function createAssistant(): AssistantHandle {
 
     reset?.addEventListener('click', () => {
       if (busy) return;
-      entries.length = 0; sessionId = crypto.randomUUID(); taskId = undefined;
+      entries.length = 0; sessionId = crypto.randomUUID(); taskId = undefined; draft = ''; if (input) input.value = '';
       selection = { provider: null, model: null }; setMode('auto');
       saveSelection(selection); renderModeBar(container); renderPicker(container);
       render(container);
@@ -1356,7 +1361,7 @@ export function createAssistant(): AssistantHandle {
     const mapStatus = container.querySelector<HTMLElement>('[data-map-status]');
     if (mapStatus) mapStatus.textContent = 'GitHub head and the published portfolio are checked automatically with each message. Sources show their check time.';
     library = bindAssistantMemory(container, chat => {
-      entries.length = 0; sessionId = chat.id; taskId = chat.taskId;
+      entries.length = 0; draft = ''; if (input) input.value = ''; sessionId = chat.id; taskId = chat.taskId;
       entries.push(...(chat.messages ?? []).map(m => ({ role: m.role, content: m.content, answeredBy: m.label, mode: m.mode, artifacts: m.artifacts, imageRequest: m.imageRequest, generatedImage: m.generatedImage })));
       render(container);
     }, () => busy);
@@ -1367,9 +1372,9 @@ export function createAssistant(): AssistantHandle {
       mapStatus.textContent = `Automatic source check ${at}: GitHub ${data.evidence.commit?.slice(0, 7) ?? 'unavailable'}${data.evidence.stale ? ' (freshness not confirmed)' : ''}; published portfolio ${data.live?.[0]?.ok ? 'read' : 'unavailable'}. Checked again for every message.`;
     }).catch(() => { if (mapStatus) mapStatus.textContent = 'Automatic source check unavailable. Each message retries and reports any gaps.'; });
 
-    bind(container);
-    container.querySelector<HTMLTextAreaElement>('[data-assistant-input]')?.focus();
+    render(container);
+    if (window.matchMedia?.('(min-width: 768px)')?.matches) container.querySelector<HTMLTextAreaElement>('[data-assistant-input]')?.focus();
   }
 
-  return { mount };
+  return { mount, continueBuild(id: string) { if (busy) return; activeContainer?.querySelector<HTMLButtonElement>('[data-assistant-reset]')?.click(); taskId = id; if (activeContainer?.isConnected) addNotice(activeContainer, 'Build goal loaded. Tell me what to work on next.'); } };
 }

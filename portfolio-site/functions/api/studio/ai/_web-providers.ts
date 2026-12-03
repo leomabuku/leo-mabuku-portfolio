@@ -5,10 +5,24 @@ export interface WebEnv extends StudioEnv {
   BRAVE_SEARCH_API_KEY?: string;
   SEARCHAPI_API_KEY?: string;
   FIRECRAWL_API_KEY?: string;
+  TAVILY_API_KEY?: string;
+  JINA_API_KEY?: string;
   STUDIO_WEB_PROVIDERS?: string;
   STUDIO_WEB_DAILY_LIMIT?: string;
 }
-export type SearchProvider = 'brave' | 'searchapi';
+export type SearchProvider = 'brave' | 'searchapi' | 'tavily' | 'jina';
+export const SEARCH_PROVIDERS: SearchProvider[] = ['brave', 'tavily', 'searchapi', 'jina'];
+export const WEB_KEYS = { brave: 'BRAVE_SEARCH_API_KEY', searchapi: 'SEARCHAPI_API_KEY', tavily: 'TAVILY_API_KEY', jina: 'JINA_API_KEY', firecrawl: 'FIRECRAWL_API_KEY' } as const;
+export function webFailure(error: unknown): string {
+  const message = error instanceof Error ? error.message : '';
+  const http = /HTTP (\d{3})/.exec(message);
+  if (http) return `HTTP ${http[1]}`;
+  if (/allowance|limit/.test(message)) return 'Local daily allowance reached or disabled';
+  if (/D1/.test(message)) return 'D1 binding required';
+  if (/enabled/.test(message)) return 'Key missing or provider disabled';
+  return 'Request failed or timed out';
+}
+
 /** Keys alone do not authorize consumption of an account's paid credits. */
 export function webEnabled(env: WebEnv, provider: string): boolean {
   return String(env.STUDIO_WEB_PROVIDERS ?? '').split(',').map(s => s.trim()).includes(provider);
@@ -30,15 +44,27 @@ function cleanResults(rows: Array<{ title?: unknown; url?: unknown; description?
     return [{ title: row.title.slice(0, 300), url: url.href, snippet: typeof row.description === 'string' ? row.description.slice(0, 1500) : '' }];
   }).slice(0, 6);
 }
-export async function providerSearch(provider: SearchProvider, query: string, env: WebEnv): Promise<SearchResult[]> {
-  const key = provider === 'brave' ? env.BRAVE_SEARCH_API_KEY : env.SEARCHAPI_API_KEY;
+export async function providerSearch(provider: SearchProvider, query: string, env: WebEnv, timeoutMs = 10000): Promise<SearchResult[]> {
+  const key = env[WEB_KEYS[provider]];
   if (!key?.trim() || !webEnabled(env, provider)) throw new Error('Provider not enabled');
   await reserveWebCall(env, provider);
+  if (provider === 'tavily' || provider === 'jina') {
+    const response = await fetch(provider === 'tavily' ? 'https://api.tavily.com/search' : `https://s.jina.ai/${encodeURIComponent(query)}`, {
+      method: provider === 'tavily' ? 'POST' : 'GET',
+      headers: { Authorization: `Bearer ${key.trim()}`, Accept: 'application/json', ...(provider === 'tavily' ? { 'Content-Type': 'application/json' } : { 'X-Token-Budget': '6000' }) },
+      ...(provider === 'tavily' ? { body: JSON.stringify({ query, search_depth: 'basic', max_results: 6, include_answer: false, include_raw_content: false, auto_parameters: false }) } : {}),
+      redirect: 'manual', signal: AbortSignal.timeout(Math.max(1, Math.min(timeoutMs, 10000))),
+    });
+    if (!response.ok) throw new Error(`${provider} HTTP ${response.status}`);
+    const body = JSON.parse(await boundedText(response, 150000));
+    const rows = provider === 'tavily' ? body.results : body.data;
+    return cleanResults(Array.isArray(rows) ? rows.map((r: { title?: unknown; url?: unknown; content?: unknown; description?: unknown }) => ({ title: r.title, url: r.url, description: r.content ?? r.description })) : []);
+  }
   const url = new URL(provider === 'brave' ? 'https://api.search.brave.com/res/v1/web/search' : 'https://www.searchapi.io/api/v1/search');
   url.searchParams.set('q', query);
   if (provider === 'brave') url.searchParams.set('count', '6');
   else url.searchParams.set('engine', 'google');
-  const response = await fetch(url.href, { headers: { Accept: 'application/json', ...(provider === 'brave' ? { 'X-Subscription-Token': key.trim() } : { Authorization: `Bearer ${key.trim()}` }) }, signal: AbortSignal.timeout(8000), redirect: 'error' });
+  const response = await fetch(url.href, { headers: { Accept: 'application/json', ...(provider === 'brave' ? { 'X-Subscription-Token': key.trim() } : { Authorization: `Bearer ${key.trim()}` }) }, signal: AbortSignal.timeout(Math.max(1, Math.min(timeoutMs, 8000))), redirect: 'manual' });
   // Never return provider bodies: they can echo request headers or secrets.
   if (!response.ok) throw new Error(`${provider} HTTP ${response.status}`);
   const body = JSON.parse(await boundedText(response, 150000));
@@ -60,7 +86,7 @@ export async function readWebPage(raw: string, env: WebEnv): Promise<PageRead> {
     const response = await fetch('https://api.firecrawl.dev/v2/scrape', {
       method: 'POST', headers: { Authorization: `Bearer ${env.FIRECRAWL_API_KEY.trim()}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ url: url.href, formats: ['markdown', 'links'], onlyMainContent: true, timeout: 12000 }),
-      redirect: 'error', signal: AbortSignal.timeout(15000),
+      redirect: 'manual', signal: AbortSignal.timeout(15000),
     });
     if (!response.ok) throw new Error(`Firecrawl HTTP ${response.status}`);
     const data = JSON.parse(await boundedText(response, 180000));

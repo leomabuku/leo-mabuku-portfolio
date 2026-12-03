@@ -115,34 +115,22 @@ async function renderOverview() {
     panelEl.innerHTML = '<p class="studio-muted">Unable to load overview.</p>';
     return;
   }
-  const { stats, integrations } = overviewData;
-  const badge = (on: boolean) =>
-    `<span class="studio-badge ${on ? 'ok' : ''}">${on ? 'Connected' : 'Not configured'}</span>`;
-
+  const { stats } = overviewData;
+  const analytics = stats.analytics;
   panelEl.innerHTML = `
-    <h2>Overview</h2>
+    <div class="studio-section-heading"><div><p class="studio-eyebrow">Your workspace</p><h2>Overview</h2></div></div>
+    <button type="button" class="studio-card studio-overview-analytics" data-open-analytics aria-label="Open full visitor analytics">
+      <div class="studio-section-heading"><strong>Site analytics</strong><span>Full report <i class="ph ph-arrow-up-right" aria-hidden="true"></i></span></div>
+      ${analytics ? `<div class="studio-analytics-numbers"><div><strong>${analytics.views.toLocaleString()}</strong><span>Page views</span></div><div><strong>${analytics.visitors.toLocaleString()}</strong><span>Daily unique visitors</span></div></div><p class="studio-muted">${escapeHtml(analytics.period)} · first-party site data</p>` : '<p class="studio-muted">Analytics unavailable. Open the report to check the database and collection status.</p>'}
+    </button>
     <div class="studio-grid">
-      <div class="studio-card">
-        <div class="label">Unread Messages</div>
-        <div class="value">${stats.unreadMessages}</div>
-      </div>
-      <div class="studio-card">
-        <div class="label">Total Messages</div>
-        <div class="value">${stats.totalMessages}</div>
-      </div>
-      <div class="studio-card">
-        <div class="label">D1 Database</div>
-        <div class="value" style="font-size:1.1rem;margin-top:0.6rem;">${badge(integrations.d1)}</div>
-      </div>
-    </div>
-    <h2>Integrations</h2>
-    <div class="studio-list">
-      <div class="studio-row"><div class="studio-row-head"><strong>GitHub OAuth (Owner-Only)</strong>${badge(integrations.githubOAuth)}</div></div>
-      <div class="studio-row"><div class="studio-row-head"><strong>Resend Email Delivery</strong>${badge(integrations.resend)}</div></div>
-      <div class="studio-row"><div class="studio-row-head"><strong>Cloudflare Turnstile</strong>${badge(integrations.turnstile)}</div></div>
-      <div class="studio-row"><div class="studio-row-head"><strong>KV Rate Limiting</strong>${badge(integrations.kvRateLimit)}</div></div>
-    </div>
-  `;
+      <button type="button" class="studio-card studio-overview-link" data-open-messages><div class="label">Unread messages</div><div class="value">${stats.unreadMessages}</div><span>Open inbox →</span></button>
+      <div class="studio-card"><div class="label">Total messages</div><div class="value">${stats.totalMessages}</div></div>
+      <button type="button" class="studio-card studio-overview-link" data-open-assistant><div class="label">Studio assistant</div><p>Research, plan and build</p><span>Start a conversation →</span></button>
+    </div>`;
+  panelEl.querySelector('[data-open-analytics]')?.addEventListener('click', () => void selectTab('visitors'));
+  panelEl.querySelector('[data-open-messages]')?.addEventListener('click', () => void selectTab('messages'));
+  panelEl.querySelector('[data-open-assistant]')?.addEventListener('click', () => void selectTab('assistant'));
 }
 
 async function renderMessages() {
@@ -302,10 +290,12 @@ async function renderProjects() {
   `;
 }
 
+let assistant: import('./studio-assistant').AssistantHandle | null = null;
 async function renderAssistant() {
   panelEl.innerHTML = '';
   const { createAssistant } = await import('./studio-assistant.ts');
-  await createAssistant().mount(panelEl);
+  assistant ??= createAssistant();
+  await assistant.mount(panelEl);
 }
 
 async function renderEditor() {
@@ -426,6 +416,9 @@ async function selectTab(tab: string) {
     .querySelector('[data-studio-more]')
     ?.setAttribute('aria-selected', String(inSheet));
   closeMoreSheet();
+  panelEl.classList.toggle('studio-main-chat', tab === 'assistant');
+  const chatNav = document.querySelector<HTMLElement>('[data-studio-chat-nav]');
+  if (chatNav) chatNav.hidden = tab !== 'assistant';
   if (tab === 'overview') await renderOverview();
   else if (tab === 'assistant') await renderAssistant();
   else if (tab === 'messages') await renderMessages();
@@ -502,3 +495,5 @@ document.addEventListener('keydown', (event) => {
 });
 
 void init();
+
+window.addEventListener('studio:continue-build', async (event) => { await selectTab('assistant'); assistant?.continueBuild((event as CustomEvent<string>).detail); });

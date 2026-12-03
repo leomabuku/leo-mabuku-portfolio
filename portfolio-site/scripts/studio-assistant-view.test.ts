@@ -151,7 +151,8 @@ describe('the four modes', () => {
     stubServer();
     await mount();
     const input = panel.querySelector<HTMLTextAreaElement>('[data-assistant-input]')!;
-    expect(input.placeholder).toContain('Auto will choose');
+    expect(input.placeholder).toBe('Message your assistant…');
+    expect(panel.querySelector('[data-assistant-mode]')?.getAttribute('aria-label')).toBe('Assistant mode');
 
     modeButton('research')!.click();
     expect(input.placeholder).toContain('Ask a question');
@@ -311,5 +312,27 @@ describe('saving an analysis as recommendations', () => {
     modeButton('analysis')!.click();
     await ask('how is the site doing?');
     expect(panel.querySelector('[data-save-findings]')).toBeNull();
+  });
+});
+
+
+describe('conversation workspace controls', () => {
+  it('sends web Off with the message and keeps errors outside collapsed diagnostics', async () => {
+    stubServer({ ok: false, message: 'Provider unavailable' }); await mount();
+    const web = panel.querySelector<HTMLSelectElement>('[data-web-mode]')!;
+    web.value = 'off'; web.dispatchEvent(new Event('change'));
+    await ask('Research documentation');
+    expect(sent[0].webMode).toBe('off');
+    expect(panel.querySelector('.studio-error')?.closest('details')).toBeNull();
+    expect(panel.querySelector('[data-assistant-memory]')).toBeNull();
+  });
+  it('preserves the conversation and draft when remounting after Settings', async () => {
+    stubServer(); const { createAssistant } = await import('../src/scripts/studio-assistant');
+    const assistant = createAssistant(); await assistant.mount(panel); await ask('Explain the contact form');
+    const input = panel.querySelector<HTMLTextAreaElement>('[data-assistant-input]')!;
+    input.value = 'My next thought'; input.dispatchEvent(new Event('input'));
+    await assistant.mount(panel);
+    expect(panel.querySelector<HTMLTextAreaElement>('[data-assistant-input]')!.value).toBe('My next thought');
+    expect(panel.querySelectorAll('.studio-msg')).toHaveLength(2);
   });
 });

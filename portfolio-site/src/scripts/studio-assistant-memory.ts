@@ -1,88 +1,88 @@
-interface SavedChat { id: string; title: string; expiresAt: string; taskId?: string; messages?: Array<{ role: 'user' | 'assistant'; content: string; label?: string; mode?: string; artifacts?: Array<{ name: string; format: string; content: string }>; imageRequest?: { prompt: string } | null; generatedImage?: { url: string; name: string } }> }
-interface Memory { id: string; kind: 'preference' | 'task'; text: string; progress?: string; sessionId?: string; updatedAt: string }
-const escape = (s: string) => s.replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]!));
-async function api(path: string, body?: unknown, method?: string) {
-  const response = await fetch('/api/studio/ai/' + path, body || method ? { method: method ?? 'POST', headers: { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) } : undefined);
+export interface SavedChat { id: string; title: string; expiresAt: string; taskId?: string; messages?: Array<{ role: 'user' | 'assistant'; content: string; label?: string; mode?: string; artifacts?: Array<{ name: string; format: string; content: string }>; imageRequest?: { prompt: string } | null; generatedImage?: { url: string; name: string } }> }
+const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]!));
+export async function assistantApi(path: string, body?: unknown, method?: string) {
+  const response = await fetch('/api/studio/ai/' + path, body !== undefined || method ? { method: method ?? 'POST', headers: { 'Content-Type': 'application/json' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) } : undefined);
   const data = await response.json();
   if (!response.ok || !data.ok) throw new Error(data.message ?? `Request failed (${response.status}).`);
   return data;
 }
+/** History belongs to navigation. Preferences, provider access and diagnostics
+ * live in Settings instead of taking over the conversation. */
 export function bindAssistantMemory(container: HTMLElement, open: (chat: SavedChat) => void, isBusy: () => boolean) {
-  const host = container.querySelector<HTMLElement>('[data-assistant-memory]');
-  if (!host) return { refresh: async () => {} };
-  host.innerHTML = `<details class="studio-chat-library"><summary>Chats &amp; shared memory</summary>
-    <p class="studio-muted">Chats expire 30 days after creation. Approved preferences stay until you remove them. Build progress stays until you mark its goals complete. Every model uses the same memory.</p>
-    <p role="status" data-memory-status></p>
-    <div data-model-awareness></div>
-    <div data-auto-policy></div>
-    <h3>Recent chats</h3><div data-chat-list></div>
-    <h3>Preferences &amp; active builds</h3><div data-memory-list></div>
-    <form data-memory-form><label>Remember an approved preference or build goal<textarea data-memory-text rows="3" maxlength="2000" required placeholder="For example: Use British English and explain trade-offs."></textarea></label>
-      <label>Memory type<select data-memory-kind><option value="preference">Preference (keep)</option><option value="task">Build goal (until complete)</option></select></label>
-      <button class="studio-btn secondary" type="submit">Approve &amp; save memory</button></form>
-    <p class="studio-muted">Memory is context, not model training. Do not save passwords, API keys or other secrets.</p>
-  </details>`;
-  const status = host.querySelector<HTMLElement>('[data-memory-status]')!;
-  async function refresh() {
-    try {
-      const [history, memory, policy, awareness] = await Promise.all([api('sessions'), api('memory'), api('policy').catch(() => null), api('models').catch(() => null)]);
-      const awarenessHost = host!.querySelector<HTMLElement>('[data-model-awareness]')!;
-      if (awareness) {
-        const registry = awareness.registry;
-        const soon = Object.entries(registry?.expirations ?? {}).filter(([, date]) => { const remaining = Date.parse(String(date)) - Date.now(); return remaining > 0 && remaining <= 14 * 86400000; });
-        awarenessHost.innerHTML = `<details><summary>Web &amp; model awareness</summary><p>Shared web providers: ${escape((awareness.web?.enabled ?? []).join(', ') || 'key-free fallback only')}. Local API limit: ${escape(String(awareness.web?.dailyLimit ?? 20))} calls per enabled provider per UTC day.</p><p>Official OpenRouter catalogue: ${escape(registry?.checkedAt ?? 'not checked yet')}. New free-model activation: ${awareness.enabled ? 'enabled after a successful smoke test' : 'disabled until configured'}. Other providers still use the reviewed catalogue and temporary failure cooldowns.</p>${soon.map(([id, date]) => `<p>Retiring soon: ${escape(id)} on ${escape(String(date))}</p>`).join('')}${awareness.error ? `<p>Last refresh problem: ${escape(awareness.error.message)}</p>` : ''}<button type="button" class="studio-btn secondary" data-refresh-models>Check official model catalogue</button><p data-model-refresh-status role="status"></p></details>`;
-        awarenessHost.querySelector<HTMLButtonElement>('[data-refresh-models]')!.onclick = async event => {
-          if (isBusy()) return;
-          const button = event.currentTarget as HTMLButtonElement; button.disabled = true;
-          const output = awarenessHost.querySelector<HTMLElement>('[data-model-refresh-status]')!;
-          try { const result = await api('models', {}); output.textContent = result.report.skipped ?? `Catalogue checked; ${result.report.activated} tested free models available. Reload to refresh the model picker.`; }
-          catch(e) { output.textContent = (e as Error).message; }
-          finally { button.disabled = false; }
-        };
-      }
-      const policyHost = host!.querySelector<HTMLElement>('[data-auto-policy]')!;
-      if (policy?.models?.length) {
-        policyHost.innerHTML = `<details><summary>Free-tier providers allowed in Auto</summary><p>These endpoints offer trial or free access but may bill on another account plan. Enable only after checking your provider dashboard and terms. Paid-only models remain manual. Server-configured approvals stay enabled until their environment setting is removed.</p><form data-policy-form>${policy.models.map((m: {id: string; label: string}) => `<label class="studio-policy-choice"><input type="checkbox" value="${escape(m.id)}" ${policy.approved.includes(m.id) ? 'checked' : ''}>${escape(m.label)}</label>`).join('')}<label><input type="checkbox" data-policy-ack required> I checked that these models may be used automatically on my account.</label><button class="studio-btn secondary">Save Auto permissions</button></form></details>`;
-        policyHost.querySelector<HTMLFormElement>('[data-policy-form]')!.onsubmit = async event => {
-          event.preventDefault(); if (isBusy()) return;
-          try { await api('policy', { approved: [...policyHost.querySelectorAll<HTMLInputElement>('input[value]:checked')].map(i => i.value), acknowledge: policyHost.querySelector<HTMLInputElement>('[data-policy-ack]')!.checked }); status.textContent = 'Auto permissions saved. Reload to refresh picker labels.'; }
-          catch(e) { status.textContent = (e as Error).message; }
-        };
-      }
-      const chats = history.sessions as SavedChat[] ?? [];
-      const items = memory.items as Memory[] ?? [];
-      host!.querySelector('[data-chat-list]')!.innerHTML = chats.length ? chats.map(chat => `<div class="studio-memory-row"><button type="button" class="studio-btn secondary" data-open-chat="${escape(chat.id)}">${escape(chat.title)}</button><small>Expires ${escape(chat.expiresAt.slice(0,10))}</small><button type="button" class="studio-btn secondary" data-delete-chat="${escape(chat.id)}" aria-label="Delete chat ${escape(chat.title)}">Delete</button></div>`).join('') : '<p class="studio-muted">No saved chats yet.</p>';
-      host!.querySelector('[data-memory-list]')!.innerHTML = items.length ? items.map(item => `<article class="studio-memory-row"><div><span class="studio-badge">${item.kind === 'preference' ? 'Approved preference' : 'Active build goal'}</span><p>${escape(item.text)}</p>${item.progress ? `<details><summary>Latest progress (not deployment proof)</summary><p class="studio-memory-progress">${escape(item.progress)}</p></details>` : ''}</div>${item.kind === 'task' ? `<button type="button" class="studio-btn secondary" data-continue-task="${escape(item.id)}">Continue build</button>` : ''}<button type="button" class="studio-btn secondary" data-remove-memory="${escape(item.id)}">${item.kind === 'task' ? 'Goals complete · clear' : 'Forget'}</button></article>`).join('') : '<p class="studio-muted">No approved preferences or active builds.</p>';
-      host!.querySelectorAll<HTMLButtonElement>('[data-open-chat]').forEach(button => { button.onclick = async () => {
+  const globalHost = document.querySelector<HTMLElement>('[data-studio-chat-nav]');
+  const drawer = container.querySelector<HTMLDialogElement>('[data-history-dialog]');
+  const localHost = container.querySelector<HTMLElement>('[data-assistant-history]');
+  const hosts = [globalHost, localHost].filter((h): h is HTMLElement => Boolean(h));
+  let sessions: SavedChat[] = [];
+  function paint(host: HTMLElement) {
+    host.innerHTML = `<div class="studio-history-head"><strong>Conversations</strong><button type="button" class="studio-icon-btn" data-close-history aria-label="Close conversations">×</button></div>
+      <button type="button" class="studio-history-new" data-history-new><i class="ph ph-plus" aria-hidden="true"></i> New chat</button>
+      <label class="studio-history-search"><span class="sr-only">Search conversations</span><input type="search" data-history-filter placeholder="Search chats…" /></label>
+      <div class="studio-history-list" data-history-list></div>
+      <div class="studio-history-tools"><button type="button" data-history-test><i class="ph ph-plugs-connected" aria-hidden="true"></i> Test connection</button><button type="button" data-history-settings><i class="ph ph-gear-six" aria-hidden="true"></i> Preferences & integrations</button><small>Chats expire after 30 days.</small></div><p class="studio-muted" data-history-status role="status"></p>`;
+    const list = host.querySelector<HTMLElement>('[data-history-list]')!;
+    function draw(query = '') {
+      const filtered = sessions.filter(c => c.title.toLowerCase().includes(query.toLowerCase()));
+      list.innerHTML = filtered.length ? filtered.map(c => `<div class="studio-history-item"><button type="button" data-history-open="${esc(c.id)}" title="${esc(c.title)}">${esc(c.title)}</button><button type="button" data-history-delete="${esc(c.id)}" aria-label="Delete ${esc(c.title)}">×</button></div>`).join('') : '<p class="studio-muted">No conversations yet.</p>';
+      list.querySelectorAll<HTMLButtonElement>('[data-history-open]').forEach(button => { button.onclick = async () => {
         if (isBusy()) return;
-        try { const data = await api(`sessions?id=${encodeURIComponent(button.dataset.openChat!)}`); open(data.chat); status.textContent = 'Chat resumed. Its original expiry is unchanged. Old replies are shown as history, not new live checks.'; }
-        catch(e) { status.textContent = (e as Error).message; }
+        try { const data = await assistantApi(`sessions?id=${encodeURIComponent(button.dataset.historyOpen!)}`); open(data.chat); drawer?.close?.(); }
+        catch(e) { host.querySelector('[data-history-status]')!.textContent = (e as Error).message; }
       }; });
-      host!.querySelectorAll<HTMLButtonElement>('[data-delete-chat]').forEach(button => { button.onclick = async () => {
-        if (isBusy() || !window.confirm('Delete this transcript? Approved preferences and unfinished goals remain separately.')) return;
-        try { await api(`sessions?id=${encodeURIComponent(button.dataset.deleteChat!)}`, undefined, 'DELETE'); await refresh(); }
-        catch(e) { status.textContent = (e as Error).message; }
+      list.querySelectorAll<HTMLButtonElement>('[data-history-delete]').forEach(button => { button.onclick = async () => {
+        if (isBusy() || !window.confirm('Delete this chat? Preferences and unfinished goals remain in Settings.')) return;
+        try { await assistantApi(`sessions?id=${encodeURIComponent(button.dataset.historyDelete!)}`, undefined, 'DELETE'); await refresh(); }
+        catch(e) { host.querySelector('[data-history-status]')!.textContent = (e as Error).message; }
       }; });
-      host!.querySelectorAll<HTMLButtonElement>('[data-continue-task]').forEach(button => { button.onclick = () => {
-        if (isBusy()) return;
-        open({ id: crypto.randomUUID(), title: 'Continue build', taskId: button.dataset.continueTask, expiresAt: '', messages: [] });
-        status.textContent = 'Continuing this build in a new chat. Its goal and progress are in shared memory.';
-      }; });
-      host!.querySelectorAll<HTMLButtonElement>('[data-remove-memory]').forEach(button => { button.onclick = async () => {
-        if (isBusy()) return;
-        try { await api('memory', { operation: 'delete', id: button.dataset.removeMemory }); await refresh(); status.textContent = 'Memory removed for all models.'; }
-        catch(e) { status.textContent = (e as Error).message; }
-      }; });
-      status.textContent = '';
-    } catch(e) { status.textContent = (e as Error).message; }
+    }
+    draw();
+    host.querySelector<HTMLInputElement>('[data-history-filter]')!.oninput = event => draw((event.target as HTMLInputElement).value);
+    host.querySelector<HTMLButtonElement>('[data-close-history]')!.onclick = () => drawer?.close?.();
+    host.querySelector<HTMLButtonElement>('[data-history-new]')!.onclick = () => { container.querySelector<HTMLButtonElement>('[data-assistant-reset]')?.click(); drawer?.close?.(); };
+    host.querySelector<HTMLButtonElement>('[data-history-test]')!.onclick = () => { drawer?.close?.(); const details = container.querySelector<HTMLDetailsElement>('[data-agent-diagnostics]'); if (details) details.open = true; container.querySelector<HTMLButtonElement>('[data-assistant-check]')?.click(); };
+    host.querySelector<HTMLButtonElement>('[data-history-settings]')!.onclick = () => { drawer?.close?.(); document.querySelector<HTMLButtonElement>('[data-studio-tab="settings"]')?.click(); };
   }
-  host.querySelector<HTMLFormElement>('[data-memory-form]')!.onsubmit = async event => {
-    event.preventDefault();
-    if (isBusy()) return;
-    const input = host.querySelector<HTMLTextAreaElement>('[data-memory-text]')!;
-    const kind = host.querySelector<HTMLSelectElement>('[data-memory-kind]')!.value;
-    try { await api('memory', { operation: 'save', kind, text: input.value }); input.value = ''; await refresh(); status.textContent = 'Approved memory saved for every model.'; }
-    catch(e) { status.textContent = (e as Error).message; }
-  };
+  async function refresh() {
+    try { sessions = (await assistantApi('sessions')).sessions ?? []; for (const host of hosts) paint(host); }
+    catch(e) { for (const host of hosts) host.innerHTML = `<p class="studio-muted">${esc((e as Error).message)}</p>`; }
+  }
   return { refresh };
+}
+
+export async function renderAssistantPreferences(host: HTMLElement) {
+  host.innerHTML = '<p class="studio-muted">Loading assistant settings…</p>';
+  const [memory, policy, awareness] = await Promise.all([
+    assistantApi('memory').catch(e => ({ items: [], message: e.message })),
+    assistantApi('policy').catch(() => null), assistantApi('models').catch(() => null),
+  ]);
+  const items = memory.items ?? [];
+  host.innerHTML = `<section class="studio-settings-section" aria-labelledby="agent-memory-title"><div class="studio-section-heading"><div><h3 id="agent-memory-title">Memory & personalisation</h3><p class="studio-muted">Shared across models. Inspect, edit or forget anything here.</p></div></div>
+    ${memory.message ? `<p class="studio-error">${esc(memory.message)}</p>` : `<label class="studio-switch-row"><span><strong>Learn my preferences</strong><small>Remember stated writing, appearance and workflow preferences from your messages. Not model training; no sensitive profiling.</small></span><input type="checkbox" data-learn-preferences ${memory.learning !== false ? 'checked' : ''}></label>`}
+    <p role="status" data-preferences-status></p><div class="studio-preference-list">${items.length ? items.map((m: any) => `<article class="studio-preference-item"><div><span class="studio-badge">${m.kind === 'task' ? 'Active build' : m.source === 'learned' ? 'Learned from you' : 'Saved preference'}</span><p>${esc(m.text)}</p>${m.source === 'learned' ? `<small>Learned ${esc(m.updatedAt?.slice(0, 10))}</small>` : ''}${m.progress || m.evidence ? `<details><summary>${m.kind === 'task' ? 'Progress' : 'Why this was remembered'}</summary><p class="studio-memory-progress">${esc(m.progress ?? m.evidence)}</p></details>` : ''}</div><div class="studio-preference-actions">${m.kind === 'task' ? `<button type="button" class="studio-btn secondary" data-continue-build="${esc(m.id)}">Continue</button>` : `<button type="button" class="studio-btn secondary" data-edit-preference="${esc(m.id)}">Edit</button>`}<button type="button" class="studio-btn secondary" data-forget-preference="${esc(m.id)}">${m.kind === 'task' ? 'Goals complete' : 'Forget'}</button></div></article>`).join('') : '<p class="studio-muted">Nothing saved yet. Tell the assistant how you prefer to work, or add a preference below.</p>'}</div>
+    <form class="studio-preference-form" data-memory-form><label>New preference or build goal<textarea data-memory-text rows="3" maxlength="2000" required placeholder="For example: I prefer concise answers with code examples."></textarea></label><label>Type<select data-memory-kind><option value="preference">Preference</option><option value="task">Build goal</option></select></label><button class="studio-btn secondary">Save memory</button></form></section>
+    <section class="studio-settings-section"><h3>Web tools & model discovery</h3><p class="studio-muted">A configured key is not proof of a successful connection. Tests use a small amount of your API allowance.</p>
+    <div class="studio-provider-grid">${(awareness?.web?.providers ?? []).map((p: any) => `<div class="studio-provider-row"><div><strong>${esc(p.id)}</strong><small>${esc(p.key)}</small></div><span class="studio-badge ${p.enabled && p.configured ? 'ok' : ''}">${!p.configured ? 'Key missing' : !p.enabled ? 'Disabled' : 'Configured'}</span><small>${esc(p.used)} / ${esc(awareness.web.dailyLimit)} local calls today</small></div>`).join('') || '<p class="studio-muted">Provider status unavailable.</p>'}</div>
+    <p class="studio-muted">Enable providers with STUDIO_WEB_PROVIDERS. Add TAVILY_API_KEY or JINA_API_KEY as Production secrets to use the new adapters, then redeploy Pages.</p>
+    <div class="studio-settings-actions"><button type="button" class="studio-btn secondary" data-test-web>Test search & site reader</button><button type="button" class="studio-btn secondary" data-refresh-models>Refresh model catalogue</button></div><p role="status" data-integration-status></p>
+    <p class="studio-muted">Catalogue: ${esc(awareness?.registry?.checkedAt ?? 'not checked')}. Discovery: ${awareness?.enabled ? 'enabled' : 'off; set AI_MODEL_DISCOVERY=true on Pages and the Worker to enable'}.${awareness?.openrouterConfigured === false ? ' OPENROUTER_API_KEY is missing on Pages.' : ''}</p></section>
+    <section class="studio-settings-section"><details><summary>Auto model permissions</summary><p class="studio-muted">Only enable trial providers after checking their account terms and billing limits. Paid-only models stay manual.</p><form data-policy-form>${(policy?.models ?? []).map((m: any) => `<label class="studio-policy-choice"><input type="checkbox" value="${esc(m.id)}" ${policy.approved.includes(m.id) ? 'checked' : ''}>${esc(m.label)}</label>`).join('')}<label class="studio-policy-choice"><input type="checkbox" data-policy-ack required>I checked my account permits automatic use.</label><button class="studio-btn secondary">Save permissions</button></form></details></section>`;
+  const status = host.querySelector<HTMLElement>('[data-preferences-status]')!;
+  const perform = async (operation: () => Promise<unknown>) => { try { await operation(); await renderAssistantPreferences(host); } catch(e) { status.textContent = (e as Error).message; } };
+  host.querySelector<HTMLInputElement>('[data-learn-preferences]')?.addEventListener('change', event => void perform(() => assistantApi('memory', { operation: 'learning', learning: (event.target as HTMLInputElement).checked })));
+  host.querySelectorAll<HTMLButtonElement>('[data-forget-preference]').forEach(button => button.onclick = () => { if (window.confirm('Remove this memory for every model?')) void perform(() => assistantApi('memory', { operation: 'delete', id: button.dataset.forgetPreference })); });
+  host.querySelectorAll<HTMLButtonElement>('[data-edit-preference]').forEach(button => button.onclick = () => {
+    const item = items.find((m: any) => m.id === button.dataset.editPreference); const text = window.prompt('Edit this preference', item.text);
+    if (text?.trim()) void perform(() => assistantApi('memory', { operation: 'save', id: item.id, kind: 'preference', text }));
+  });
+  host.querySelectorAll<HTMLButtonElement>('[data-continue-build]').forEach(button => button.onclick = () => window.dispatchEvent(new CustomEvent('studio:continue-build', { detail: button.dataset.continueBuild })));
+  host.querySelector<HTMLFormElement>('[data-memory-form]')!.onsubmit = event => { event.preventDefault(); void perform(() => assistantApi('memory', { operation: 'save', kind: host.querySelector<HTMLSelectElement>('[data-memory-kind]')!.value, text: host.querySelector<HTMLTextAreaElement>('[data-memory-text]')!.value })); };
+  const integrationStatus = host.querySelector<HTMLElement>('[data-integration-status]')!;
+  for (const [selector, body] of [['[data-test-web]', { operation: 'web-test' }], ['[data-refresh-models]', {}]] as const) host.querySelector<HTMLButtonElement>(selector)!.onclick = async event => {
+    const button = event.currentTarget as HTMLButtonElement; button.disabled = true; integrationStatus.textContent = 'Checking…';
+    try {
+      const data = await assistantApi('models', body);
+      integrationStatus.textContent = data.search ? `Search: ${data.search.ok ? `${data.search.provider}, ${data.search.results} results` : 'unavailable'}. Site reader: ${data.page.ok ? 'working' : data.page.error ?? 'failed'}. ${(data.search.attempts ?? []).map((a: any) => `${a.provider}: ${a.status}`).join(' · ')}` : data.report.skipped ?? `Catalogue checked. ${data.report.activated} tested free models available.`;
+    } catch(e) { integrationStatus.textContent = (e as Error).message; } finally { button.disabled = false; }
+  };
+  host.querySelector<HTMLFormElement>('[data-policy-form]')!.onsubmit = event => { event.preventDefault(); void perform(() => assistantApi('policy', { approved: [...host.querySelectorAll<HTMLInputElement>('[data-policy-form] input[value]:checked')].map(i => i.value), acknowledge: host.querySelector<HTMLInputElement>('[data-policy-ack]')!.checked })); };
 }

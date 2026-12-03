@@ -41,7 +41,7 @@ export async function assertPublicDestination(url: URL, fetchImpl: typeof fetch 
       let addressCount = 0;
       for (const type of ['A', 'AAAA']) {
         const dns = await fetchImpl(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(url.hostname)}&type=${type}`, {
-          headers: { Accept: 'application/dns-json' }, signal: AbortSignal.timeout(5000), redirect: 'error',
+          headers: { Accept: 'application/dns-json' }, signal: AbortSignal.timeout(5000), redirect: 'manual',
         });
         if (!dns.ok) throw new Error('DNS lookup failed');
         const data = await dns.json() as { Answer?: Array<{ type: number; data: string }> };
@@ -59,7 +59,7 @@ export async function readPublicPage(raw: string, fetchImpl: typeof fetch = fetc
     if (!trustedPortfolio) {
       await assertPublicDestination(url, fetchImpl);
     }
-    const response = await fetchImpl(url.href, { headers: { Accept: 'text/html,text/plain', 'User-Agent': 'Leo-Studio-Reader' }, redirect: 'error', signal: AbortSignal.timeout(8000), cache: 'no-store' });
+    const response = await fetchImpl(url.href, { headers: { Accept: 'text/html,text/plain', 'User-Agent': 'Leo-Studio-Reader' }, redirect: 'manual', signal: AbortSignal.timeout(8000), cache: 'no-store' });
     if (!response.ok) return { url: url.href, checkedAt, ok: false, status: response.status, error: `HTTP ${response.status}` };
     const type = response.headers.get('content-type') ?? '';
     if (!/text\/html|text\/plain|application\/xhtml/i.test(type)) throw new Error('Not a readable text page');

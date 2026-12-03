@@ -1,6 +1,23 @@
 # Studio assistant upgrade: setup and maintenance
 
-Status: implemented locally on the active Arena branch. No production deployment, provider-account smoke test, cron deployment, push or merge was performed for this upgrade. Capability review: [STUDIO_AI_RESEARCH.md](STUDIO_AI_RESEARCH.md).
+Status: the preceding assistant/maintenance release shipped in PR #66. The conversation-workspace rebuild adds the changes below; its deployment must be verified separately. Provider account entitlement and authenticated production tests cannot be inferred from local tests. Capability review: [STUDIO_AI_RESEARCH.md](STUDIO_AI_RESEARCH.md).
+
+## Conversation workspace follow-up
+
+- Assistant is a focused chat with a fixed writing area and collapsed run details. Desktop sidebar and mobile conversation drawer contain history, deletion and connection testing. Preferences, active goals, model permissions, provider configuration and diagnostics are in **Settings**. Overview has a compact first-party analytics card that opens **Visitors**; these counts are not Search Console metrics.
+- Web is **Auto / On / Off**. Auto lets every model request relevant public search/read tools; On requests outside evidence for a safe standalone public topic; Off blocks public search and `read_page` on the server. Fixed live portfolio and repository checks remain active. Private prompts are not blindly submitted as searches.
+- Search order: **Brave → Tavily → SearchAPI.io → Jina → best-effort DuckDuckGo HTML**. Failed/missing-key/allowance statuses are sanitised. Search traversal is bounded, not a general-purpose crawler. Firecrawl remains an optional extractor after an insufficient direct read.
+- Add **TAVILY_API_KEY** and **JINA_API_KEY** as Pages Production secrets. Set `STUDIO_WEB_PROVIDERS=brave,tavily,searchapi,jina,firecrawl` only after approving account usage. Keep `STUDIO_WEB_DAILY_LIMIT` at a deliberate per-provider UTC-day allowance (your existing 50 is supported; default 20, maximum 200). Free model routing does not make search APIs free. Keys alone never enable metered calls. Redeploy Pages after changing secrets/variables.
+- In Settings, **Test search & site reader** performs an actual fallback-chain search and a fixed public-site read, showing which provider answered and any failed preceding attempts. It is not a test of every configured key. **Refresh model catalogue** reports missing Pages keys, auth failures, throttling or incomplete catalogue reads separately. `AI_MODEL_DISCOVERY=true` is still an explicit opt-in on Pages and the maintenance Worker, with `OPENROUTER_API_KEY` configured separately on each. Refresh checks at most once per 20 hours and bounds probes; discovery remains OpenRouter-only.
+- Cloudflare fetches now use `redirect: 'manual'`, with non-2xx rejected. This fixes the unsupported `redirect: 'error'` runtime seen in Studio without following unvalidated redirects. A site that requires redirects may still fail conservatively. DNS checks are not connection-pinned and do not eliminate all rebinding risk.
+- Shared search has a 12-second wall-clock budget. Chat model calls get at most 30 seconds each within an 85-second response deadline, with at most two shared tool rounds. This reduces runaway fallback latency; it is not a guarantee against provider/edge gateway failures. Timed-out Workers AI binding calls cannot be cancelled, only bounded from the caller's perspective.
+
+### Learned preferences
+
+Preference learning is enabled by default under the owner's latest authorization, and can be disabled in **Settings → Learn my preferences**. Only short, direct statements of writing/appearance/workflow preferences are recognised by conservative server rules. No model-generated inference, retrieved page content, attachment or quoted/pasted example is used to create automatic preferences. Secret-shaped and sensitive statements are rejected. This deliberately misses many preferences rather than creating an unbounded personal profile.
+
+Learned items show their source and remembered wording, are shared with all selected models, and can be edited or forgotten. Editing makes an item explicitly approved. Forgetting suppresses the identical normalised preference from automatic relearning (bounded to the last 100 suppressions). At most 20 learned items, 40 total memories; newer learned preferences replace the same learned category, never a manually approved item. Disabling learning stops new learning, not use of previously saved items; forget those separately if desired. Current user instructions override old preferences. The successful chat response reports a new learned item, and the UI displays a notice linking its management to Settings. This is shared context, **not model training**. Only the remembered preference wording is retained as evidence, not the whole original message.
+
 
 ## Pages bindings
 
@@ -11,7 +28,7 @@ Keep the existing owner authentication, same-origin checks and review/publish ga
 - Workers AI binding: retain the name already supported by `findAiBinding`. Image generation requires this binding, independently of text-provider keys.
 - `GITHUB_TOKEN`: existing server-side repository access. Read-only investigation never exposes this token to the model or web-page reader. Existing publish permissions remain separate.
 - Existing provider key names remain supported. The UI reports configured variables, not their values. A configured variable is not a successful provider test.
-- Optional `AI_AUTO_APPROVED_MODELS`: comma-separated **Studio model IDs** from `_lib.ts`, not transport IDs. This enables only catalogue-free opt-in endpoints; it cannot add a paid-only endpoint to Auto. The owner can instead approve eligible trial models under **Chats & shared memory → Free-tier providers allowed in Auto** after checking account terms.
+- Optional `AI_AUTO_APPROVED_MODELS`: comma-separated **Studio model IDs** from `_lib.ts`, not transport IDs. This enables only catalogue-free opt-in endpoints; it cannot add a paid-only endpoint to Auto. The owner can instead approve eligible trial models under **Settings → Auto model permissions** after checking account terms.
 
 Keep provider-side hard spending limits/free-only credentials. Workers AI's daily neuron allowance is account-wide, not enforced by the local request counters. Images explicitly warn about possible overage and require a click. No local change can turn a paid account into a guaranteed free account.
 
@@ -21,7 +38,7 @@ Keep provider-side hard spending limits/free-only credentials. Workers AI's dail
 - A transcript retains up to 80 messages, with an additional size bound for long exchanges. Old messages may be dropped to fit storage; this is not unlimited archival storage.
 - Approved preferences are owner-scoped and shared with every selected model until **Forget**.
 - Substantial Planning/Implementation work records a shared build goal and a bounded running progress summary. Progress is model-reported context, not execution/deployment proof.
-- **Continue build** starts a new chat associated with an unfinished goal. **Goals complete · clear** removes task memory only when the owner confirms completion through that action. Models do not independently decide that an entire build has shipped.
+- **Continue** starts a new chat associated with an unfinished goal. **Goals complete** removes task memory only when the owner confirms completion through that action. Models do not independently decide that an entire build has shipped.
 - Deleting a transcript does not delete approved preferences or unfinished goals. Finishing a goal does not delete the transcript early.
 - Downloadable document content and image briefs are retained with assistant messages. Durable generated R2 image URLs are attached back to the matching stored brief when possible. Inline/base64 image responses cannot be resumed. Attachments, old proposal action buttons and old evidence panels are not replayed as new tool execution.
 - Keep secrets out of memory: memory is sent to whichever configured provider answers. It is context, not private model training.
@@ -67,7 +84,7 @@ Do not infer production success from a local build or a merged pull request. No 
 
 ## Shared search APIs and model lifecycle (follow-up)
 
-The following adapters are now implemented locally. They are not deployed or tested with production credentials. The `SEARCHAPI_API_KEY` adapter specifically means **SearchAPI.io**. If the account is for a different company, it needs a different adapter.
+Brave, SearchAPI.io and Firecrawl shipped in PR #66. Tavily/Jina are part of the conversation-workspace follow-up. No provider is claimed verified merely because its adapter shipped. The `SEARCHAPI_API_KEY` adapter specifically means **SearchAPI.io**. If the account is for a different company, it needs a different adapter.
 
 In **Cloudflare Pages → Settings → Variables and Secrets**, configure:
 
