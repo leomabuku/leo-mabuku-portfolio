@@ -4,10 +4,9 @@ import { jsonResponse, verifySession } from '../_lib/session';
 /**
  * GET /api/studio/media/list
  *
- * The images available to the editor: the original artwork under
- * `public/images/` and everything uploaded through the Studio in
- * `public/uploads/`. Read straight from the GitHub tree rather than bundled, so
- * a fresh upload shows up without a deploy.
+ * The images available to the editor: everything in the R2 bucket, plus the
+ * original artwork under `public/images/` and any older GitHub uploads. R2 items
+ * come first because they are the newest.
  */
 
 interface MediaEnv extends StudioEnv {
@@ -23,38 +22,69 @@ interface TreeEntry {
   size?: number;
 }
 
+export interface MediaFile {
+  url: string;
+  folder: 'r2' | 'uploads' | 'images';
+  bytes: number | null;
+  uploaded: boolean;
+}
+
 export const onRequestGet: PagesFunction<MediaEnv> = async ({ request, env }) => {
   const session = await verifySession(request, env);
   if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
 
-  const token = env.GITHUB_TOKEN?.trim();
-  if (!token) return jsonResponse({ ok: true, files: [], message: 'GITHUB_TOKEN is not configured.' });
+  const files: MediaFile[] = [];
+  const notes: string[] = [];
 
-  const headers = {
-    Authorization: `Bearer ${token}`,
-    Accept: 'application/vnd.github+json',
-    'User-Agent': 'Leo-Studio-Media',
-  };
-
-  const res = await fetch(`https://api.github.com/repos/${REPO}/git/trees/master?recursive=1`, { headers });
-  if (!res.ok) {
-    return jsonResponse({ ok: false, error: 'github_tree_failed', message: 'Could not list the media library.' }, 502);
+  // R2: the current home for uploads.
+  if (env.STUDIO_MEDIA) {
+    try {
+      const listed = await env.STUDIO_MEDIA.list({ limit: 200 });
+      for (const object of listed.objects) {
+        if (!IMAGE.test(object.key)) continue;
+        files.push({ url: `/uploads/${object.key}`, folder: 'r2', bytes: object.size, uploaded: true });
+      }
+    } catch (error) {
+      notes.push(`R2 list failed: ${(error as Error)?.message ?? 'unknown'}`);
+    }
   }
 
-  const data = (await res.json()) as { tree?: TreeEntry[] };
-  const files = (data.tree ?? [])
-    .filter((entry) => entry.type === 'blob' && entry.path.startsWith('portfolio-site/public/'))
-    .filter((entry) => IMAGE.test(entry.path))
-    .map((entry) => {
-      const url = entry.path.replace('portfolio-site/public', '') || '/';
-      return {
-        url,
-        folder: url.startsWith('/uploads/') ? 'uploads' : 'images',
-        bytes: entry.size ?? null,
-        uploaded: url.startsWith('/uploads/'),
-      };
-    })
-    .sort((a, b) => Number(b.uploaded) - Number(a.uploaded) || a.url.localeCompare(b.url));
+  // The repository: the original artwork, and uploads from before R2.
+  const token = env.GITHUB_TOKEN?.trim();
+  if (token) {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/git/trees/master?recursive=1`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'Leo-Studio-Media',
+      },
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { tree?: TreeEntry[] };
+      for (const entry of data.tree ?? []) {
+        if (entry.type !== 'blob' || !entry.path.startsWith('portfolio-site/public/')) continue;
+        if (!IMAGE.test(entry.path)) continue;
+        const url = entry.path.replace('portfolio-site/public', '');
+        if (files.some((file) => file.url === url)) continue;
+        files.push({
+          url,
+          folder: url.startsWith('/uploads/') ? 'uploads' : 'images',
+          bytes: entry.size ?? null,
+          uploaded: url.startsWith('/uploads/'),
+        });
+      }
+    } else {
+      notes.push('Repository images could not be listed, so this shows uploads only.');
+    }
+  }
 
-  return jsonResponse({ ok: true, count: files.length, files: files.slice(0, 200) });
+  files.sort((a, b) => Number(b.uploaded) - Number(a.uploaded) || a.url.localeCompare(b.url));
+
+  return jsonResponse({
+    ok: true,
+    count: files.length,
+    storage: env.STUDIO_MEDIA ? 'r2' : token ? 'github' : 'none',
+    files: files.slice(0, 200),
+    note: notes.length ? notes.join(' ') : undefined,
+  });
 };

@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { onRequestPost as chatPost } from '../functions/api/studio/ai/chat';
+import { onRequestPost as uploadPost } from '../functions/api/studio/media/upload';
 import { chainForTask, classifyTask, wantsWebSearch } from '../functions/api/studio/ai/_lib';
 
 const SECRET = 'test-secret';
@@ -62,6 +63,13 @@ const post = async (body: unknown, overrides: Record<string, unknown> = {}) =>
     }),
     env: env(overrides),
   } as never);
+
+const uploadRequest = async (body: unknown) =>
+  new Request('https://leomabuku.me/api/studio/media/upload', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie: await cookieFor() },
+    body: JSON.stringify(body),
+  });
 
 const calls: Array<{ url: string; init?: RequestInit }> = [];
 let handler: (url: string, init?: RequestInit) => Response | Promise<Response> = () => jsonRes({});
@@ -172,6 +180,45 @@ describe('attachments', () => {
     });
     expect(res.status).toBe(413);
     expect(calls.length).toBe(0);
+  });
+});
+
+describe('image storage', () => {
+  const pngBody = () => {
+    const bytes = Buffer.from(PNG, 'base64');
+    return Buffer.from(bytes).toString('base64');
+  };
+
+  it('prefers R2 and reports the file as already live', async () => {
+    const puts: Array<{ key: string; size: number }> = [];
+    const res = await uploadPost({
+      request: await uploadRequest({ filename: 'My Portrait.jpg', data: pngBody() }),
+      env: env({
+        STUDIO_MEDIA: {
+          put: async (key: string, value: Uint8Array) => {
+            puts.push({ key, size: value.length });
+          },
+        } as never,
+      }),
+    } as never);
+    const body = (await res.json()) as { ok: boolean; url: string; storage: string };
+    expect(res.status).toBe(200);
+    expect(body.storage).toBe('r2');
+    // Sniffed as PNG whatever the name says, and the path is an R2 key.
+    expect(body.url).toMatch(/^\/uploads\/my-portrait-\d{4}-\d{2}-\d{2}\.png$/);
+    expect(puts).toHaveLength(1);
+    expect(puts[0].key).toBe(body.url.replace('/uploads/', ''));
+    // No GitHub call at all when R2 accepts the file.
+    expect(calls.some((call) => call.url.includes('api.github.com'))).toBe(false);
+  });
+
+  it('explains that storage is missing instead of failing obscurely', async () => {
+    const res = await uploadPost({
+      request: await uploadRequest({ filename: 'a.png', data: pngBody() }),
+      env: env({ GITHUB_TOKEN: undefined }),
+    } as never);
+    expect(res.status).toBe(503);
+    expect(((await res.json()) as { message: string }).message).toContain('R2');
   });
 });
 

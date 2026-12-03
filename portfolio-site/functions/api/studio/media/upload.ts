@@ -4,15 +4,20 @@ import { jsonResponse, verifySession, writeAuditLog } from '../_lib/session';
 /**
  * POST /api/studio/media/upload
  *
- * Puts an image into `public/uploads/` on GitHub and returns the public path, so
- * the Site Editor can swap the hero portrait from a phone without a terminal.
+ * Stores an image and returns the path the site should use.
  *
- * Images go to `uploads/` rather than being committed over an existing artwork
- * file: a phone photo is 2 to 6 MB, and rewriting `/images/portrait.webp` with it
- * would bloat the repository permanently, because the old blob stays in history.
- * The uploads folder is the replaceable layer, and the original artwork is kept.
+ * Two destinations, in this order:
+ *  1. R2 (STUDIO_MEDIA bound): the file is live immediately through
+ *     /uploads/<key>, no rebuild, no repository growth. This is the target state
+ *     for the Cloudflare move.
+ *  2. GitHub `public/uploads/` as a fallback, so the editor keeps working before
+ *     the bucket is bound.
  *
- * Body: { filename, data (base64, data: prefix allowed), section? }
+ * Images never overwrite an existing artwork: a phone photo is several megabytes
+ * and rewriting /images/portrait.webp would leave the old blob in git history
+ * forever. Uploads get their own dated name.
+ *
+ * Body: { filename, data (base64, data: prefix allowed) }
  */
 
 interface MediaEnv extends StudioEnv {
@@ -89,14 +94,6 @@ export const onRequestPost: PagesFunction<MediaEnv> = async ({ request, env }) =
   const session = await verifySession(request, env);
   if (!session) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
 
-  const token = env.GITHUB_TOKEN?.trim();
-  if (!token) {
-    return jsonResponse(
-      { ok: false, error: 'not_configured', message: 'GITHUB_TOKEN is not configured in Cloudflare Pages.' },
-      503
-    );
-  }
-
   let body: { filename?: unknown; data?: unknown };
   try {
     body = (await request.json()) as typeof body;
@@ -134,11 +131,47 @@ export const onRequestPost: PagesFunction<MediaEnv> = async ({ request, env }) =
   }
 
   const filename = safeName(typeof body.filename === 'string' ? body.filename : 'upload', ALLOWED[sniffed]);
+
+  // 1. R2 first: no rebuild, no repository growth, live immediately.
+  if (env.STUDIO_MEDIA) {
+    try {
+      await env.STUDIO_MEDIA.put(filename, bytes, {
+        httpMetadata: { contentType: sniffed, cacheControl: 'public, max-age=31536000, immutable' },
+      });
+      await writeAuditLog(env, session.login, 'media.upload', `r2:${filename}`, `${Math.round(bytes.length / 1024)} KB`);
+      return jsonResponse({
+        ok: true,
+        storage: 'r2',
+        path: `r2:${filename}`,
+        url: `/uploads/${filename}`,
+        bytes: bytes.length,
+        type: sniffed,
+        note: 'Stored on Cloudflare R2 and live already.',
+      });
+    } catch (error) {
+      // Fall through to GitHub rather than losing the upload.
+      const message = (error as Error)?.message ?? 'unknown error';
+      console.warn(`r2 upload failed, falling back to GitHub: ${message}`);
+    }
+  }
+
+  // 2. GitHub fallback.
+  const token = env.GITHUB_TOKEN?.trim();
+  if (!token) {
+    return jsonResponse(
+      {
+        ok: false,
+        error: 'no_storage',
+        message:
+          'No image storage is connected. Bind an R2 bucket as STUDIO_MEDIA in Cloudflare Pages (free), or add GITHUB_TOKEN.',
+      },
+      503
+    );
+  }
+
   const path = `${UPLOAD_DIR}/${filename}`;
-  const publicPath = `/uploads/${filename}`;
   const headers = ghHeaders(token);
 
-  // If the generated name already exists, GitHub needs its current sha to replace it.
   let sha: string | undefined;
   const existing = await fetch(`https://api.github.com/repos/${REPO}/contents/${path}?ref=${BRANCH}`, { headers });
   if (existing.ok) {
@@ -172,18 +205,16 @@ export const onRequestPost: PagesFunction<MediaEnv> = async ({ request, env }) =
 
   const result = (await upload.json().catch(() => null)) as { commit?: { sha?: string } } | null;
 
-  await writeAuditLog(env, session.login, 'media.upload', path, `${Math.round(bytes.length / 1024)} KB`).catch(
-    () => undefined
-  );
+  await writeAuditLog(env, session.login, 'media.upload', path, `${Math.round(bytes.length / 1024)} KB`);
 
   return jsonResponse({
     ok: true,
+    storage: 'github',
     path,
-    // Public site path, ready to paste into the hero or any other image field.
-    url: publicPath,
+    url: `/uploads/${filename}`,
     bytes: bytes.length,
     type: sniffed,
     commit: result?.commit?.sha ?? null,
-    note: 'Cloudflare Pages publishes this image on the next build, within a minute or two.',
+    note: 'Committed to the repository. Cloudflare Pages publishes it on the next build, within a minute or two.',
   });
 };
