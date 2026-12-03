@@ -148,6 +148,26 @@ body.studio-body {
   font-weight: 600;
 }
 
+/* The real mark replaces the "lm." text symbol in the sidebar. The text stays in
+   the markup for anyone with images off; CSS hides it when the image loads. */
+.brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: block;
+}
+.brand-mark + .brand-symbol {
+  display: none;
+}
+
+.studio-gate-mark {
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  margin: 0 auto 1.1rem;
+  display: block;
+}
+
 .studio-monogram strong {
   display: block;
   font-size: 0.98rem;
