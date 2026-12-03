@@ -473,6 +473,21 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
           </div>`,
       },
       {
+        id: 'health',
+        label: 'Health',
+        body: `
+          <h2 style="font-size:1.15rem;">Technical health</h2>
+          <p class="studio-muted" style="margin-top:0;">
+            Each figure below says how it was obtained. <strong>Measured</strong> is observed directly,
+            <strong>sampled</strong> is a real measurement of a subset, <strong>scheduled</strong> is recorded
+            by a job that runs on a timer, and <strong>unavailable</strong> means nothing measured it — which is
+            different from a good result.
+          </p>
+          <div data-health>
+            <p class="studio-muted">Loading health…</p>
+          </div>`,
+      },
+      {
         id: 'recommendations',
         label: 'Recommendations',
         body: `
@@ -488,6 +503,196 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
       },
     ];
 
+    /**
+     * Health renders exactly what the route measured, including the gaps. The basis
+     * badge is not decoration: it is the difference between "we measured 240ms" and
+     * "nothing looked", and the two must never look alike on a screen.
+     */
+    const drawHealth = async (host: HTMLElement) => {
+      // Query the panel, not the tab body: the body element is the one the tab just
+      // wrote its markup into, and on this screen it is passed in as the host itself.
+      const target = panel.querySelector<HTMLElement>('[data-health]');
+      if (!target) return;
+
+      interface Reading {
+        id: string;
+        label: string;
+        value: number | null;
+        unit: string | null;
+        basis: 'measured' | 'sampled' | 'scheduled' | 'unavailable';
+        source: string;
+        reason?: string;
+        unlocks?: string;
+        rating?: 'good' | 'needs-improvement' | 'poor' | null;
+      }
+      interface HealthData {
+        ok: boolean;
+        measuredAt: string;
+        origin: string;
+        serverTiming: Reading[];
+        latency: { samples: number; daysRecorded: number };
+        vitals: { basis: string; reason?: string; unlocks?: string; readings: Reading[] };
+        uptime: Reading;
+        sitemap: {
+          basis: string;
+          reason?: string;
+          unlocks?: string;
+          checkedAt?: string;
+          brokenCount?: number;
+          urls?: Array<{ url: string; status: number | null; ok: boolean; problem?: string; detail?: string }>;
+          reachable?: boolean;
+          unreachableCount?: number;
+          sitemap?: { url: string; ok: boolean; reason?: string };
+        };
+        message?: string;
+      }
+
+      const basisBadge = (basis: string) => {
+        const label =
+          basis === 'measured' ? 'measured' : basis === 'sampled' ? 'sampled' : basis === 'scheduled' ? 'scheduled' : 'not measured';
+        return `<span class="health-basis" data-basis="${escapeHtml(basis)}">${escapeHtml(label)}</span>`;
+      };
+
+      const number = (reading: Reading) => {
+        if (reading.value === null) return '<strong class="health-none">—</strong>';
+        const value = reading.unit === 'ms' ? `${reading.value} ms` : reading.unit === '%' ? `${reading.value}%` : String(reading.value);
+        return `<strong>${escapeHtml(value)}</strong>`;
+      };
+
+      const card = (reading: Reading) => `
+        <div class="health-card">
+          <div class="health-card-head">
+            <span class="studio-muted" style="font-size:0.78rem;">${escapeHtml(reading.label)}</span>
+            ${basisBadge(reading.basis)}
+          </div>
+          ${number(reading)}
+          <p class="studio-muted health-source">${escapeHtml(reading.source)}</p>
+          ${reading.reason ? `<p class="health-gap">${escapeHtml(reading.reason)}</p>` : ''}
+          ${reading.unlocks ? `<p class="health-unlock">${escapeHtml(reading.unlocks)}</p>` : ''}
+        </div>`;
+
+      const load = async (deep: boolean) => {
+        try {
+          const res = await fetch(`/api/studio/health${deep ? '?deep=1' : ''}`);
+          return (await res.json().catch(() => null)) as HealthData | null;
+        } catch {
+          return { ok: false, message: 'Health could not be reached. Check the connection and reload.' } as HealthData;
+        }
+      };
+
+      const render = (data: HealthData | null, deep: boolean) => {
+        if (!data?.ok) {
+          target.innerHTML = `<div class="studio-alert"><p class="studio-error" style="margin:0;">${escapeHtml(
+            data?.message ?? 'Health could not be loaded.'
+          )}</p></div>`;
+          return;
+        }
+
+        const vitalCards = data.vitals.readings
+          .map(
+            (v) => `
+            <div class="health-card">
+              <div class="health-card-head">
+                <span class="studio-muted" style="font-size:0.78rem;">${escapeHtml(v.label)}</span>
+                ${basisBadge(v.value === null ? 'unavailable' : 'sampled')}
+              </div>
+              ${number(v)}
+              ${v.rating ? `<span class="health-rating" data-rating="${v.rating}">${escapeHtml(v.rating)}</span>` : ''}
+              ${
+                v.value !== null
+                  ? `<p class="studio-muted health-source">p75 across real Chrome visits in the last 28 days. Good ≤ ${
+                      v.id === 'cls' ? '0.1' : v.id === 'lcp' ? '2500 ms' : '200 ms'
+                    }.</p>`
+                  : ''
+              }
+            </div>`
+          )
+          .join('');
+
+        const broken = (data.sitemap.urls ?? []).filter((row) => !row.ok);
+
+        target.innerHTML = `
+          <h3 style="font-size:0.95rem;margin:1.4rem 0 0.6rem;">Response time</h3>
+          <p class="studio-muted" style="margin-top:0;font-size:0.82rem;">
+            Recorded by this Worker on ${data.latency.samples} request${data.latency.samples === 1 ? '' : 's'}
+            across ${data.latency.daysRecorded} day${data.latency.daysRecorded === 1 ? '' : 's'}.
+            Only bucket counts are stored — no path, no address, no per-request row.
+          </p>
+          <div class="health-grid">${data.serverTiming.map(card).join('')}</div>
+
+          <h3 style="font-size:0.95rem;margin:1.8rem 0 0.6rem;">Core Web Vitals</h3>
+          ${
+            data.vitals.basis !== 'sampled'
+              ? `<div class="studio-alert"><p style="margin:0;font-size:0.86rem;">${escapeHtml(
+                  data.vitals.reason ?? 'No field data.'
+                )}</p>${
+                  data.vitals.unlocks
+                    ? `<p class="studio-muted" style="margin:0.4rem 0 0;font-size:0.82rem;">${escapeHtml(data.vitals.unlocks)}</p>`
+                    : ''
+                }</div>`
+              : ''
+          }
+          <div class="health-grid">${vitalCards}</div>
+
+          <h3 style="font-size:0.95rem;margin:1.8rem 0 0.6rem;">Uptime</h3>
+          ${card(data.uptime)}
+
+          <h3 style="font-size:0.95rem;margin:1.8rem 0 0.6rem;">Sitemap and links</h3>
+          ${
+            data.sitemap.basis === 'scheduled'
+              ? `
+                <p class="studio-muted" style="margin-top:0;font-size:0.82rem;">
+                  Checked ${escapeHtml(data.sitemap.checkedAt ?? '')}.
+                  ${
+                    !data.sitemap.sitemap?.ok
+                      ? `<span class="health-gap">The sitemap itself failed: ${escapeHtml(data.sitemap.sitemap?.reason ?? 'no reason given')}</span>`
+                      : data.sitemap.reachable === false
+                        ? `<span class="health-gap">${escapeHtml(data.sitemap.reason ?? 'Nothing could be reached, so nothing was checked.')}</span>`
+                        : `${(data.sitemap.urls ?? []).length} URL${(data.sitemap.urls ?? []).length === 1 ? '' : 's'} checked, ${data.sitemap.brokenCount ?? 0} broken.`
+                  }
+                </p>
+                ${
+                  broken.length > 0
+                    ? `<ul class="health-broken">${broken
+                        .map((row) => `<li><code>${escapeHtml(row.url)}</code> — ${escapeHtml(row.detail ?? row.problem ?? 'failed')}</li>`)
+                        .join('')}</ul>`
+                    : data.sitemap.sitemap?.ok
+                      ? '<p class="studio-muted" style="font-size:0.82rem;">Every URL in the sitemap answered.</p>'
+                      : ''
+                }
+                <button type="button" class="studio-btn secondary" data-health-check style="font-size:0.8rem;">Check again</button>`
+              : `
+                ${card({
+                  id: 'sitemap',
+                  label: 'Sitemap and links',
+                  value: null,
+                  unit: null,
+                  basis: 'unavailable',
+                  source: 'Fetches every URL in the sitemap, so it runs only when asked.',
+                  reason: data.sitemap.reason,
+                  unlocks: data.sitemap.unlocks,
+                })}
+                <button type="button" class="studio-btn" data-health-check style="font-size:0.8rem;">Check now</button>`
+          }
+
+          <p class="studio-muted" style="font-size:0.76rem;margin-top:1.6rem;">
+            Measured at ${escapeHtml(data.measuredAt)} for ${escapeHtml(data.origin)}.
+          </p>`;
+
+        target.querySelector<HTMLButtonElement>('[data-health-check]')?.addEventListener('click', async () => {
+          const button = target.querySelector<HTMLButtonElement>('[data-health-check]');
+          if (button) {
+            button.disabled = true;
+            button.textContent = 'Checking every URL…';
+          }
+          render(await load(true), true);
+        });
+      };
+
+      // First paint asks for the cheap readings only; the crawl waits for a click.
+      render(await load(false), false);
+    };
+
     let active = tabs[0].id;
 
     const drawTabs = () => {
@@ -497,6 +702,7 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
       host.innerHTML = current.body;
       if (current.id === 'recommendations') void drawRecommendations(host);
       if (current.id === 'search') void drawSearchConsole(host);
+      if (current.id === 'health') void drawHealth(host);
     };
 
     panel.innerHTML = `

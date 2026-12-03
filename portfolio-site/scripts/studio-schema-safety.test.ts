@@ -11,7 +11,13 @@ describe('schema safety', () => {
   it('has the statements the schema file declares', () => {
     // A count, not a floor: this is a tripwire for an accidental edit to the
     // generated file. Update it deliberately when db/schema.sql changes.
-    expect(SCHEMA_STATEMENTS.length).toBe(26);
+    expect(SCHEMA_STATEMENTS.length).toBe(27);
+  });
+
+  it('creates the health histogram the response-time collector writes to', () => {
+    // The middleware writes to this table on every page view; if the schema step
+    // does not create it, the write fails silently and the health screen stays empty.
+    expect(SCHEMA_STATEMENTS.some((s) => s.includes('health_samples'))).toBe(true);
   });
 
   it('never drops, deletes or truncates anything', () => {

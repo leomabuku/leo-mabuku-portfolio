@@ -26,4 +26,5 @@ export const SCHEMA_STATEMENTS: string[] = [
   "CREATE TABLE IF NOT EXISTS studio_mobile_tokens ( token_hash TEXT PRIMARY KEY, label TEXT NOT NULL, actor TEXT NOT NULL, issued_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, last_used_at INTEGER, revoked_at INTEGER );",
   "CREATE INDEX IF NOT EXISTS idx_mobile_tokens_actor ON studio_mobile_tokens (actor);",
   "CREATE INDEX IF NOT EXISTS idx_mobile_tokens_expires ON studio_mobile_tokens (expires_at);",
+  "CREATE TABLE IF NOT EXISTS health_samples ( day TEXT PRIMARY KEY, total INTEGER NOT NULL DEFAULT 0, sum_ms INTEGER NOT NULL DEFAULT 0, b_50 INTEGER NOT NULL DEFAULT 0, b_100 INTEGER NOT NULL DEFAULT 0, b_200 INTEGER NOT NULL DEFAULT 0, b_400 INTEGER NOT NULL DEFAULT 0, b_800 INTEGER NOT NULL DEFAULT 0, b_1600 INTEGER NOT NULL DEFAULT 0, b_3200 INTEGER NOT NULL DEFAULT 0, b_over INTEGER NOT NULL DEFAULT 0 );",
 ];

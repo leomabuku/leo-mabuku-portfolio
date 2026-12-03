@@ -476,3 +476,136 @@ describe('when Google is connected but cannot read the property', () => {
     expect(panel.querySelector('a[href*="search.google.com/search-console"]')).not.toBeNull();
   });
 });
+
+describe('the health tab', () => {
+  const health = (overrides: Record<string, unknown> = {}) => ({
+    ok: true,
+    measuredAt: '2026-12-03T15:00:00.000Z',
+    origin: 'https://leomabuku.me',
+    serverTiming: [
+      { id: 'p50', label: 'Typical response (p50)', value: 84, unit: 'ms', basis: 'scheduled', source: 'Recorded by this Worker on 120 requests.' },
+      { id: 'p95', label: 'Slow tail (p95)', value: 920, unit: 'ms', basis: 'scheduled', source: 'Estimated from the same histogram.' },
+      { id: 'mean', label: 'Average', value: 210, unit: 'ms', basis: 'scheduled', source: 'Recorded by this Worker.' },
+    ],
+    latency: { samples: 120, daysRecorded: 3 },
+    vitals: {
+      basis: 'unavailable',
+      reason: 'Chrome has not collected enough visits to this origin to publish field data.',
+      unlocks: 'Nothing to fix. The reading appears on its own once traffic is high enough.',
+      readings: [
+        { id: 'lcp', label: 'Largest Contentful Paint', value: null, unit: 'ms', basis: 'unavailable', source: '' },
+        { id: 'inp', label: 'Interaction to Next Paint', value: null, unit: 'ms', basis: 'unavailable', source: '' },
+        { id: 'cls', label: 'Cumulative Layout Shift', value: null, unit: 'score', basis: 'unavailable', source: '' },
+      ],
+    },
+    uptime: {
+      id: 'uptime',
+      label: 'Uptime',
+      value: null,
+      unit: '%',
+      basis: 'unavailable',
+      source: 'Nothing observes the site when nobody is visiting.',
+      reason: 'This Worker only runs when a request arrives, so it cannot see downtime.',
+      unlocks: 'A scheduled check from outside the site. Planned with Goal 6, not faked here.',
+    },
+    sitemap: {
+      basis: 'unavailable',
+      reason: 'The sitemap and link check fetches every URL in the sitemap, so it runs only when asked.',
+      unlocks: 'Press "Check now" on this screen.',
+    },
+    ...overrides,
+  });
+
+  const stubHealth = (body: unknown) => {
+    // Every endpoint the screen calls needs an answer, not just health: the other
+    // tabs and the recommendations panel would otherwise receive null.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/api/studio/health')) return new Response(JSON.stringify(body));
+        if (url.includes('/api/studio/recommendations')) return new Response(JSON.stringify({ ok: true, items: [], summary: {} }));
+        return new Response(JSON.stringify(report()));
+      })
+    );
+  };
+
+  const openHealth = async () => {
+    await renderAnalytics(panel);
+    tab('health');
+    await vi.waitFor(() => {
+      if ((panel.textContent ?? '').includes('Loading health')) throw new Error('still loading');
+    });
+  };
+
+  it('shows measured response times with their basis, not as bare numbers', async () => {
+    stubHealth(health());
+    await openHealth();
+    expect(text()).toContain('84 ms');
+    expect(text()).toContain('scheduled');
+    expect(text()).toContain('120 requests');
+  });
+
+  it('shows a dash and the reason for a figure nothing measured', async () => {
+    stubHealth(health());
+    await openHealth();
+    // Uptime must never read as 100%, or as 0%: it is simply not known.
+    expect(text()).toContain('not measured');
+    expect(text()).toContain('cannot see downtime');
+    expect(text()).not.toContain('100%');
+  });
+
+  it('says why field data is missing instead of showing a placeholder score', async () => {
+    stubHealth(health());
+    await openHealth();
+    expect(text()).toContain('enough visits');
+    expect(text()).toContain('Nothing to fix');
+  });
+
+  it('runs the crawl only when the button is pressed, and reports the result', async () => {
+    let asked = 0;
+    stub(report());
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/api/studio/health')) {
+          asked += 1;
+          if (url.includes('deep=1')) {
+            return new Response(
+              JSON.stringify(
+                health({
+                  sitemap: {
+                    basis: 'scheduled',
+                    checkedAt: '2026-12-03T15:02:00.000Z',
+                    brokenCount: 1,
+                    sitemap: { url: 'https://leomabuku.me/sitemap-index.xml', ok: true },
+                    urls: [
+                      { url: 'https://leomabuku.me/', status: 200, ok: true },
+                      { url: 'https://leomabuku.me/old/', status: 404, ok: false, problem: 'answered 404' },
+                    ],
+                  },
+                })
+              )
+            );
+          }
+          return new Response(JSON.stringify(health()));
+        }
+        return new Response(JSON.stringify(report()));
+      })
+    );
+
+    await openHealth();
+    expect(asked).toBe(1);
+    expect(text()).toContain('Check now');
+
+    panel.querySelector<HTMLButtonElement>('[data-health-check]')?.click();
+    await vi.waitFor(() => {
+      if (!(panel.textContent ?? '').includes('broken')) throw new Error('crawl not rendered');
+    });
+    expect(asked).toBe(2);
+    // The broken URL is named, not merely counted.
+    expect(text()).toContain('https://leomabuku.me/old/');
+    expect(text()).toContain('answered 404');
+  });
+});
