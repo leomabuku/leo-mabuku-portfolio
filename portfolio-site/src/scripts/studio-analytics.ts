@@ -804,20 +804,33 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
       outcome?: string | null;
     }
 
-    const load = async () => {
-      const res = await fetch('/api/studio/recommendations');
-      return (await res.json().catch(() => null)) as
-        | { ok: boolean; items?: Rec[]; summary?: Record<string, number>; problem?: string; message?: string }
-        | null;
+    const load = async (): Promise<{
+      ok: boolean;
+      items?: Rec[];
+      summary?: Record<string, number>;
+      problem?: string;
+      message?: string;
+    } | null> => {
+      try {
+        const res = await fetch('/api/studio/recommendations');
+        return await res.json().catch(() => null);
+      } catch {
+        // The panel says what happened rather than leaving a rejection loose.
+        return { ok: false, message: 'Recommendations could not be reached. Check the connection and reload.' };
+      }
     };
 
-    const post = async (body: Record<string, unknown>) => {
-      const res = await fetch('/api/studio/recommendations', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      return (await res.json().catch(() => null)) as { ok: boolean; message?: string } | null;
+    const post = async (body: Record<string, unknown>): Promise<{ ok: boolean; message?: string } | null> => {
+      try {
+        const res = await fetch('/api/studio/recommendations', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        return await res.json().catch(() => null);
+      } catch {
+        return { ok: false, message: 'That change could not be saved. Check the connection and try again.' };
+      }
     };
 
     const render = (data: Awaited<ReturnType<typeof load>>) => {
