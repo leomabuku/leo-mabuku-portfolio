@@ -224,6 +224,9 @@ confirmed, and the confirmation names the page that will break.
 
 **Status: In Progress** — expanded 2 December 2026 into a Web Intelligence centre
 plus Portfolio Intelligence (a repository-aware assistant), on Leo's instruction.
+9 of the 10 steps in `docs/web-intelligence-assessment.md` §5 are done; step 5
+(Search Console) is blocked on Leo's Google authorisation and step 10 (technical
+health) is held with Goal 6.
 
 | # | Task | Status | Evidence |
 |---|------|--------|----------|
