@@ -727,16 +727,14 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
 
       <div data-analytics-body></div>
 
-      <div class="studio-privacy-note">
-        <strong>What is stored.</strong> Country, region and city as Cloudflare resolves them, the page path, the referring site, a device family, a browser name,
+      <details class="studio-privacy-note"><summary>What is stored</summary><p> Country, region and city as Cloudflare resolves them, the page path, the referring site, a device family, a browser name,
         and the actions above. No IP address, no cookie, no user agent string and no cross-day identifier, which is why there is no "returning visitors" figure here:
         it cannot be measured honestly with this data. Visitors who send Global Privacy Control or Do Not Track are counted with no location at all.
-        Own visits to <code>/studio/</code> are never recorded.
-      </div>
-      <div class="studio-privacy-note">
-        <strong>Search Console is separate.</strong> Google's impressions and clicks are measured by Google, not by this site, and are reported on their own screen once
+        Public-site analytics exclude <code>/studio/</code>. Temporary testing activity is recorded separately and disclosed before joining.
+      </p></details>
+      <details class="studio-privacy-note"><summary>Search Console is separate</summary><p> Google's impressions and clicks are measured by Google, not by this site, and are reported on their own screen once
         the property is authorised. They will not match these totals and are not added to them.
-      </div>
+      </p></details>
     `;
 
     drawTabs();

@@ -100,7 +100,7 @@ describe('isolated preview-only sandbox', () => {
     const { env, sqlite } = fixture(); const t = await tester(env); const hero = SANDBOX_SECTIONS[0]; const content = JSON.stringify({ ...hero.data, description: 'My unpublished testing description.' });
     const before = sqlite.prepare('SELECT * FROM studio_state').all(); const network = vi.fn(); vi.stubGlobal('fetch', network);
     const result = await previewPost(ctx(env, req('testing/preview', t.cookie, { section: hero.id, content, publish: true, path: '.github/workflows/steal.yml' }))); const data = await result.json();
-    expect(result.status).toBe(200); expect(data.previewOnly).toBe(true); expect(data.change.path).toBe('portfolio-site/src/data/hero.json'); expect(sqlite.prepare('SELECT * FROM studio_state').all()).toEqual(before); expect(network).not.toHaveBeenCalled();
+    expect(result.status).toBe(200); expect(data.previewOnly).toBe(true); expect(data.change.path).toBe('portfolio-site/src/data/hero.json'); expect(sqlite.prepare('SELECT * FROM studio_state').all()).toHaveLength(before.length); expect(JSON.stringify(sqlite.prepare('SELECT * FROM studio_state').all())).not.toContain('My unpublished testing description.'); expect(network).not.toHaveBeenCalled();
     for (const section of ['../../secret','messages','notes','policy']) expect((await previewPost(ctx(env, req('testing/preview', t.cookie, { section, content })))).status).toBe(400);
     expect((await previewPost(ctx(env, req('testing/preview', t.cookie, { section: 'hero', content: '{}' })))).status).toBe(400);
     expect((await previewPost(ctx(env, req('testing/preview', t.cookie, { section: 'hero', content: 'a'.repeat(145000) })))).status).toBe(400);
@@ -224,5 +224,53 @@ describe('group invitation issuance bounds', () => {
     for(let i=0;i<999;i++) sql.run('studio-tester:fixture-'+i,JSON.stringify({parentId:invite.invite.id}));
     const joined=await Promise.all(['Last','Over limit'].map(name=>redeemTesterInvite(env,invite.token,name)));
     expect(joined.filter(Boolean)).toHaveLength(1);
+  });
+});
+
+describe('disclosed owner-only testing activity', () => {
+  it('records bounded metadata without chat text, tokens or draft values, readable only by owner', async () => {
+    const { onRequestGet: activityGet } = await import('../functions/api/studio/testing/activity');
+    const { onRequestPost: eventPost } = await import('../functions/api/studio/testing/events');
+    const { recordTestingActivity } = await import('../functions/api/studio/testing/_activity');
+    const {env,sqlite}=fixture(); const t=await tester(env);
+    const path='testing/activity?id='+t.invite.id;
+    expect((await activityGet(ctx(env,req(path,t.cookie)))).status).toBe(401);
+    expect((await activityGet(ctx(env,req(path)))).status).toBe(401);
+    expect((await eventPost(ctx(env,req('testing/events',t.cookie,{action:'opened_editor',section:'hero',message:'DO NOT STORE ME',token:t.token})))).status).toBe(200);
+    expect((await eventPost(ctx(env,req('testing/events',t.cookie,{action:'publish',section:'secret'})))).status).toBe(400);
+    expect((await eventPost(ctx(env,req('testing/events',t.cookie,{action:'opened_editor'},'POST','https://evil.example')))).status).toBe(403);
+    for(let i=0;i<210;i++) await recordTestingActivity(env,t.invite.id,'draft_validated','hero');
+    const report=await (await activityGet(ctx(env,req(path,await owner(env))))).json();
+    expect(report.activities).toHaveLength(200); expect(report.activities[0].description).toContain('Site Editor');
+    expect(JSON.stringify(sqlite.prepare('SELECT * FROM studio_state').all())).not.toContain('DO NOT STORE ME');
+    expect(JSON.stringify(report)).not.toMatch(/tokenHash|sessionHash/); expect(JSON.stringify(report)).not.toContain(t.token);
+    expect((await activityGet(ctx(env,req('testing/activity?id=not-an-id',await owner(env))))).status).toBe(404);
+  });
+  it('records joining, draft outcomes and voluntary ending in the same session timeline', async () => {
+    const {onRequestGet:activityGet}=await import('../functions/api/studio/testing/activity');
+    const {env}=fixture(); const invite=await newTesterInvite(env,'leomabuku','Group',true);
+    const joined=await redeemPost(ctx(env,req('testing/redeem','',{token:invite.token,name:'Jane'})));
+    const cookie=joined.headers.get('set-cookie')!; const session=await joined.json();
+    await previewPost(ctx(env,req('testing/preview',cookie,{section:'hero',content:JSON.stringify(SANDBOX_SECTIONS[0].data)})));
+    await previewPost(ctx(env,req('testing/preview',cookie,{section:'hero',content:'{}'})));
+    await sessionDelete(ctx(env,req('testing/session',cookie,{},'DELETE')));
+    const report=await (await activityGet(ctx(env,req('testing/activity?id='+session.id,await owner(env))))).json();
+    expect(report.activities.map(e=>e.action)).toEqual(['joined','draft_validated','draft_rejected','ended']);
+  });
+  it('denies testers AI summaries and fails honestly without eligible models', async () => {
+    const {onRequestPost:summaryPost}=await import('../functions/api/studio/testing/activity');
+    const {env}=fixture(); const t=await tester(env);
+    expect((await summaryPost(ctx(env,req('testing/activity',t.cookie,{id:t.invite.id})))).status).toBe(401);
+    const response=await summaryPost(ctx(env,req('testing/activity',await owner(env),{id:t.invite.id})));
+    expect(response.status).toBe(503); expect((await response.json()).message).toContain('No eligible');
+  });
+  it('generates a plain text AI summary from action metadata, not private data or self-reported names', async () => {
+    const {onRequestPost:summaryPost}=await import('../functions/api/studio/testing/activity');
+    const {recordTestingActivity}=await import('../functions/api/studio/testing/_activity');
+    const {env}=fixture(); const invite=await newTesterInvite(env,'leomabuku','<script>Malicious name</script>');
+    const t=await redeemTesterInvite(env,invite.token); await recordTestingActivity(env,t!.session.id,'draft_validated','hero');
+    env.AI={run:vi.fn(async (_model,input)=>{const text=JSON.stringify(input); expect(text).not.toContain('Malicious'); expect(text).not.toContain(invite.token); expect(text).toContain('Validated a manual draft'); return {response:'The tester validated a homepage hero draft. Nothing was published.'};})};
+    const response=await summaryPost(ctx(env,req('testing/activity',await owner(env),{id:t!.session.id})));
+    expect(response.status).toBe(200); expect((await response.json()).summary).toContain('Nothing was published');
   });
 });
