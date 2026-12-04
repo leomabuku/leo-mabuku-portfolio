@@ -1,0 +1,104 @@
+---
+import { services, servicesCopy } from '../data/services';
+
+const primaryServices = services.filter((service) => service.tier === 'primary');
+const additionalServices = services.filter((service) => service.tier === 'additional');
+
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@type': 'ProfessionalService',
+  name: 'Leo Mabuku',
+  url: 'https://leomabuku.me/#services',
+  areaServed: 'Zambia and remote',
+  hasOfferCatalog: {
+    '@type': 'OfferCatalog',
+    name: 'Software Development Services',
+    itemListElement: services.map((service) => ({
+      '@type': 'Offer',
+      itemOffered: {
+        '@type': 'Service',
+        name: service.title,
+        description: service.summary,
+      },
+    })),
+  },
+};
+---
+
+<section class="services-section section-shell" id="services" data-story-section aria-labelledby="services-heading">
+  <div class="section-heading services-heading" data-motion>
+    <p class="eyebrow">{servicesCopy.eyebrow}</p>
+    <h2 id="services-heading">{servicesCopy.headingLine1}<br /><em>{servicesCopy.headingLine2}</em></h2>
+    <p class="services-intro">{servicesCopy.intro}</p>
+  </div>
+
+  <div class="services-primary-grid">
+    {primaryServices.map((service, index) => (
+      <article class="service-card service-card--primary" data-motion>
+        <div class="service-card-head">
+          <span class="service-index" aria-hidden="true">0{index + 1}</span>
+          <h3>{service.title}</h3>
+        </div>
+        <p class="service-summary">{service.summary}</p>
+        <ul class="service-deliverables">
+          {service.deliverables.map((item) => (
+            <li>{item}</li>
+          ))}
+        </ul>
+        {service.stack && service.stack.length > 0 && (
+          <p class="service-stack">{service.stack.join(' · ')}</p>
+        )}
+        <div class="service-evidence">
+          <span class="service-evidence-label">Evidence:</span>
+          {service.evidence.map((link, linkIndex) => (
+            <>
+              {linkIndex > 0 && <span aria-hidden="true">·</span>}
+              <a class="text-link" href={link.href}>{link.label} <span aria-hidden="true">↗</span></a>
+            </>
+          ))}
+        </div>
+      </article>
+    ))}
+  </div>
+
+  <div class="services-additional" data-motion>
+    <p class="services-additional-label">Additional capabilities</p>
+    <div class="services-additional-grid">
+      {additionalServices.map((service) => (
+        <article class="service-card service-card--additional">
+          <h3>{service.title}</h3>
+          <p class="service-summary">{service.summary}</p>
+          <ul class="service-deliverables">
+            {service.deliverables.map((item) => (
+              <li>{item}</li>
+            ))}
+          </ul>
+          {service.stack && service.stack.length > 0 && (
+            <p class="service-stack">{service.stack.join(' · ')}</p>
+          )}
+          <div class="service-evidence">
+            <span class="service-evidence-label">Evidence:</span>
+            {service.evidence.map((link, linkIndex) => (
+              <>
+                {linkIndex > 0 && <span aria-hidden="true">·</span>}
+                <a class="text-link" href={link.href}>{link.label} <span aria-hidden="true">↗</span></a>
+              </>
+            ))}
+          </div>
+        </article>
+      ))}
+    </div>
+  </div>
+
+  <div class="services-cta" data-motion>
+    <div class="services-cta-copy">
+      <p>{servicesCopy.ctaNote}</p>
+    </div>
+    <div class="services-cta-actions">
+      <a class="button" href={servicesCopy.ctaHref}>{servicesCopy.ctaLabel} <span aria-hidden="true">↗</span></a>
+      <a class="text-link" href={servicesCopy.secondaryHref}>{servicesCopy.secondaryLabel} <span aria-hidden="true">↗</span></a>
+    </div>
+  </div>
+
+  <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
+</section>
