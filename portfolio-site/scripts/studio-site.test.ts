@@ -1,3 +1,4 @@
+import { createSessionCookie as createManifestOwnerCookie } from '../functions/api/studio/_lib/session';
 /**
  * The Site Editor writes real content files, so its guard rails are tested the
  * same way the contact form's are: what it accepts, what it refuses, and what it
@@ -63,7 +64,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('site manifest', () => {
   it('lists the real sections of the site', async () => {
-    const res = await manifestGet({ request: new Request('https://leomabuku.me/api/studio/site/manifest') } as never);
+    const res = await manifestGet({ request: new Request('https://leomabuku.me/api/studio/site/manifest', { headers: { cookie: await createManifestOwnerCookie({ login: 'leomabuku', name: 'Leo', avatarUrl: '' }, 'manifest-test-secret', true) } }), env: { STUDIO_SESSION_SECRET: 'manifest-test-secret' } } as never);
     const data = (await res.json()) as { sections: Array<{ id: string; records: unknown[] }> };
 
     const ids = data.sections.map((s) => s.id);
@@ -79,7 +80,7 @@ describe('site manifest', () => {
   });
 
   it('maps sections to the pages that render them', async () => {
-    const res = await manifestGet({ request: new Request('https://leomabuku.me/api/studio/site/manifest') } as never);
+    const res = await manifestGet({ request: new Request('https://leomabuku.me/api/studio/site/manifest', { headers: { cookie: await createManifestOwnerCookie({ login: 'leomabuku', name: 'Leo', avatarUrl: '' }, 'manifest-test-secret', true) } }), env: { STUDIO_SESSION_SECRET: 'manifest-test-secret' } } as never);
     const data = (await res.json()) as { pages: Array<{ path: string; sections: string[] }> };
     expect(data.pages.find((p) => p.path === '/resume/')?.sections).toContain('experience');
   });

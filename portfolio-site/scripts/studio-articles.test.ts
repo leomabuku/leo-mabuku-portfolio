@@ -1,3 +1,4 @@
+import { createSessionCookie as createManifestOwnerCookie } from '../functions/api/studio/_lib/session';
 /**
  * An article is the one thing in the Studio that can publish a whole page, so
  * its rules are tested harder than a JSON section's: what it accepts, what it
@@ -321,7 +322,7 @@ describe('publishing an article', () => {
 
 describe('articles in the site manifest', () => {
   it('lists every article with the file it publishes to', async () => {
-    const res = await manifestGet({ request: new Request('https://leomabuku.me/api/studio/site/manifest') } as never);
+    const res = await manifestGet({ request: new Request('https://leomabuku.me/api/studio/site/manifest', { headers: { cookie: await createManifestOwnerCookie({ login: 'leomabuku', name: 'Leo', avatarUrl: '' }, 'manifest-test-secret', true) } }), env: { STUDIO_SESSION_SECRET: 'manifest-test-secret' } } as never);
     const data = (await res.json()) as {
       sections: Array<{ id: string; records: Array<{ id: string; path?: string; title: string }> }>;
     };
@@ -336,7 +337,7 @@ describe('articles in the site manifest', () => {
     // A round-trip regression: the manifest used to send `order` as the string
     // "1", so publishing an article without changing anything was refused with
     // "the reading order must be a number".
-    const res = await manifestGet({ request: new Request('https://leomabuku.me/api/studio/site/manifest') } as never);
+    const res = await manifestGet({ request: new Request('https://leomabuku.me/api/studio/site/manifest', { headers: { cookie: await createManifestOwnerCookie({ login: 'leomabuku', name: 'Leo', avatarUrl: '' }, 'manifest-test-secret', true) } }), env: { STUDIO_SESSION_SECRET: 'manifest-test-secret' } } as never);
     const data = (await res.json()) as {
       sections: Array<{ id: string; fields: Array<{ key: string; type: string }>; records: Array<{ id: string; path?: string; fields: Record<string, unknown> }> }>;
     };
@@ -356,7 +357,7 @@ describe('articles in the site manifest', () => {
   });
 
   it('never hands the editor a template path to write to', async () => {
-    const res = await manifestGet({ request: new Request('https://leomabuku.me/api/studio/site/manifest') } as never);
+    const res = await manifestGet({ request: new Request('https://leomabuku.me/api/studio/site/manifest', { headers: { cookie: await createManifestOwnerCookie({ login: 'leomabuku', name: 'Leo', avatarUrl: '' }, 'manifest-test-secret', true) } }), env: { STUDIO_SESSION_SECRET: 'manifest-test-secret' } } as never);
     const data = (await res.json()) as { sections: Array<{ id: string; file: string; records: Array<{ path?: string }> }> };
     const section = data.sections.find((s) => s.id === 'articles');
     expect(section?.file).toContain('<slug>');

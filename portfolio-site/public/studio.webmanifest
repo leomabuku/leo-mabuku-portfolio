@@ -20,7 +20,7 @@
     { "src": "/icons/leo-studio-apple-180.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
   ],
   "shortcuts": [
-    { "name": "Analytics", "short_name": "Analytics", "url": "/studio/?section=analytics" },
+    { "name": "Analytics", "short_name": "Analytics", "url": "/studio/?section=visitors" },
     { "name": "Assistant", "short_name": "Assistant", "url": "/studio/?section=assistant" },
     { "name": "Messages", "short_name": "Messages", "url": "/studio/?section=messages" }
   ]

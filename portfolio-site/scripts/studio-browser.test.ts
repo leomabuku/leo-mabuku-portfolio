@@ -96,6 +96,18 @@ describe('public extraction and rendering', () => {
   });
 });
 describe('durable workflow isolation and honest verification', () => {
+  it('lists owner integration handoffs across conversations without exposing snapshots or another owner', async () => {
+    const e = env();
+    const mine = await createHandoff(e, 'leomabuku', 'other-conversation', 'cloudflare');
+    await createHandoff(e, 'another-owner', 'other-conversation', 'cloudflare');
+    const original = await request(e); const url = new URL(original.url); url.searchParams.set('scope', 'integrations'); url.searchParams.delete('sessionId');
+    const response = await onRequestGet({ request: new Request(url, original), env: e } as never);
+    const result = await response.json() as { handoffs: Handoff[]; snapshots: WebSnapshot[] };
+    expect(response.status).toBe(200); expect(result.handoffs.map(h => h.id)).toEqual([mine.id]); expect(result.snapshots).toEqual([]);
+    const wrongSession = await onRequestPost({ request: await request(e, { operation: 'confirm', id: mine.id }), env: e } as never);
+    expect(wrongSession.status).toBe(404);
+  });
+
   it('deduplicates waiting handoffs and isolates owners', async () => {
     const e = env(); const first = await createHandoff(e, 'leomabuku', sessionId, 'cloudflare');
     expect((await createHandoff(e, 'leomabuku', sessionId, 'cloudflare')).id).toBe(first.id);

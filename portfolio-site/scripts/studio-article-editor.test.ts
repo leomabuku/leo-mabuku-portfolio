@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createSessionCookie as createManifestOwnerCookie } from '../functions/api/studio/_lib/session';
 /**
  * The article editor, driven in a real DOM.
  *
@@ -31,7 +32,7 @@ let calls: Call[] = [];
 const manifest = (await (
   await (
     await import('../functions/api/studio/site/manifest')
-  ).onRequestGet({ request: new Request('https://leomabuku.me/api/studio/site/manifest') } as never)
+  ).onRequestGet({ request: new Request('https://leomabuku.me/api/studio/site/manifest', { headers: { cookie: await createManifestOwnerCookie({ login: 'leomabuku', name: 'Leo', avatarUrl: '' }, 'manifest-test-secret', true) } }), env: { STUDIO_SESSION_SECRET: 'manifest-test-secret' } } as never)
 ).json()) as {
   ok: boolean;
   sections: Array<{

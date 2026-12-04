@@ -19,3 +19,14 @@
 /manifest.webmanifest
   Content-Type: application/manifest+json
   Cache-Control: public, max-age=3600
+
+/studio/sw.js
+  Cache-Control: no-cache
+  Service-Worker-Allowed: /studio/
+
+/studio.webmanifest
+  Content-Type: application/manifest+json
+  Cache-Control: no-cache
+
+/studio/*
+  X-Robots-Tag: noindex, nofollow

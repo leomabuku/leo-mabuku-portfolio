@@ -1,3 +1,4 @@
+import { bindStudioBrowser } from './studio-browser';
 export interface SavedChat { id: string; title: string; expiresAt: string; taskId?: string; messages?: Array<{ role: 'user' | 'assistant'; content: string; label?: string; mode?: string; artifacts?: Array<{ name: string; format: string; content: string }>; imageRequest?: { prompt: string } | null; generatedImage?: { url: string; name: string } }> }
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]!));
 export async function assistantApi(path: string, body?: unknown, method?: string) {
@@ -19,7 +20,7 @@ export function bindAssistantMemory(container: HTMLElement, open: (chat: SavedCh
       <button type="button" class="studio-history-new" data-history-new><i class="ph ph-plus" aria-hidden="true"></i> New chat</button>
       <label class="studio-history-search"><span class="sr-only">Search conversations</span><input type="search" data-history-filter placeholder="Search chats…" /></label>
       <div class="studio-history-list" data-history-list></div>
-      <div class="studio-history-tools"><button type="button" data-history-test><i class="ph ph-plugs-connected" aria-hidden="true"></i> Test connection</button><button type="button" data-history-settings><i class="ph ph-gear-six" aria-hidden="true"></i> Preferences & integrations</button><small>Chats expire after 30 days.</small></div><p class="studio-muted" data-history-status role="status"></p>`;
+      <div class="studio-history-tools"><button type="button" data-history-pages><i class="ph ph-globe" aria-hidden="true"></i> Web pages</button><button type="button" data-history-settings><i class="ph ph-gear-six" aria-hidden="true"></i> Preferences & integrations</button><small>Chats expire after 30 days.</small></div><p class="studio-muted" data-history-status role="status"></p>`;
     const list = host.querySelector<HTMLElement>('[data-history-list]')!;
     function draw(query = '') {
       const filtered = sessions.filter(c => c.title.toLowerCase().includes(query.toLowerCase()));
@@ -39,7 +40,7 @@ export function bindAssistantMemory(container: HTMLElement, open: (chat: SavedCh
     host.querySelector<HTMLInputElement>('[data-history-filter]')!.oninput = event => draw((event.target as HTMLInputElement).value);
     host.querySelector<HTMLButtonElement>('[data-close-history]')!.onclick = () => drawer?.close?.();
     host.querySelector<HTMLButtonElement>('[data-history-new]')!.onclick = () => { container.querySelector<HTMLButtonElement>('[data-assistant-reset]')?.click(); drawer?.close?.(); };
-    host.querySelector<HTMLButtonElement>('[data-history-test]')!.onclick = () => { drawer?.close?.(); const details = container.querySelector<HTMLDetailsElement>('[data-agent-diagnostics]'); if (details) details.open = true; container.querySelector<HTMLButtonElement>('[data-assistant-check]')?.click(); };
+    host.querySelector<HTMLButtonElement>('[data-history-pages]')!.onclick = () => container.dispatchEvent(new CustomEvent('studio:open-pages'));
     host.querySelector<HTMLButtonElement>('[data-history-settings]')!.onclick = () => { drawer?.close?.(); document.querySelector<HTMLButtonElement>('[data-studio-tab="settings"]')?.click(); };
   }
   async function refresh() {
@@ -62,10 +63,23 @@ export async function renderAssistantPreferences(host: HTMLElement) {
     <form class="studio-preference-form" data-memory-form><label>New preference or build goal<textarea data-memory-text rows="3" maxlength="2000" required placeholder="For example: I prefer concise answers with code examples."></textarea></label><label>Type<select data-memory-kind><option value="preference">Preference</option><option value="task">Build goal</option></select></label><button class="studio-btn secondary">Save memory</button></form></section>
     <section class="studio-settings-section"><h3>Web tools & model discovery</h3><p class="studio-muted">A configured key is not proof of a successful connection. Tests use a small amount of your API allowance.</p>
     <div class="studio-provider-grid">${(awareness?.web?.providers ?? []).map((p: any) => `<div class="studio-provider-row"><div><strong>${esc(p.id)}</strong><small>${esc(p.key)}</small></div><span class="studio-badge ${p.enabled && p.configured ? 'ok' : ''}">${!p.configured ? 'Key missing' : !p.enabled ? 'Disabled' : 'Configured'}</span><small>${esc(p.used)} / ${esc(awareness.web.dailyLimit)} local calls today</small></div>`).join('') || '<p class="studio-muted">Provider status unavailable.</p>'}</div>
-    <p class="studio-muted">Enable providers with STUDIO_WEB_PROVIDERS only after approving their allowance and billing terms. Browser rendering needs CF_BROWSER_API_TOKEN, CF_BROWSER_ACCOUNT_ID and exact public hosts in STUDIO_BROWSER_HOSTS, plus cloudflare in the opt-in list. Redeploy Pages after changes. Local call limits are not a monetary cap. Browser & setup in Assistant supports fixed live integration checks and resumable manual steps; no remote authenticated control.</p>
+    <p class="studio-muted">Enable providers with STUDIO_WEB_PROVIDERS only after approving their allowance and billing terms. Browser rendering needs CF_BROWSER_API_TOKEN, CF_BROWSER_ACCOUNT_ID and exact public hosts in STUDIO_BROWSER_HOSTS, plus cloudflare in the opt-in list. Redeploy Pages after changes. Local call limits are not a monetary cap. Provider checks below support fixed live integration checks and resumable manual steps; no remote authenticated control.</p>
     <p class="studio-muted">Cloudflare browser account ID: ${awareness?.web?.browser?.accountConfigured ? 'present' : 'missing'}. Approved exact hosts: ${esc((awareness?.web?.browser?.hosts ?? []).join(', ') || 'none')}. Keys and configuration are not a successful live test.</p><div class="studio-settings-actions"><button type="button" class="studio-btn secondary" data-test-web>Test search & site reader</button><button type="button" class="studio-btn secondary" data-refresh-models>Refresh model catalogue</button></div><p role="status" data-integration-status></p>
     <p class="studio-muted">Catalogue: ${esc(awareness?.registry?.checkedAt ?? 'not checked')}. Discovery: ${awareness?.enabled ? 'enabled' : 'off; set AI_MODEL_DISCOVERY=true on Pages and the Worker to enable'}.${awareness?.openrouterConfigured === false ? ' OPENROUTER_API_KEY is missing on Pages.' : ''}</p></section>
     <section class="studio-settings-section"><details><summary>Auto model permissions</summary><p class="studio-muted">Only enable trial providers after checking their account terms and billing limits. Paid-only models stay manual.</p><form data-policy-form>${(policy?.models ?? []).map((m: any) => `<label class="studio-policy-choice"><input type="checkbox" value="${esc(m.id)}" ${policy.approved.includes(m.id) ? 'checked' : ''}>${esc(m.label)}</label>`).join('')}<label class="studio-policy-choice"><input type="checkbox" data-policy-ack required>I checked my account permits automatic use.</label><button class="studio-btn secondary">Save permissions</button></form></details></section>`;
+  for (const [index, section] of [...host.querySelectorAll<HTMLElement>(':scope > .studio-settings-section')].entries()) {
+    const group = document.createElement('details'); group.className = 'studio-settings-group';
+    const summary = document.createElement('summary');
+    summary.textContent = ['Memory & personalisation', 'Web connections & diagnostics', 'Automatic model permissions'][index];
+    group.append(summary); section.replaceWith(group); group.append(section);
+    if (index === 2) { const inner = section.querySelector('details'); if (inner) { inner.querySelector('summary')?.remove(); inner.replaceWith(...inner.childNodes); } }
+  }
+  const webGroup = host.querySelectorAll('.studio-settings-group')[1];
+  const setup = document.createElement('div'); setup.className = 'studio-settings-section'; webGroup.append(setup);
+  bindStudioBrowser(setup, { view: 'settings', sessionId: () => 'integration-setup', webMode: () => 'auto', busy: () => false, use: () => {} }).refresh();
+  const test = document.createElement('button'); test.type = 'button'; test.className = 'studio-btn secondary'; test.textContent = 'Test model connection';
+  const modelStatus = document.createElement('p'); modelStatus.setAttribute('role', 'status'); webGroup.append(test, modelStatus);
+  test.onclick = async () => { test.disabled = true; modelStatus.textContent = 'Checking model connection…'; try { const res = await fetch('/api/studio/ai/check'); const data = await res.json(); modelStatus.textContent = data.reply ?? data.message ?? (data.ok ? 'Model connection successful.' : 'Model connection unavailable.'); } catch { modelStatus.textContent = 'Connection check failed. Try again later.'; } finally { test.disabled = false; } };
   const status = host.querySelector<HTMLElement>('[data-preferences-status]')!;
   const perform = async (operation: () => Promise<unknown>) => { try { await operation(); await renderAssistantPreferences(host); } catch(e) { status.textContent = (e as Error).message; } };
   host.querySelector<HTMLInputElement>('[data-learn-preferences]')?.addEventListener('change', event => void perform(() => assistantApi('memory', { operation: 'learning', learning: (event.target as HTMLInputElement).checked })));

@@ -1,3 +1,7 @@
+import { takeTestingInvite, renderTestingEntry, renderTestingStudio, type TestingSession } from './studio-testing';
+import { registerStudioWorker, studioSection } from './studio-install';
+const testingInvite = takeTestingInvite();
+registerStudioWorker();
 interface OverviewAction {
   id: string;
   severity: 'high' | 'medium' | 'low';
@@ -81,7 +85,7 @@ interface ContentResponse {
   }>;
 }
 
-let currentTab = 'overview';
+let currentTab = studioSection(window.location.search);
 let messageFilter: 'all' | 'unread' | 'read' | 'archived' = 'all';
 let overviewData: OverviewResponse | null = null;
 let contentData: ContentResponse | null = null;
@@ -405,6 +409,7 @@ function openMoreSheet() {
 
 async function selectTab(tab: string) {
   currentTab = tab;
+  const sectionUrl = new URL(window.location.href); sectionUrl.searchParams.set('section', tab); history.replaceState(null, '', sectionUrl);
   for (const btn of navButtons) {
     btn.setAttribute('aria-selected', String(btn.dataset.studioTab === tab));
   }
@@ -441,16 +446,29 @@ async function selectTab(tab: string) {
 }
 
 async function init() {
+  const enterTesting = (session: TestingSession) => {
+    gateEl.hidden = true; appEl.hidden = true; loadingEl.hidden = true;
+    let testingHost = document.getElementById('studio-testing-app');
+    if (!testingHost) { testingHost = document.createElement('div'); testingHost.id = 'studio-testing-app'; document.body.append(testingHost); }
+    void renderTestingStudio(testingHost, session);
+  };
+  renderTestingEntry(gateEl.querySelector('.studio-gate-card')!, testingInvite, enterTesting);
   showGateError();
-  const res = await fetch('/api/studio/auth/me');
+  const res = await fetch('/api/studio/auth/me').catch(() => null);
   loadingEl.hidden = true;
-  if (!res.ok) {
+  if (!res?.ok) {
+    // Tester identity is deliberately never accepted by owner endpoints.
+    const tester = await fetch('/api/studio/testing/session').catch(() => null);
+    if (tester?.ok && !testingInvite) { enterTesting(await tester.json()); return; }
     gateEl.hidden = false;
     appEl.hidden = true;
     return;
   }
   const me = (await res.json()) as { authenticated: boolean; user: { login: string; name: string } };
   userEl.textContent = `${me.user.name} (@${me.user.login})`;
+  if (testingInvite) {
+    const notice = document.createElement('p'); notice.className = 'studio-alert'; notice.textContent = 'You are signed in as the owner. Open the testing invite in a private/incognito window to try the restricted tester workspace. The invite has not been redeemed.'; appEl.querySelector('.studio-sidebar')!.prepend(notice);
+  }
   gateEl.hidden = true;
   appEl.hidden = false;
   await selectTab(currentTab);

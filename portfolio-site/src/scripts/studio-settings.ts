@@ -1,3 +1,5 @@
+import { renderTestingInvites } from './studio-testing-invites';
+import { renderStudioInstall } from './studio-install';
 /**
  * Settings: the page that answers "is the Studio actually working?"
  *
@@ -68,7 +70,7 @@ export async function renderSettings(panel: HTMLElement): Promise<void> {
       <div class="value" style="font-size:1.15rem;">${escapeHtml(me.data?.user?.name ?? 'Not signed in')}</div>
       <p class="studio-muted" style="margin:0.35rem 0 0;font-size:0.85rem;">
         @${escapeHtml(me.data?.user?.login ?? 'unknown')} ·
-        only this account can use the Studio
+        owner access is restricted to this account; invited testers use a separate preview-only workspace
       </p>
     </section>
 
@@ -180,6 +182,17 @@ export async function renderSettings(panel: HTMLElement): Promise<void> {
     <p class="studio-muted" id="studio-revoke-status" style="margin:0.5rem 0 0;font-size:0.84rem;"></p>
   `;
 
+  // Each administrative concern gets one progressively disclosed group.
+  for (const heading of [...panel.querySelectorAll<HTMLHeadingElement>(':scope > h3')]) {
+    const group = document.createElement('details'); group.className = 'studio-settings-group';
+    const summary = document.createElement('summary'); summary.textContent = heading.textContent;
+    heading.before(group); group.append(summary);
+    let sibling = heading.nextElementSibling;
+    while (sibling && sibling.tagName !== 'H3') { const next = sibling.nextElementSibling; group.append(sibling); sibling = next; }
+    heading.remove();
+  }
+  const installation = document.createElement('div'); panel.querySelector('[data-assistant-settings]')!.before(installation); renderStudioInstall(installation);
+  const testingAccess = document.createElement('div'); installation.after(testingAccess); renderTestingInvites(testingAccess);
   void renderAssistantPreferences(panel.querySelector<HTMLElement>('[data-assistant-settings]')!);
 
   panel.querySelector('#studio-create-tables')?.addEventListener('click', async (event) => {
