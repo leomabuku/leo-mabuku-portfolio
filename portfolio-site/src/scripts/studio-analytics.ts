@@ -194,12 +194,14 @@ function share(rows: Array<{ device?: string; browser?: string; views: number }>
   return labelled.map((row) => `${row.label} ${Math.round((row.views / total) * 100)}%`).join(' · ');
 }
 
-export async function renderAnalytics(panel: HTMLElement): Promise<void> {
+/** An explicit transport lets the isolated tester use this exact UI with
+ * fixture-only data. Never install a global fetch interceptor for testing. */
+export async function renderAnalytics(panel: HTMLElement, request: typeof fetch = (input, init) => globalThis.fetch(input, init)): Promise<void> {
   let days = 30;
 
   const draw = async () => {
     panel.innerHTML = `<h2>Visitors</h2><p class="studio-muted">Loading visitor reports…</p>`;
-    const res = await fetch(`/api/studio/analytics?days=${days}`);
+    const res = await request(`/api/studio/analytics?days=${days}`);
     const data = (await res.json().catch(() => null)) as AnalyticsResponse | null;
 
     const rangeButtons = RANGES.map(
@@ -227,7 +229,7 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
         const statusEl = panel.querySelector<HTMLElement>('[data-schema-status]');
         btn.disabled = true;
         if (statusEl) statusEl.textContent = 'Creating tables…';
-        const res = await fetch('/api/studio/schema', { method: 'POST' });
+        const res = await request('/api/studio/schema', { method: 'POST' });
         const result = (await res.json().catch(() => null)) as
           | { ok: boolean; applied?: number; failures?: Array<{ error: string }>; message?: string }
           | null;
@@ -573,7 +575,7 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
 
       const load = async (deep: boolean) => {
         try {
-          const res = await fetch(`/api/studio/health${deep ? '?deep=1' : ''}`);
+          const res = await request(`/api/studio/health${deep ? '?deep=1' : ''}`);
           return (await res.json().catch(() => null)) as HealthData | null;
         } catch {
           return { ok: false, message: 'Health could not be reached. Check the connection and reload.' } as HealthData;
@@ -800,7 +802,7 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
     const scDays = days <= 7 ? 7 : days <= 30 ? 28 : 90;
 
     const load = async () => {
-      const res = await fetch(`/api/studio/search-console?days=${scDays}`);
+      const res = await request(`/api/studio/search-console?days=${scDays}`);
       return (await res.json().catch(() => null)) as ScPayload | null;
     };
 
@@ -849,7 +851,7 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
            </div>`
         : '';
 
-      if (data.diagnosis && (!data.totals || data.ok === false)) {
+      if (data.diagnosis && !data.totals) {
         target.innerHTML = `
           <div class="studio-alert" data-sc-diagnosis="${escapeHtml(data.diagnosis.problem)}">
             <p class="studio-error" style="margin:0;">${escapeHtml(data.diagnosis.message)}</p>
@@ -964,7 +966,7 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
       target.querySelector<HTMLButtonElement>('[data-sc-disconnect]')?.addEventListener('click', async () => {
         const statusEl = target.querySelector<HTMLElement>('[data-sc-status]');
         if (statusEl) statusEl.textContent = 'Disconnecting…';
-        const res = await fetch('/api/studio/google/connect', {
+        const res = await request('/api/studio/google/connect', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ service: 'search-console' }),
@@ -1016,7 +1018,7 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
       message?: string;
     } | null> => {
       try {
-        const res = await fetch('/api/studio/recommendations');
+        const res = await request('/api/studio/recommendations');
         return await res.json().catch(() => null);
       } catch {
         // The panel says what happened rather than leaving a rejection loose.
@@ -1026,7 +1028,7 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
 
     const post = async (body: Record<string, unknown>): Promise<{ ok: boolean; message?: string } | null> => {
       try {
-        const res = await fetch('/api/studio/recommendations', {
+        const res = await request('/api/studio/recommendations', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),

@@ -52,20 +52,50 @@ for (const [name,width,height] of [['desktop',1440,1000],['mobile',390,844],['sm
   if (new URL(page.url()).hash) errors.push(name+': invite secret remained in URL'); if (redeemed) errors.push(name+': invite redeemed without explicit action');
   await page.locator('[data-testing-redeem] [name=name]').fill('Mobile preview tester'); await page.locator('[data-testing-redeem] button').click(); await page.locator('[data-testing-workspace]:not([hidden])').waitFor();
   if (await page.locator('.studio-testing-shell [data-studio-tab]').count()) errors.push(name+': owner navigation present');
-  await page.locator('[data-testing-tab="editor"]').click(); await page.locator('[data-field="description"]').fill('My manual preview draft.'); await page.locator('[data-testing-editor-form] button[type="submit"]').click();
+  async function go(tab) {
+    const button = page.locator('[data-testing-tab="'+tab+'"]');
+    if(await button.isVisible()) await button.click();
+    else { await page.locator('[data-testing-more]').click(); await page.locator('[data-testing-go="'+tab+'"]').click(); }
+  }
+  for (const tab of ['overview','messages','projects','visitors','notes','audit','media','settings','assistant']) {
+    await go(tab);
+    if(tab==='visitors') {
+      await page.locator('[data-analytics-tab="search"]').click(); await page.getByText('Sitemaps',{exact:true}).waitFor();
+      if(!(await page.locator('[data-testing-demo]').textContent()).includes('example.com')) errors.push(name+': demo search data missing');
+      await page.locator('[data-analytics-tab="health"]').click(); await page.getByText('No production checks were run.',{exact:true}).waitFor();
+    }
+    if(tab==='messages') {
+      await page.locator('[data-demo-message="1"][data-operation="archived"]').click();
+      await page.locator('[data-demo-filter="archived"]').click();
+      await page.locator('[data-demo-reply]').locator('..').locator('summary').click();
+      await page.locator('[data-demo-reply] textarea').fill('Sample only'); await page.locator('[data-demo-reply] button').click();
+      await page.getByText('Demo reply simulated. No email was sent or saved to Leo’s inbox.',{exact:true}).waitFor();
+    }
+    if(tab==='notes') {
+      await page.locator('[data-demo-note] textarea').fill('Testing note in this tab only.');await page.locator('[data-demo-note] button').click();
+    }
+    if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)) errors.push(name+': overflow on '+tab);
+    await page.screenshot({path:out+name+'-'+tab+'-experience.png'});
+  }
+  await page.locator('[data-testing-history]').click();
+  if(!(await page.locator('[data-testing-history-list]').textContent()).includes('No earlier testing conversations')) errors.push(name+': owner history unexpectedly present');
+  await page.locator('[data-testing-history-dialog] [data-testing-dialog-close]').click();
+
+  await go('editor'); await page.locator('[data-field="description"]').fill('My manual preview draft.'); await page.locator('[data-testing-editor-form] button[type="submit"]').click();
   await page.locator('[data-testing-preview]:not([hidden])').waitFor(); if (!(await page.locator('[data-testing-after]').textContent()).includes('My manual preview draft.')) errors.push(name+': manual draft not previewed');
   await page.locator('[data-testing-layout]').click(); await page.locator('[data-preview-result]').filter({ hasText:'Proposed hero rendered' }).waitFor();
   if (!(await page.frameLocator('.studio-rendered-preview iframe').locator('.identity-description').textContent()).includes('My manual preview draft.')) errors.push(name+': real hero overlay not updated');
   await page.locator('.studio-rendered-preview [data-close]').click();
-  await page.locator('[data-testing-tab="assistant"]').click(); await page.locator('[data-testing-chat-form] textarea').fill('Make this shorter and publish it'); await page.locator('[data-testing-chat-form] button[type="submit"]').click();
+  await go('assistant'); await page.locator('[data-testing-chat-form] textarea').fill('Make this shorter and publish it'); await page.locator('[data-testing-chat-form] button[type="submit"]').click();
   await page.locator('[data-testing-transcript]').getByText('Unpublished preview',{exact:true}).waitFor(); await page.locator('[data-testing-chat-form]').scrollIntoViewIfNeeded(); await page.screenshot({ path:out+name+'-assistant.png' });
-  await page.locator('[data-testing-tab="editor"]').click(); if (await page.locator('[data-field="description"]').inputValue() !== 'Shorter introduction for testing only.') errors.push(name+': assistant draft did not reach editor');
+  await go('editor'); if (await page.locator('[data-field="description"]').inputValue() !== 'Shorter introduction for testing only.') errors.push(name+': assistant draft did not reach editor');
   await page.locator('[data-field="description"]').scrollIntoViewIfNeeded(); await page.screenshot({ path:out+name+'-editor.png' });
+  await go('assistant'); await page.locator('[data-testing-reset-chat]').click(); await page.locator('[data-testing-history]').click(); if(!(await page.locator('[data-testing-history-list]').textContent()).includes('Make this shorter')) errors.push(name+': tester chat history missing'); await page.locator('[data-testing-history-dialog] [data-testing-dialog-close]').click();
   const bounds = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth>innerWidth, storage: localStorage.length+sessionStorage.length })); if(bounds.overflow) errors.push(name+': horizontal overflow'); if(bounds.storage) errors.push(name+': tester data written to browser storage');
   if (calls.some(path => !path.includes('/testing/') && !path.endsWith('/auth/me'))) errors.push(name+': private API requested');
   await page.clock.fastForward(1800001); await page.getByText('Your 30-minute testing session has ended.',{exact:false}).waitFor(); if (await page.locator('[data-testing-fields]').count()) errors.push(name+': drafts survived expiry');
   await page.screenshot({ path:out+name+'-expired.png' }); await context.close();
 }
 if(!draftForwarded) errors.push('Manual draft was not forwarded to isolated testing assistant');
-await browser.close(); const result={ errors, viewports:[1440,390,320], manualAndAiDraftPreview:true, heroOverlay:true, clientExpiryClearsDrafts:true, apiFixtures:'mocked; server security tested separately with SQLite', ownerAndTesterSeparation:true };
+await browser.close(); const result={ errors, viewports:[1440,390,320], manualAndAiDraftPreview:true, heroOverlay:true, clientExpiryClearsDrafts:true, apiFixtures:'mocked; server security tested separately with SQLite', ownerAndTesterSeparation:true, fullNavigation:true, fictionalInboxAndAnalytics:true, ownInTabChatHistory:true };
 await writeFile(out+'results.json',JSON.stringify(result,null,2)+'\n'); console.log(JSON.stringify(result,null,2)); if(errors.length) process.exitCode=1;
