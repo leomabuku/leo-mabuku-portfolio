@@ -18,10 +18,10 @@ Treat the link/token like a password: anyone holding a shared link can join the 
 
 ## Tester capabilities
 
-- A clearly labelled **Temporary tester · preview only** workspace, with a visible countdown.
+- A clearly labelled **Temporary tester · preview only** workspace, with a visible countdown and all ten Studio navigation sections. Private-data screens use fictional examples and local state, never a filtered copy of owner data.
 - A sandbox **Site Editor**, editing in-memory copies of eight public structured sections: homepage hero, profile/contact, projects, experience, education, certifications, skills and hackathons.
 - **Validate & preview draft**, a safe text/content preview plus the exact original/proposed selected record. For the homepage hero, **Preview in homepage layout** overlays validated draft content in the real public homepage markup/CSS with scripts/navigation blocked. Other section previews are explicitly content-only, not full site builds. Article editing and arbitrary source/code changes are not included in this testing workspace.
-- An isolated **Assistant** that answers using public portfolio context and can propose validated changes to the selected public record. Manual validated drafts and assistant drafts share the same in-tab sandbox. No owner tools, web/account browsing or GitHub actions are available.
+- An isolated **Assistant** that answers using public portfolio context and can propose validated changes to the selected public record. Manual validated drafts and assistant drafts share the same in-tab sandbox. Its familiar composer offers Auto/Plan/Edit/Research response styles and a history drawer with at most five conversations started by the tester in this tab. Research is public-context reasoning, not live web search. No owner tools, web/account browsing or GitHub actions are available.
 - Up to **10 AI requests per session**, one concurrently, using existing owner-approved eligible free Auto models and fallbacks. Failed generation attempts can consume a request. Large groups share the same underlying provider quotas; provider-side spending limits remain important. A fallback may call several eligible models; this is not a hard monetary billing guarantee. Provider-side spending limits and shared provider quotas still matter. If no eligible model is configured, the Site Editor preview remains available.
 - **End session**, which revokes that testing session immediately. A single-use invite cannot be reused afterwards. A shared link remains available to other testers until its expiry, cap or owner revocation.
 
@@ -68,3 +68,23 @@ The first **200 events per session** are atomically appended to the existing D1 
 The owner brand banner now renders only on Overview, including when navigating without a reload. Mobile tools no longer reserve an empty top-header strip; the testing workspace keeps its important session timer but not the large brand banner. Visitors' **What is stored** and **Search Console is separate** are keyboard-accessible disclosures, collapsed by default.
 
 Validation: 1,009 tests passed after the final metadata event additions, production build/Functions bundle and HTML audit passed. `scripts/studio-activity-qa.mjs` checks Overview-only branding, collapsed/expandable visitor notices and owner timeline/AI summary at desktop/390px/320px using mocked APIs. Browser screenshots/results are in `qa/studio-activity/`. No live tester accounts, model credits or production deployment were used for these checks.
+
+
+## Full Studio tester experience
+
+The tester workspace now includes Overview, Messages, Projects, Assistant, Site Editor, Visitors, Notes, Audit Log, Media and Settings. On mobile it mirrors the primary Overview/Messages/Assistant/More arrangement; More opens an accessible modal containing the remaining sections and End session. Branding remains on Overview only and the small tester countdown remains visible on every screen.
+
+- **Overview:** fictional inbox and visitor counters, plus working navigation shortcuts.
+- **Messages:** fictional example.com contacts/messages. Filters, mark-read/archive and reply forms work locally. Replies are explicitly simulated: no email is sent, no owner inbox loaded or modified.
+- **Visitors:** the same analytics renderer as the owner, with a per-instance fixture-only transport for fictional traffic, Search Console and health. All unknown endpoints and all account/configuration mutations are denied locally, with no fallback to network fetch. Demo figures represent a fixed fictional snapshot, not live or range-specific measurements. Recommendations are empty; account connections/real diagnostics are not available.
+- **Projects:** only published public project data from the existing sandbox; editing opens preview-only Site Editor.
+- **Assistant:** owner-style composer/suggestions, free Auto routing and response-style modes. No owner conversations, memory or preferences enter its prompt. A bounded five-chat history is held in this tab only, cleared with the rest of the workspace. Attachments, manual/paid model selection and live web/account tools remain unavailable and are not silently simulated.
+- **Site Editor:** existing validated public-section drafts and hero layout preview; no PR or publishing controls/path. The selected public context can be expanded in the Assistant and is open by default in Site Editor.
+- **Notes:** a local demo-note text preview, not access to owner article drafts or article publishing.
+- **Media:** a public sample icon with local selection, not owner storage/listing/uploads/deletion.
+- **Audit Log:** only local demo actions; owner audits are never loaded.
+- **Settings:** collapsed demo preferences/permission/privacy groups and explicit explanations of unavailable account tools. A response-style selection here is UI-demo-only, not an owner preference/memory write.
+
+All demo state is created fresh per workspace and is lost on reload or session end. Server session checks still enforce the same 30-minute window, revocation and request allowance. Expanded navigation and demo interactions add allowlisted page metadata to owner activity reports; reply bodies, note values and preference text are not recorded.
+
+Validation for this increment: **1,016 tests across 58 files passed**, including direct owner-API denial, fixture transport denial/no-network checks, independent workspace state, tester-only chat history, inert note previews, expiry cleanup and allowlisted activity-page/mode tests. Production build passed; browser QA traversed all sections at 1440/390/320px, exercised fictional inbox actions, shared analytics UI, More navigation, manual/AI previews, hero overlay and session expiry, with all owner APIs denied. These browser accounts/provider results are mocked, not a production authentication or provider-credit test. Work is local until separately deployed.

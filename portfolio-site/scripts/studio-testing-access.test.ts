@@ -274,3 +274,26 @@ describe('disclosed owner-only testing activity', () => {
     expect(response.status).toBe(200); expect((await response.json()).summary).toContain('Nothing was published');
   });
 });
+
+describe('full tester navigation metadata and mode isolation', () => {
+  it('records allowlisted demo page names only, without arbitrary personal input', async () => {
+    const {onRequestPost}=await import('../functions/api/studio/testing/events');
+    const {onRequestGet}=await import('../functions/api/studio/testing/activity');
+    const {env}=fixture();const t=await tester(env);
+    expect((await onRequestPost(ctx(env,req('testing/events',t.cookie,{action:'opened_page',page:'messages',draft:'Secret draft',message:'Secret message'})))).status).toBe(200);
+    expect((await onRequestPost(ctx(env,req('testing/events',t.cookie,{action:'demo_interaction',page:'../../private sentinel'})))).status).toBe(200);
+    const report=await (await onRequestGet(ctx(env,req('testing/activity?id='+t.invite.id,await owner(env))))).json();
+    expect(report.activities[0].page).toBe('Messages');expect(report.activities[1].page).toBeUndefined();
+    expect(JSON.stringify(report)).not.toMatch(/Secret draft|Secret message|private sentinel/);
+  });
+  it('mode selections change only response style, never owner tools, history or manual model access', async () => {
+    const {env}=fixture();const t=await tester(env);
+    env.AI={run:vi.fn(async (_model,input)=>{
+      expect(input.messages[0].content).toContain('You have no live web access');
+      expect(input.messages[0].content).not.toContain('Owner private mode sentinel');
+      expect(input.tools).toBeUndefined();return {response:JSON.stringify({reply:'A public-context answer only.',updates:{}})};
+    })};
+    const response=await chatPost(ctx(env,req('testing/chat',t.cookie,{section:'hero',mode:'research',web:'on',model:'paid-model',historyId:'Owner private mode sentinel',messages:[{role:'user',content:'Research this portfolio'}]})));
+    expect(response.status).toBe(200);
+  });
+});

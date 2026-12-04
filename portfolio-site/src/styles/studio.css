@@ -2234,8 +2234,8 @@ body.studio-sheet-open { overflow: hidden; }
   .studio-testing-timer strong { font-size: .85rem; }
   .studio-testing-privacy { display: none; }
   .studio-testing-selectors, .studio-testing-fields { grid-template-columns: minmax(0,1fr); }
-  .studio-testing-shell .studio-nav { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
-  .studio-testing-shell .studio-nav button { display: flex; }
+  .studio-testing-shell .studio-nav { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .studio-testing-shell .studio-nav button[data-nav-primary="false"] { display: none; }
   .studio-testing-main { padding: 1.1rem .9rem calc(95px + env(safe-area-inset-bottom)); }
 }
 .studio-testing-main :is(input:not([type="checkbox"]), textarea, select),
@@ -2266,3 +2266,45 @@ details.studio-privacy-note p { margin: .75rem 0 0; }
 .studio-testing-report ol { padding-left: 1.4rem; }
 .studio-testing-report li { margin: .5rem 0; overflow-wrap: anywhere; }
 .studio-testing-shell .studio-monogram[hidden] { display: none !important; }
+/* Full tester navigation, shared owner visual primitives, isolated demo data. */
+.studio-testing-shell .studio-nav button { min-width: 0; }
+.studio-testing-shell .studio-sidebar { flex-direction: column; }
+.studio-testing-shell .studio-testing-timer { font-size: .75rem; gap: .4rem; }
+.studio-testing-shell .studio-testing-main { min-width: 0; }
+.studio-testing-shell .studio-testing-main > header { margin-bottom: 1rem; }
+.studio-testing-shell [data-testing-demo] .studio-alert { margin-bottom: 1.2rem; }
+.studio-testing-shell [data-testing-demo] .studio-card { padding: 1.2rem; background: var(--st-surface); border: 1px solid var(--st-border); border-radius: var(--st-radius); }
+.studio-testing-shell [data-testing-demo] h3 { margin-top: .5rem; }
+.studio-testing-shell [data-testing-demo] textarea { display: block; margin-block: .6rem; }
+.studio-testing-shell [data-testing-demo] .studio-testing-actions { margin-block: .75rem; }
+.studio-testing-shell .studio-assistant-suggestions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6rem; }
+.studio-testing-shell .studio-assistant-suggestions button { text-align: left; white-space: normal; font-size: .8rem; }
+.studio-testing-shell .studio-assistant-composer textarea { grid-column: 1 / -1; border: 0; padding: .6rem; background: transparent; resize: vertical; }
+.studio-testing-shell .studio-assistant-composer :is(select,textarea) { width: 100%; }
+.studio-testing-shell .studio-composer-pickers { min-width: 0; }
+.studio-testing-shell .studio-composer-pickers label { min-width: 0; }
+.studio-testing-shell .studio-assistant-transcript { min-height: 100px; max-height: 52dvh; }
+.studio-testing-shell .studio-history-dialog header { display: flex; justify-content: space-between; gap: 1rem; }
+.studio-testing-more .studio-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6rem; }
+.studio-testing-shell .studio-btn:disabled { cursor: not-allowed; opacity: .5; }
+@media (max-width: 767px) {
+  .studio-testing-shell .studio-sidebar { flex-direction: column; padding: .4rem 1rem; }
+  .studio-testing-shell .studio-testing-timer { display: flex; justify-content: space-between; width: 100%; }
+  .studio-testing-shell .studio-testing-timer strong { white-space: nowrap; }
+  .studio-testing-end-desktop { display: none; }
+  .studio-testing-shell .studio-main { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
+  .studio-testing-shell .studio-assistant-composer { padding: .5rem; gap: .25rem; }
+  .studio-testing-shell .studio-assistant-composer .studio-composer-pickers { grid-row: 2; grid-column: 2; }
+  .studio-testing-shell .studio-assistant-composer .studio-attach-btn { grid-row: 2; grid-column: 1; }
+  .studio-testing-shell .studio-assistant-composer [data-assistant-send] { grid-row: 2; grid-column: 3; }
+  .studio-testing-shell .studio-composer-pickers select { padding: .25rem .1rem; font-size: .7rem; }
+}
+.studio-testing-shell .studio-testing-status { font-size: .75rem; line-height: 1.5; padding: .4rem 0; margin: 0 0 .8rem; background: transparent; border: 0; color: var(--st-muted); }
+.studio-testing-shell[data-testing-page="overview"] [data-testing-demo] > h2 { display: none; }
+.studio-testing-shell[data-testing-page="editor"] .studio-testing-main > header > :not(h1) { display: none; }
+.studio-testing-shell [data-testing-context] { margin: .5rem 0 1rem; font-size: .8rem; color: var(--st-muted); }
+.studio-testing-shell [data-testing-context] > summary { cursor: pointer; }
+.studio-testing-shell .studio-assistant-empty { padding: 1rem .1rem; }
+.studio-testing-shell .studio-assistant-empty h3 { font-size: 1.45rem; }
+.studio-testing-shell .studio-assistant-transcript { max-height: 42dvh; }
+@media (min-width: 768px) { .studio-testing-shell .studio-nav-more { display: none; } }

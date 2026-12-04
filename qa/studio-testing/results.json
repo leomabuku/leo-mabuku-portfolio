@@ -9,5 +9,8 @@
   "heroOverlay": true,
   "clientExpiryClearsDrafts": true,
   "apiFixtures": "mocked; server security tested separately with SQLite",
-  "ownerAndTesterSeparation": true
+  "ownerAndTesterSeparation": true,
+  "fullNavigation": true,
+  "fictionalInboxAndAnalytics": true,
+  "ownInTabChatHistory": true
 }
