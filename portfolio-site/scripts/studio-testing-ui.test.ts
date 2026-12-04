@@ -73,8 +73,23 @@ describe('owner invite settings', () => {
     node.querySelector<HTMLInputElement>('input[name="label"]')!.value = 'My friend'; node.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true })); await tick();
     expect(node.querySelector<HTMLInputElement>('[data-invite-link]')?.value).toContain('/studio/#tester=single-use-token'); expect(node.querySelector<HTMLInputElement>('[data-invite-token]')?.value).toBe('single-use-token');const writeText = vi.fn().mockResolvedValue(undefined); Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     node.querySelector<HTMLButtonElement>('[data-copy-invite]')!.click(); await tick();
-    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("I'd like you to help me test Leo Studio."));
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("I'd like you to help me test Leo Studio,"));
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining("You can't publish"));
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining('/studio/#tester=single-use-token')); expect(localStorage.length).toBe(0); expect(sessionStorage.length).toBe(0);
+  });
+});
+
+describe('owner activity reports and summaries', () => {
+  it('loads the timeline on demand, renders inert metadata and generates an explicitly labelled summary', async () => {
+    const fetch=stub(); const node=host();
+    fetch.mockImplementation(async (url,init)=> {
+      if(String(url).includes('/activity')) return Response.json(init?.method==='POST' ? {ok:true,summary:'The tester tried the editor. Nothing was published.',answeredBy:'Test free model'} : {ok:true,activities:[{at:Date.now(),description:'Opened the Site Editor <img src=x>'}],limit:200});
+      return Response.json({ok:true,invites:[{id:'test-id',label:'Jane',redeemedAt:Date.now(),createdAt:Date.now(),inviteExpiresAt:Date.now()+86400000,expiresAt:Date.now()+1800000,requests:1}]});
+    });
+    renderTestingInvites(node); const group=node.querySelector('details')!; group.open=true; group.dispatchEvent(new Event('toggle')); await tick();
+    expect(fetch.mock.calls.some(([url])=>String(url).includes('/activity'))).toBe(false);
+    const report=node.querySelector<HTMLDetailsElement>('.studio-testing-report')!; report.open=true; report.dispatchEvent(new Event('toggle')); await tick();
+    expect(report.querySelector('li')?.textContent).toContain('Opened the Site Editor'); expect(report.querySelector('img')).toBeNull();
+    report.querySelector<HTMLButtonElement>('button')!.click(); await tick(); expect(report.textContent).toContain('AI summary (Test free model)'); expect(report.textContent).toContain('Nothing was published');
   });
 });

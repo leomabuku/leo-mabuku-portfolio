@@ -409,6 +409,11 @@ function openMoreSheet() {
 
 async function selectTab(tab: string) {
   currentTab = tab;
+  appEl.dataset.section = tab;
+  const brand = appEl.querySelector<HTMLElement>('.studio-monogram');
+  if (brand) brand.hidden = tab !== 'overview';
+  const brandContainer = appEl.querySelector<HTMLElement>('.studio-brand');
+  if (brandContainer) brandContainer.hidden = tab !== 'overview';
   const sectionUrl = new URL(window.location.href); sectionUrl.searchParams.set('section', tab); history.replaceState(null, '', sectionUrl);
   for (const btn of navButtons) {
     btn.setAttribute('aria-selected', String(btn.dataset.studioTab === tab));

@@ -1,0 +1,12 @@
+{
+  "errors": [],
+  "viewports": [
+    1440,
+    390,
+    320
+  ],
+  "apis": "mocked",
+  "overviewOnlyBanner": true,
+  "collapsibleVisitorNotices": true,
+  "ownerActivityTimelineAndSummary": true
+}

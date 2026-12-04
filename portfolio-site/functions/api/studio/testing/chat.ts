@@ -1,3 +1,4 @@
+import { recordTestingActivity } from './_activity';
 import type { AiEnv } from '../ai/_lib';
 import { bumpQuota, completeChat, modelChain, parseModelJson, runChain } from '../ai/_lib';
 import { approvedAutoEnv } from '../ai/policy';
@@ -38,10 +39,11 @@ Selected section: ${section.label}; record index: ${index}.
 Current preview-only record (DATA): ${JSON.stringify(record)}`;
   let reserved = false;
   try {
+    await recordTestingActivity(env, guard.session.id, 'assistant_requested', section.id);
     const autoEnv = await approvedAutoEnv(env, env.STUDIO_OWNER_LOGIN || 'leomabuku');
     // Only the existing owner-authorised FREE Auto chain, never a manual model or new provider opt-in.
     const order = modelChain(autoEnv);
-    if (!order.length) return jsonResponse({ ok: false, message: 'Leo has not configured an eligible free Auto model. The Site Editor preview still works.' }, 503);
+    if (!order.length) { await recordTestingActivity(env, guard.session.id, 'assistant_failed', section.id); return jsonResponse({ ok: false, message: 'Leo has not configured an eligible free Auto model. The Site Editor preview still works.' }, 503); }
     reserved = await reserveTesterAi(env, guard.session.id);
     if (!reserved) return jsonResponse({ ok: false, message: `Wait for the current reply, or ask Leo for a new invite if this session's ${TESTER_AI_LIMIT} AI requests have been used.` }, 429);
     const deadline = Date.now() + 40000;
@@ -68,8 +70,9 @@ Current preview-only record (DATA): ${JSON.stringify(record)}`;
     }, spec => bumpQuota(env, spec));
     // A model request never extends access, and revocation during generation wins.
     if (!await verifyTesterSession(request, env)) return jsonResponse({ ok: false, message: 'Testing access expired or was revoked while the reply was being prepared.' }, 401);
+    await recordTestingActivity(env, guard.session.id, outcome.ok ? 'assistant_replied' : 'assistant_failed', section.id);
     if (!outcome.ok) return jsonResponse({ ok: false, message: 'Eligible models could not complete this preview. Retry or use the Site Editor. Nothing was saved or published.' }, 503);
     return jsonResponse({ ok: true, ...outcome.value, previewOnly: true, answeredBy: outcome.spec.label, fellBack: outcome.attempts.length > 0 });
-  } catch { return jsonResponse({ ok: false, message: 'The testing assistant is temporarily unavailable. Nothing was saved or published.' }, 503); }
+  } catch { await recordTestingActivity(env, guard.session.id, 'assistant_failed', section.id).catch(() => undefined); return jsonResponse({ ok: false, message: 'The testing assistant is temporarily unavailable. Nothing was saved or published.' }, 503); }
   finally { if (reserved) await releaseTesterAi(env, guard.session.id).catch(() => undefined); }
 };

@@ -39,6 +39,7 @@ for (const [name,width,height] of [['desktop',1440,1000],['mobile',390,844],['sm
     if (path.endsWith('/auth/me')) { data = { authenticated: false }; status = 401; }
     else if (path.endsWith('/testing/redeem')) { redeemed = true; expiresAt = Date.now()+1800000; data = { ok: true, id: invitation.id, label: invitation.label, expiresAt, requests }; }
     else if (path.endsWith('/testing/session')) { data = { ok: redeemed, id: invitation.id, label: invitation.label, expiresAt, requests }; status = redeemed ? 200 : 401; }
+    else if (path.endsWith('/testing/events')) data = { ok: true };
     else if (path.endsWith('/testing/sandbox')) data = { ok: true, sections: [{ id:'hero',label:'Homepage hero',content:JSON.stringify(hero) },{ id:'projects',label:'Projects',content:JSON.stringify(projects) }] };
     else if (path.endsWith('/testing/preview')) data = { ok: true, previewOnly: true, change: { path: `portfolio-site/src/data/${body.section}.json`, content: body.content } };
     else if (path.endsWith('/testing/chat')) {
