@@ -28,3 +28,14 @@ const links = [
     </div>
   </section>
 </BaseLayout>
+
+<script>
+  const params = new URLSearchParams(window.location.search);
+  const subject = params.get('subject')?.trim();
+  if (subject) {
+    const subjectInput = document.querySelector<HTMLInputElement>('.contact-form input[name="subject"]');
+    if (subjectInput && !subjectInput.value) {
+      subjectInput.value = subject.slice(0, 200);
+    }
+  }
+</script>

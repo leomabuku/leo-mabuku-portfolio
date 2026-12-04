@@ -3566,3 +3566,122 @@ html.lightbox-open {
 /* Contextual references are real static links without overpowering the prose. */
 a.context-reference { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: .2em; }
 a.context-reference:hover, a.context-reference:focus-visible { color: var(--accent); text-decoration-color: currentColor; }
+
+.services-section {
+  padding-block: var(--section-y);
+}
+.services-intro {
+  max-width: 62ch;
+  color: var(--muted);
+  margin-top: 1rem;
+}
+.services-primary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem;
+  margin-top: 2.5rem;
+}
+.service-card {
+  padding-top: 1.35rem;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+.service-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.85rem;
+}
+.service-index {
+  font: 0.72rem var(--mono);
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.service-card h3 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+.service-summary {
+  margin: 0;
+  font-size: 0.94rem;
+  color: var(--muted);
+}
+.service-deliverables {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+  color: var(--ink);
+}
+.service-stack {
+  margin: 0;
+  font: 0.75rem/1.5 var(--mono);
+  color: var(--muted);
+}
+.service-evidence {
+  margin-top: auto;
+  padding-top: 0.35rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+.service-evidence-label {
+  font: 0.72rem var(--mono);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.services-additional {
+  margin-top: 3rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--line);
+}
+.services-additional-label {
+  margin: 0 0 1.25rem;
+  font: 0.75rem var(--mono);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.services-additional-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem;
+}
+.service-card--additional {
+  padding-top: 1rem;
+}
+.service-card--additional h3 {
+  font-size: 1.15rem;
+}
+.services-cta {
+  margin-top: 3rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.5rem;
+}
+.services-cta-copy p {
+  margin: 0;
+  max-width: 56ch;
+  color: var(--muted);
+}
+.services-cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.25rem;
+}
+@media (max-width: 780px) {
+  .services-primary-grid,
+  .services-additional-grid {
+    grid-template-columns: 1fr;
+  }
+}
