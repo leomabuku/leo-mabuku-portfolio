@@ -8,12 +8,14 @@ import { createHandoff, isSetupProvider, saveSnapshot, updateHandoff, workflowIt
 export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
   const user = await verifyAnySession(request, env);
   if (!user) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
-  const sessionId = new URL(request.url).searchParams.get('sessionId');
-  if (!validId(sessionId)) return jsonResponse({ ok: false, error: 'invalid_session' }, 400);
+  const params = new URL(request.url).searchParams;
+  const sessionId = params.get('sessionId');
+  const integrations = params.get('scope') === 'integrations';
+  if (!integrations && !validId(sessionId)) return jsonResponse({ ok: false, error: 'invalid_session' }, 400);
   if (!env.STUDIO_DB) return jsonResponse({ ok: false, message: 'Bind STUDIO_DB for browser snapshots and resumable handoffs.' }, 503);
   try {
-    const handoffs = (await workflowList<Handoff>(env, user.login, 'handoff')).filter(i => i.sessionId === sessionId);
-    const snapshots = (await workflowList<WebSnapshot>(env, user.login, 'snapshot')).filter(i => i.sessionId === sessionId);
+    const handoffs = (await workflowList<Handoff>(env, user.login, 'handoff')).filter(i => integrations || i.sessionId === sessionId);
+    const snapshots = integrations ? [] : (await workflowList<WebSnapshot>(env, user.login, 'snapshot')).filter(i => i.sessionId === sessionId);
     return jsonResponse({ ok: true, handoffs, snapshots, providers: Object.entries(SETUP_ACTIONS).map(([id, value]) => ({ id, title: value.title })) });
   } catch { return jsonResponse({ ok: false, message: 'Browser workflow state could not be read.' }, 503); }
 };

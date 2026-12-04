@@ -180,6 +180,7 @@ export function createAssistant(): AssistantHandle {
   let browser: ReturnType<typeof bindStudioBrowser> | undefined;
   let draft = '';
   let activeContainer: HTMLElement | null = null;
+  let pagesController: AbortController | undefined;
   /** Staged files for the next message. */
   let pending: Attachment[] = [];
   interface ProviderOption {
@@ -339,7 +340,7 @@ export function createAssistant(): AssistantHandle {
         `Read ${evidence.files.length} file${evidence.files.length === 1 ? '' : 's'}${evidence.commit ? ` at ${escapeHtml(evidence.commit.slice(0, 7))}` : ''}`
       );
     } else if (evidence.usedMap) {
-      bits.push('Read no files');
+      bits.push('No repository files used');
     }
     if (evidence.analytics) bits.push(`Leo Studio analytics, last ${evidence.analytics.days} days`);
     const problems = evidence.problems.length
@@ -545,7 +546,7 @@ export function createAssistant(): AssistantHandle {
           <div class="studio-msg assistant">
             <div class="studio-msg-body">
               ${entry.content ? `<div class="studio-markdown">${renderAssistantMarkdown(entry.content)}</div>` : ''}
-              <details class="studio-response-details"><summary>Sources & run details</summary>${entry.mode ? `<p class="studio-answered-by">${escapeHtml(entry.mode)}${entry.routing ? ` · ${escapeHtml(entry.routing.reason)}` : ''}</p>` : ''}
+              <details class="studio-response-details"><summary>Sources & run details${(entry.live ?? []).some(p => !p.ok) || entry.evidence?.problems.length ? ' · check gaps' : ''}</summary>${entry.mode ? `<p class="studio-answered-by">${escapeHtml(entry.mode)}${entry.routing ? ` · ${escapeHtml(entry.routing.reason)}` : ''}</p>` : ''}
               ${(entry.live ?? []).map(page => `<p class="studio-source-read">${page.ok ? 'Checked' : 'Could not read'} ${escapeHtml(page.url)} · ${escapeHtml(page.checkedAt)}${page.error ? ' · ' + escapeHtml(page.error) : ''}</p>`).join('')}
               ${(entry.toolReads ?? []).map(read => `<p class="studio-source-read">${escapeHtml(read.type)}: ${escapeHtml(read.target)}${read.page ? ' · ' + escapeHtml(read.page.provider ?? 'reader') + ' · ' + escapeHtml(read.page.checkedAt) + (!read.page.ok ? ' (read failed)' : '') + (read.page.attempts ?? []).map(a => ' · ' + escapeHtml(a.provider) + ': ' + escapeHtml(a.status)).join('') + (read.page.browserMs ? ' · ' + escapeHtml(String(read.page.browserMs)) + ' browser ms reported' : '') : ''}</p>`).join('')}
               ${entry.answeredBy ? `<p class="studio-answered-by"><i class="ph ph-cpu" aria-hidden="true"></i> ${escapeHtml(entry.answeredBy)}${entry.fellBack ? ' · answered after switching from a model that did not respond' : ''}</p>` : ''}
@@ -559,7 +560,6 @@ export function createAssistant(): AssistantHandle {
                   : ''
               }
               ${renderEvidence(entry)}</details>
-              ${(entry.live ?? []).some(p => !p.ok) || entry.evidence?.problems.length ? '<p class="studio-source-gap">Some source checks were unavailable. Open Sources & run details for the gaps.</p>' : ''}
               ${entry.error ? `<div class="studio-alert"><p class="studio-error" style="margin:0;">${escapeHtml(entry.error)}</p>${entry.hint ? `<p class="studio-muted" style="margin:0.5rem 0 0;font-size:0.84rem;">${escapeHtml(entry.hint)}</p>` : ''}</div>` : ''}
               ${
                 entry.notice
@@ -1043,9 +1043,9 @@ export function createAssistant(): AssistantHandle {
           <div class="studio-chat-heading"><button type="button" class="studio-icon-btn" data-open-history aria-label="Open conversations"><i class="ph ph-sidebar-simple" aria-hidden="true"></i></button><h2>Assistant <span class="studio-badge">Private</span></h2></div>
           <div class="studio-chat-head-actions"><button type="button" class="studio-icon-btn" data-assistant-reset title="New chat" aria-label="New chat"><i class="ph ph-note-pencil" aria-hidden="true"></i></button><button type="button" class="studio-icon-btn" data-agent-settings title="Assistant settings" aria-label="Assistant settings"><i class="ph ph-sliders-horizontal" aria-hidden="true"></i></button></div>
         </header>
-        <details class="studio-agent-diagnostics" data-agent-diagnostics><summary>Connection & source status</summary><p data-assistant-status role="status">Checking configuration…</p><p data-map-status></p><p data-assistant-keys hidden></p><p class="studio-mode-hint" data-assistant-mode-hint></p><p class="studio-quota" data-assistant-quota></p><button type="button" class="studio-btn secondary" data-assistant-check>Test model connection</button></details>
+        <details class="studio-agent-diagnostics" data-agent-diagnostics hidden><summary>Connection & source status</summary><p data-assistant-status role="status">Checking configuration…</p><p data-map-status></p><p data-assistant-keys hidden></p><p class="studio-mode-hint" data-assistant-mode-hint></p><p class="studio-quota" data-assistant-quota></p><button type="button" class="studio-btn secondary" data-assistant-check>Test model connection</button></details>
         <dialog class="studio-history-dialog" data-history-dialog aria-label="Conversations"><div data-assistant-history></div></dialog>
-        <div data-studio-browser></div>
+        <dialog class="studio-tool-dialog" data-browser-dialog aria-label="Web pages"><header><h2>Web pages</h2><button type="button" class="studio-icon-btn" data-close-browser aria-label="Close web pages">×</button></header><div data-studio-browser></div></dialog>
         <div class="studio-assistant-transcript" data-assistant-transcript aria-live="polite"></div>
         <div class="studio-attachment-tray" data-assistant-tray hidden></div>
         <form class="studio-assistant-composer" data-assistant-form>
@@ -1083,6 +1083,11 @@ export function createAssistant(): AssistantHandle {
     webSelect.value = webMode;
     webSelect.onchange = () => { webMode = webSelect.value; };
     const historyDialog = container.querySelector<HTMLDialogElement>('[data-history-dialog]')!;
+    const browserDialog = container.querySelector<HTMLDialogElement>('[data-browser-dialog]')!;
+    container.querySelector<HTMLButtonElement>('[data-close-browser]')!.onclick = () => browserDialog.close();
+    browserDialog.addEventListener('click', event => { if (event.target === browserDialog) browserDialog.close(); });
+    pagesController?.abort(); pagesController = new AbortController();
+    container.addEventListener('studio:open-pages', () => { historyDialog.close(); browserDialog.showModal(); void browser?.refresh(); }, { signal: pagesController.signal });
     container.querySelector<HTMLButtonElement>('[data-open-history]')!.onclick = () => historyDialog.showModal();
     historyDialog.addEventListener('click', event => { if (event.target === historyDialog) historyDialog.close(); });
     container.querySelector<HTMLButtonElement>('[data-agent-settings]')!.onclick = () => document.querySelector<HTMLButtonElement>('[data-studio-tab="settings"]')?.click();
@@ -1090,9 +1095,10 @@ export function createAssistant(): AssistantHandle {
     const form = container.querySelector<HTMLFormElement>('[data-assistant-form]');
     const input = container.querySelector<HTMLTextAreaElement>('[data-assistant-input]');
     browser = bindStudioBrowser(container.querySelector<HTMLElement>('[data-studio-browser]')!, {
-      sessionId: () => sessionId, webMode: () => webMode, busy: () => busy,
+      view: 'reader', sessionId: () => sessionId, webMode: () => webMode, busy: () => busy,
       use(kind, id, message, resume) {
         if (busy) return;
+        browserDialog.close();
         if (kind === 'snapshot') snapshotId = id; else handoffId = id;
         if (resume && !input?.value.trim() && pending.length === 0) void send(container, message);
         else { if (input && !input.value.trim()) input.value = message; input?.focus(); addNotice(container, 'Saved browser evidence selected for your next message.'); }

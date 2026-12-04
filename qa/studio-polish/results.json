@@ -1,0 +1,11 @@
+{
+  "scope": "Local production build; Studio APIs mocked, no live account mutations",
+  "unitTests": { "passed": 923, "files": 55 },
+  "astroCheckAndProductionBuild": "passed",
+  "pagesFunctionsCompilation": "passed",
+  "htmlAudit": { "pages": 32, "internalReferences": 1614, "problems": 0, "runtimeR2ReferencesExcluded": 1 },
+  "discoveryAudit": { "canonicalPublicPages": 28, "allReachableFromHome": true, "allInSitemap": true, "googleIndexingGuaranteed": false },
+  "buildTimeContextualLinksAdded": 94,
+  "browser": { "errors": [], "snapshotShared": true, "viewports": [[1440,1000],[390,740],[320,640]], "publicRoutesCheckedPerViewport": 28, "studioSectionsCheckedPerViewport": 10, "siteEditorFixture": "safe unavailable state" },
+  "notVerified": ["Real-device installation", "Live provider credentials", "Contact form delivery", "Google indexing", "Deployed Cloudflare email rewriting"]
+}

@@ -1,0 +1,13 @@
+{
+  "errors": [],
+  "viewports": [
+    1440,
+    390,
+    320
+  ],
+  "manualAndAiDraftPreview": true,
+  "heroOverlay": true,
+  "clientExpiryClearsDrafts": true,
+  "apiFixtures": "mocked; server security tested separately with SQLite",
+  "ownerAndTesterSeparation": true
+}

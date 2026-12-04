@@ -3562,3 +3562,7 @@ html.lightbox-open {
 .showcase-story p { margin: 0; font-size: 0.95rem; line-height: 1.75; }
 .project-acknowledgement { padding-block: 2rem; border-bottom: 1px solid var(--line); }
 .project-acknowledgement p { max-width: 75ch; color: var(--text-dim); }
+
+/* Contextual references are real static links without overpowering the prose. */
+a.context-reference { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: .2em; }
+a.context-reference:hover, a.context-reference:focus-visible { color: var(--accent); text-decoration-color: currentColor; }

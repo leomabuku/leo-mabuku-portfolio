@@ -9,7 +9,7 @@
 // Bump this whenever the shell behaviour changes: the activate step deletes
 // every cache whose name does not end in the current version, which is what
 // makes a new deploy visible on the next load instead of a week later.
-const VERSION = 'v3';
+const VERSION = 'v4';
 const SHELL_CACHE = `leo-shell-${VERSION}`;
 const ASSET_CACHE = `leo-assets-${VERSION}`;
 const OFFLINE_URL = '/offline/';
@@ -32,7 +32,7 @@ self.addEventListener('activate', (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((key) => !key.endsWith(VERSION)).map((key) => caches.delete(key))
+          keys.filter((key) => /^(leo-shell-|leo-assets-)/.test(key) && !key.endsWith(VERSION)).map((key) => caches.delete(key))
         )
       )
       .then(() => self.clients.claim())
@@ -49,6 +49,7 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname === '/studio') return;
   if (NEVER_CACHE.some((prefix) => url.pathname.startsWith(prefix))) return;
 
   if (isCacheableAsset(url)) {

@@ -1,0 +1,11 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { projects } from '../data/site';
+import { notes } from '../data/notes';
+const pages = [['/','Home'],['/about/','About me'],['/work/','Selected work'],['/playground/','TongaLang playground'],['/experience/leo-m-suppliers/','Leo M. Suppliers'],['/resume/','Resume'],['/contact/','Contact'],['/notes/','Notes'],['/privacy/','Privacy'],['/terms/','Terms']];
+---
+<BaseLayout title="Explore the portfolio | Leo Mabuku" description="Find every public project, article and page in Leo Mabuku’s portfolio.">
+  <section class="page-hero"><p class="eyebrow">Find your way</p><h1>Explore<br/><em>the portfolio.</em></h1><p>Every public page, project story and article, in one place.</p></section>
+  <section class="section-shell explore-directory"><div><h2>Pages</h2><ul>{pages.map(([href,label]) => <li><a href={href}>{label}</a></li>)}</ul></div><div><h2>Project stories</h2><ul>{projects.map(p => <li><a href={`/work/${p.slug}/`}>{p.name}</a></li>)}</ul></div><div><h2>Articles</h2><ul>{notes.map(n => <li><a href={n.href}>{n.title}</a></li>)}</ul></div></section>
+</BaseLayout>
+<style>.explore-directory{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:2rem;padding-block:3rem}.explore-directory li{margin-block:.8rem}.explore-directory a{text-decoration:underline;text-underline-offset:.2em}</style>

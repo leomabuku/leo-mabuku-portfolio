@@ -18,7 +18,8 @@
     "audit": "node scripts/audit-html.mjs",
     "schema": "node scripts/generate-schema.mjs",
     "notes:index": "node scripts/generate-notes-index.mjs",
-    "notes:check": "node scripts/generate-notes-index.mjs --check"
+    "notes:check": "node scripts/generate-notes-index.mjs --check",
+    "postbuild": "node scripts/polish-public-html.mjs && node scripts/audit-discovery.mjs"
   },
   "dependencies": {
     "@astrojs/check": "^0.9.4",

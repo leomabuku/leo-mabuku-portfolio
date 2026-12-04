@@ -1,3 +1,5 @@
+import type { StudioEnv } from '../_lib/session';
+import { jsonResponse, verifyAnySession } from '../_lib/session';
 import projects from '../../../../src/data/projects.json';
 import profile from '../../../../src/data/profile.json';
 import hero from '../../../../src/data/hero.json';
@@ -94,7 +96,8 @@ function listSection(
   };
 }
 
-export const onRequestGet: PagesFunction = async () => {
+export const onRequestGet: PagesFunction<StudioEnv> = async ({ request, env }) => {
+  if (!await verifyAnySession(request, env)) return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
   const projectItems = projects as unknown as Json[];
 
   const sections: Section[] = [

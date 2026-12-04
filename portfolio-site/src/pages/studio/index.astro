@@ -17,6 +17,8 @@ import '../../styles/studio.css';
     <link rel="manifest" href="/studio.webmanifest" />
     <meta name="theme-color" content="#080e1c" />
     <meta name="apple-mobile-web-app-title" content="Leo Studio" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="application-name" content="Leo Studio" />
     <title>Leo Studio | Owner Control Centre</title>
   </head>
@@ -24,7 +26,7 @@ import '../../styles/studio.css';
     <div id="studio-loading" class="studio-gate">
       <div class="studio-gate-card" style="text-align:center;">
         <p class="studio-eyebrow">Leo Studio</p>
-        <p class="studio-muted" style="margin:0;">Verifying owner session…</p>
+        <p class="studio-muted" style="margin:0;">Checking Studio access…</p>
       </div>
     </div>
 
@@ -33,7 +35,7 @@ import '../../styles/studio.css';
         <img class="studio-gate-mark" src="/icons/leo-studio-192.png" alt="" width="64" height="64" />
         <p class="studio-eyebrow">Leo Studio · Owner Control Centre</p>
         <h1>Sign in to <em>Studio.</em></h1>
-        <p class="studio-muted">Restricted to your approved GitHub identity (<code>leomabuku</code>). Manage messages, projects, notes, and audit history.</p>
+        <p class="studio-muted">Owner access uses the approved GitHub identity (<code>leomabuku</code>). Invited testers can use a temporary token below without a GitHub account.</p>
         <div style="margin-top:1.75rem;display:flex;gap:0.75rem;flex-wrap:wrap;">
           <button id="studio-login" type="button" class="studio-btn">
             <i class="ph ph-github-logo" aria-hidden="true"></i>

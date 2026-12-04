@@ -808,7 +808,7 @@ export async function renderAnalytics(panel: HTMLElement): Promise<void> {
 
     const rowTable = (rows: ScRow[] | undefined, label: string, empty: string) => {
       if (!rows || rows.length === 0) return `<p class="studio-muted">${escapeHtml(empty)}</p>`;
-      return `<div class="studio-table-wrap"><table class="studio-table">
+      return `<div class="studio-table-wrap" tabindex="0" role="region" aria-label="Scrollable report table"><table class="studio-table">
         <thead><tr><th>${escapeHtml(label)}</th><th>Clicks</th><th>Impressions</th><th>CTR</th><th>Position</th></tr></thead>
         <tbody>${rows
           .map(
