@@ -1,0 +1,4 @@
+mulimo matalikilo() {
+    zina zyina = "TongaLang"
+    amba("Mulibwanji, " + zyina + "!")
+}

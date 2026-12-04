@@ -321,7 +321,7 @@ content:
       - name: status
         label: Status line
         type: string
-        help: Shown in the header, e.g. "IoT intern at CodeAlpha · Computer Science graduate"
+        help: Shown in the header, e.g. "Software developer · 37-subscriber network operator · Computer Science graduate"
 
   - name: resume
     label: Résumé

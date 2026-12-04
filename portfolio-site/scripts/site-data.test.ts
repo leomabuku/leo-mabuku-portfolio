@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { projectSchema, projects } from '../src/data/site';
+import { experience, profile, projectSchema, projects } from '../src/data/site';
 
 describe('curated portfolio data', () => {
+  it('keeps completed experience dated rather than presenting it as current', () => {
+    const codeAlpha = experience.find((item) => item.organisation === 'CodeAlpha');
+    expect(codeAlpha?.period).toBe('Oct–Nov 2026');
+    expect(codeAlpha?.period).not.toMatch(/present/i);
+    expect(codeAlpha?.summary).toContain('scheduled from 20 October to 20 November 2026');
+  });
+
+  it('keeps the profile location explicit for public structured data', () => {
+    expect(profile.location).toMatch(/^[^,]+,\s*Zambia/);
+    expect(profile.location.split(',')[0].trim().length).toBeGreaterThan(2);
+    expect(profile.location).toContain('Zambia');
+  });
+
   it('uses unique project slugs', () => {
     const slugs = projects.map((project) => project.slug);
     expect(new Set(slugs).size).toBe(slugs.length);

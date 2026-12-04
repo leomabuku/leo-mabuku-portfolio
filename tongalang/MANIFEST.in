@@ -1,0 +1,4 @@
+include README.md CHANGELOG.md CONTRIBUTING.md LICENSE-STATUS.md PROVENANCE.md RELEASE.md ROADMAP.md SECURITY.md SUPPORT.md
+recursive-include examples *.tg
+recursive-include tests *.py
+recursive-include scripts *.py

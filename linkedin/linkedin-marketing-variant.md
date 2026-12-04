@@ -31,16 +31,16 @@ I have spent four years marketing and selling my own ventures, and I build the d
 
 That combination is the short version of what I do. At Leo M. Suppliers I ran the whole marketing function for a bedding and furniture business — positioning, pricing, promotions, online marketing, shop presentation and every customer conversation — and took it from field selling to a registered company with a physical shop, on a cash-only budget. Today I run an internet service with 37 paying subscribers, where I designed the customer journey, the renewal messaging and the Android platform that bills and reconnects people automatically.
 
-I write and publish: long-form case studies, product documentation and pieces about building in Zambia (leo-mabuku-portfolio.pages.dev/notes). I hand-built that site — layout, typography, metadata and all — because I would rather understand the thing I am publishing on than wait for someone to fix it.
+I write and publish: long-form case studies, product documentation and pieces about building in Zambia (leomabuku.me/notes). I hand-built that site — layout, typography, metadata and all — because I would rather understand the thing I am publishing on than wait for someone to fix it.
 
 I work AI-first by habit. IBM-certified in prompt engineering, and I use AI daily for research, drafting, editing, resizing and repurposing — then review everything for accuracy, tone and local context before it goes out. The accountability stays with me, not the tool.
 
-I am a Computer Science graduate from The Copperbelt University (programme complete, awaiting conferment) and currently an IoT intern at CodeAlpha. In October 2026 I competed at the GreenCode Hackathon, co-hosted by BongoHive and Garage48, where our team's IoT water platform was selected in the top six of roughly 100 builders.
+I am a Computer Science graduate from The Copperbelt University (programme complete, awaiting conferment) and completed CodeAlpha's IoT internship in November 2026. In October 2026 I competed at the GreenCode Hackathon, co-hosted by BongoHive and Garage48, where our team's IoT water platform was selected in the top six of roughly 100 builders.
 
 What I am looking for: a marketing and communications role in Zambia where content, technology and business are the same conversation — and where producing at volume does not mean producing badly.
 
-Portfolio: leo-mabuku-portfolio.pages.dev
-Writing: leo-mabuku-portfolio.pages.dev/notes
+Portfolio: leomabuku.me
+Writing: leomabuku.me/notes
 Email: leokmabuku@gmail.com
 ```
 
@@ -48,8 +48,8 @@ Email: leokmabuku@gmail.com
 
 ## Featured section (order matters here)
 
-1. **Writing sample** — `leo-mabuku-portfolio.pages.dev/notes/greencode-48-hours/`
-2. **Portfolio / case studies** — `leo-mabuku-portfolio.pages.dev/work/`
+1. **Writing sample** — `leomabuku.me/notes/greencode-48-hours/`
+2. **Portfolio / case studies** — `leomabuku.me/work/`
 3. **The LinkedIn post** about SubTrack BH (once published)
 4. **The 45-second reel** (once filmed)
 

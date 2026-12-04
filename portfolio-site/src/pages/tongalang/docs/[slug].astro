@@ -1,0 +1,20 @@
+---
+import TongaLangLayout from '../../../layouts/TongaLangLayout.astro';
+import DocContent from '../../../components/tongalang/DocContent.astro';
+import { tongaLangDocs } from '../../../data/tongalang';
+export function getStaticPaths() {
+  return tongaLangDocs.map((doc) => ({ params: { slug: doc.slug }, props: { doc } }));
+}
+const { doc } = Astro.props;
+const index = tongaLangDocs.findIndex((item) => item.slug === doc.slug);
+const previous = tongaLangDocs[index - 1];
+const next = tongaLangDocs[index + 1];
+---
+<TongaLangLayout title={doc.title} description={doc.description} sidebar>
+  <header class="tg-doc-header"><p class="tg-breadcrumb"><a href="/tongalang/docs/">Documentation</a><span>/</span><span>{doc.title}</span></p><p class="tg-eyebrow">TongaLang 0.2.0 reference</p><h1>{doc.title}</h1><p class="tg-lede">{doc.summary}</p></header>
+  <DocContent blocks={doc.blocks} />
+  <nav class="tg-related" aria-label="Previous and next documentation">
+    {previous ? <a href={`/tongalang/docs/${previous.slug}/`}><span>← {previous.title}</span></a> : <span></span>}
+    {next ? <a href={`/tongalang/docs/${next.slug}/`}><span>{next.title} →</span></a> : <span></span>}
+  </nav>
+</TongaLangLayout>

@@ -5,6 +5,7 @@ on:
     branches: [master]
     paths:
       - "portfolio-site/**"
+      - "integrations/vscode/syntaxes/**"
       - ".github/workflows/validate-portfolio.yml"
   # Push coverage is the point of this change. On 3 December 2026 two Studio
   # saves went straight to master, damaged the hero headline and shipped with the
@@ -14,6 +15,7 @@ on:
     branches: [master, orbital-redesign]
     paths:
       - "portfolio-site/**"
+      - "integrations/vscode/syntaxes/**"
       - ".github/workflows/validate-portfolio.yml"
 
 permissions:

@@ -1,0 +1,5 @@
+// TongaLang was created by Leo Mabuku.
+mulimo matalikilo() {
+    zina maamba = 3
+    amba("TongaLang: $maamba")
+}

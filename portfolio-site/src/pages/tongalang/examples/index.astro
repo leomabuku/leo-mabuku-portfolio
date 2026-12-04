@@ -1,0 +1,19 @@
+---
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import TongaLangLayout from '../../../layouts/TongaLangLayout.astro';
+import CodeBlock from '../../../components/tongalang/CodeBlock.astro';
+const directory = join(process.cwd(), 'public/vendor/tongalang-examples');
+const examples = readdirSync(directory).filter((name) => name.endsWith('.tg')).sort().map((name) => ({
+  name,
+  title: name.replace(/^\d+_/, '').replace(/\.tg$/, '').replaceAll('_', ' '),
+  source: readFileSync(join(directory, name), 'utf8'),
+  needsInput: readFileSync(join(directory, name), 'utf8').includes('bala('),
+}));
+---
+<TongaLangLayout title="Examples" description="Seventeen verified TongaLang example programs covering variables, conditions, loops, functions, conversion, input and output." sidebar>
+  <header class="tg-doc-header"><p class="tg-breadcrumb"><a href="/tongalang/">TongaLang</a><span>/</span><span>Examples</span></p><p class="tg-eyebrow">Example suite</p><h1>Seventeen small programs.</h1><p class="tg-lede">These are the original 0.2.0 examples, executed by the portfolio’s real WebAssembly runtime tests. Open one to inspect the source, copy it, or use the playground to run it.</p><div class="tg-actions"><a class="tg-button" href="/playground/">Open the playground</a><a class="tg-button tg-button--ghost" href={ `https://github.com/leomabuku/TongaLang/tree/956909b5f64d9114b2796397727be4f665726703/examples` }>Canonical example files ↗</a></div></header>
+  <div class="tg-example-list">
+    {examples.map((example, index) => <details class="tg-example"><summary><h2>{String(index + 1).padStart(2, '0')} / {example.title}</h2><span>{example.name}{example.needsInput ? ' · uses bala()' : ''}</span></summary><CodeBlock code={example.source} label={example.name} /></details>)}
+  </div>
+</TongaLangLayout>

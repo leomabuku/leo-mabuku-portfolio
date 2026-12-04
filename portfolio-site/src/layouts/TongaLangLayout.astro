@@ -1,0 +1,174 @@
+---
+import '../styles/tongalang.css';
+import { tongaLang, tongaLangNavigation } from '../data/tongalang';
+
+interface Props {
+  title: string;
+  description: string;
+  sidebar?: boolean;
+  schema?: Record<string, unknown>;
+}
+const {
+  title,
+  description,
+  sidebar = false,
+  schema,
+} = Astro.props;
+const path = Astro.url.pathname;
+const canonical = new URL(path, Astro.site);
+const fullTitle = path === '/tongalang/' ? 'TongaLang | A small language with a familiar starting point' : `${title} | TongaLang`;
+const socialImage = new URL('/tongalang-social.png', Astro.site);
+const year = new Date().getFullYear();
+const websiteSchema = path === '/tongalang/' ? {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: 'TongaLang',
+  alternateName: 'TongaLang programming language',
+  url: 'https://leomabuku.me/tongalang/',
+  description: 'Official home of TongaLang, an educational programming language created by Leo Mabuku.',
+  publisher: { '@type': 'Person', name: 'Leo Mabuku', url: 'https://leomabuku.me/' },
+} : undefined;
+const softwareSchema = path === '/tongalang/' ? {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareSourceCode',
+  name: 'TongaLang',
+  description,
+  url: canonical.toString(),
+  codeRepository: tongaLang.source,
+  programmingLanguage: 'Python',
+  runtimePlatform: 'Python 3.10+',
+  version: tongaLang.version,
+  author: { '@type': 'Person', name: 'Leo Mabuku', url: 'https://leomabuku.me/' },
+} : undefined;
+const articleSchema = path.startsWith('/tongalang/docs/') && path !== '/tongalang/docs/' ? {
+  '@context': 'https://schema.org',
+  '@type': 'TechArticle',
+  headline: title,
+  description,
+  url: canonical.toString(),
+  author: { '@type': 'Person', name: 'Leo Mabuku', url: 'https://leomabuku.me/' },
+  publisher: { '@type': 'Person', name: 'Leo Mabuku', url: 'https://leomabuku.me/' },
+} : undefined;
+const schemas = [websiteSchema, softwareSchema, articleSchema, schema].filter(Boolean);
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <meta name="robots" content="index,follow" />
+    <meta name="theme-color" content="#071513" />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href="/images/projects/tongalang/tongalang-logo-256.png" type="image/png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="TongaLang" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={socialImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="TongaLang. A small language with a familiar starting point. Created by Leo Mabuku." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={fullTitle} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={socialImage} />
+    {schemas.map((item) => <script type="application/ld+json" is:inline set:html={JSON.stringify(item)} />)}
+  </head>
+  <body>
+    <a class="tg-skip" href="#main">Skip to content</a>
+    <header class="tg-header">
+      <a class="tg-brand" href="/tongalang/" aria-label="TongaLang home">
+        <img src="/images/projects/tongalang/tongalang-logo-256.png" alt="" width="40" height="40" />
+        <span>TongaLang<small>by Leo Mabuku</small></span>
+      </a>
+      <nav class="tg-desktop-nav" aria-label="TongaLang navigation">
+        <a href="/tongalang/learn/" aria-current={path.startsWith('/tongalang/learn') ? 'page' : undefined}>Learn</a>
+        <a href="/tongalang/docs/" aria-current={path.startsWith('/tongalang/docs') ? 'page' : undefined}>Docs</a>
+        <a href="/playground/">Playground</a>
+        <a href="/tongalang/ecosystem/" aria-current={path.startsWith('/tongalang/ecosystem') ? 'page' : undefined}>Ecosystem</a>
+        <a class="tg-source-link" href={tongaLang.source} target="_blank" rel="noreferrer">Source <span aria-hidden="true">↗</span></a>
+      </nav>
+      <details class="tg-mobile-menu">
+        <summary aria-label="Open TongaLang navigation"><span class="tg-menu-bars" aria-hidden="true"></span>Menu</summary>
+        <nav aria-label="Mobile TongaLang navigation">
+          <a href="/tongalang/">Home</a>
+          <a href="/tongalang/learn/">Learn</a>
+          <a href="/tongalang/docs/">Documentation</a>
+          <a href="/playground/">Playground</a>
+          <a href="/tongalang/examples/">Examples</a>
+          <a href="/tongalang/ecosystem/">Ecosystem</a>
+          <a href="/tongalang/about/">About</a>
+          <a href="/tongalang/contribute/">Contribute</a>
+          <a href={tongaLang.source} target="_blank" rel="noreferrer">Source ↗</a>
+        </nav>
+      </details>
+    </header>
+
+    <div class:list={['tg-layout', { 'tg-layout--sidebar': sidebar }]}>
+      {sidebar && (
+        <>
+          <aside class="tg-sidebar" aria-label="Documentation sections">
+            <nav aria-label="Documentation navigation">
+              {tongaLangNavigation.map((group) => (
+                <div class="tg-nav-group">
+                  <p>{group.label}</p>
+                  {group.items.map((item: { href: string; label: string }) => <a href={item.href} aria-current={path === item.href || (item.href !== '/tongalang/docs/' && path.startsWith(item.href)) ? 'page' : undefined}>{item.label}</a>)}
+                </div>
+              ))}
+            </nav>
+          </aside>
+          <details class="tg-mobile-doc-nav">
+            <summary>Browse documentation</summary>
+            <nav aria-label="Mobile documentation navigation">
+              {tongaLangNavigation.map((group) => (
+                <div class="tg-nav-group">
+                  <p>{group.label}</p>
+                  {group.items.map((item: { href: string; label: string }) => <a href={item.href} aria-current={path === item.href ? 'page' : undefined}>{item.label}</a>)}
+                </div>
+              ))}
+            </nav>
+          </details>
+        </>
+      )}
+      <main id="main" class="tg-main"><slot /></main>
+    </div>
+
+    <footer class="tg-footer">
+      <div class="tg-footer-grid">
+        <div>
+          <a class="tg-brand tg-brand--footer" href="/tongalang/"><img src="/images/projects/tongalang/tongalang-logo-256.png" alt="" width="36" height="36" /><span>TongaLang<small>Created by Leo Mabuku</small></span></a>
+          <p>A small interpreted language with Tonga-derived keywords, built to make a first programming step feel more familiar.</p>
+        </div>
+        <nav aria-label="Documentation footer"><p>Documentation</p><a href="/tongalang/learn/">Learn</a><a href="/tongalang/docs/installation/">Installation</a><a href="/tongalang/docs/language/">Language reference</a><a href="/tongalang/docs/features/">Feature matrix</a></nav>
+        <nav aria-label="Project footer"><p>Project</p><a href={tongaLang.source}>Source</a><a href={tongaLang.releases}>Releases</a><a href={tongaLang.issues}>Issues</a><a href="/tongalang/contribute/">Contribute</a></nav>
+        <nav aria-label="Creator footer"><p>Creator</p><a href="https://leomabuku.me/">Leo Mabuku’s portfolio</a><a href="/work/tongalang/">TongaLang case study</a><a href="https://leomabuku.me/contact/">Contact Leo</a><a href="/tongalang/about/">About this project</a></nav>
+      </div>
+      <div class="tg-footer-base"><p>© {year} Leo Mabuku · TongaLang {tongaLang.version}</p><p>License not yet selected upstream. Package and extension are prepared, not published.</p></div>
+    </footer>
+    <script>
+      document.addEventListener('click', async (event) => {
+        const button = event.target instanceof Element ? event.target.closest('[data-tg-copy]') : null;
+        if (!(button instanceof HTMLButtonElement)) return;
+        const code = button.dataset.tgCopy ?? '';
+        const status = button.parentElement?.parentElement?.querySelector('.tg-copy-status');
+        try {
+          await navigator.clipboard.writeText(code);
+          button.textContent = 'Copied';
+          if (status) status.textContent = 'Code copied to clipboard.';
+        } catch {
+          button.textContent = 'Select code';
+          if (status) status.textContent = 'Clipboard access failed. Select the code manually.';
+        }
+        window.setTimeout(() => { button.textContent = 'Copy'; }, 1800);
+      });
+      document.querySelectorAll<HTMLDetailsElement>('.tg-mobile-menu').forEach((menu) => {
+        menu.addEventListener('toggle', () => {
+          if (menu.open) document.querySelectorAll<HTMLDetailsElement>('.tg-mobile-doc-nav').forEach((other) => { other.open = false; });
+        });
+      });
+    </script>
+  </body>
+</html>

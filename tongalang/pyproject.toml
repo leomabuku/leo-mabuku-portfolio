@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tongalang"
+version = "0.2.0"
+description = "A minimal interpreted educational programming language using Tonga-derived keywords."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Leo Mabuku" }]
+keywords = ["programming-language", "interpreter", "education", "tonga", "zambia"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Education",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Education",
+  "Topic :: Software Development :: Interpreters",
+]
+dependencies = ["ply==3.11"]
+
+[project.urls]
+Homepage = "https://leomabuku.me/tongalang/"
+Source = "https://github.com/leomabuku/TongaLang"
+Documentation = "https://github.com/leomabuku/TongaLang/blob/main/TONGALANG_LANGUAGE_REFERENCE.md"
+Issues = "https://github.com/leomabuku/TongaLang/issues"
+Releases = "https://github.com/leomabuku/TongaLang/releases"
+Creator = "https://leomabuku.me/"
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.scripts]
+tongalang = "tongalang.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

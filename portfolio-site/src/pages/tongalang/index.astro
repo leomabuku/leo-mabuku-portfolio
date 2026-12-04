@@ -1,0 +1,93 @@
+---
+import TongaLangLayout from '../../layouts/TongaLangLayout.astro';
+import CodeBlock from '../../components/tongalang/CodeBlock.astro';
+import { tongaLang } from '../../data/tongalang';
+const description = 'TongaLang is a small interpreted programming language with Tonga-derived keywords, created by Leo Mabuku. Read the docs, run examples and try the real interpreter.';
+const hello = `mulimo matalikilo() {
+    zina zyina = "TongaLang"
+    zina namba = 21 * 4
+    amba("Mulibwanji, " + zyina)
+    amba(namba)
+}`;
+---
+<TongaLangLayout title="TongaLang" description={description}>
+  <section class="tg-hero">
+    <div>
+      <p class="tg-eyebrow">An educational language, independently maintained</p>
+      <h1>A small language.<br/><em>A familiar start.</em></h1>
+      <p class="tg-lede">TongaLang brings core programming ideas into contact with words from Tonga. It is a real Python interpreter with a lexer, parser, AST and runtime, not a keyword translator or a mock demo.</p>
+      <div class="tg-actions">
+        <a class="tg-button" href="/tongalang/learn/">Start learning <span aria-hidden="true">→</span></a>
+        <a class="tg-button tg-button--ghost" href="/playground/">Try the interpreter</a>
+        <a class="tg-button tg-button--ghost" href={tongaLang.source}>View source <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="tg-hero-meta"><span class="tg-pill">Version {tongaLang.version}</span><span class="tg-pill">{tongaLang.python}</span><span class="tg-pill">Created by Leo Mabuku</span></div>
+    </div>
+    <div class="tg-hero-code">
+      <div class="tg-terminal">
+        <div class="tg-terminal-bar"><span>hello.tg</span><span class="tg-terminal-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+        <CodeBlock code={hello} label="hello.tg" />
+        <div class="tg-terminal-output"><span aria-hidden="true">›</span><span>Mulibwanji, TongaLang
+84</span></div>
+      </div>
+      <div class="tg-status-panel" aria-label="Project status">
+        <div><strong>Runtime</strong><span>0.2.0 source pinned and tested</span></div>
+        <div><strong>Python package</strong><span>Prepared locally, not on PyPI</span></div>
+        <div><strong>Editor</strong><span>VS Code package prepared, not published</span></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="tg-language-strip" aria-label="Language characteristics"><span>No semicolons</span><span>Required matalikilo()</span><span>Inclusive range loops</span><span>Bilingual diagnostics</span><span>17 bundled examples</span></div>
+
+  <section class="tg-section" aria-labelledby="why-title">
+    <div class="tg-section-head"><div><p class="tg-eyebrow">Why it exists</p><h2 id="why-title">Learn the idea, not only the English keyword.</h2></div><a class="tg-text-link" href="/tongalang/about/">The project story <span aria-hidden="true">↗</span></a></div>
+    <div class="tg-grid">
+      <article class="tg-card"><span class="tg-card-index">01 / FAMILIAR WORDS</span><h3>A starting point in Tonga</h3><p>Keywords such as <code>zina</code>, <code>amba</code> and <code>kuti</code> carry variables, output and conditions. The goal is a more familiar first step, not a claim that vocabulary alone removes the difficulty of programming.</p></article>
+      <article class="tg-card"><span class="tg-card-index">02 / REAL ENGINE</span><h3>Small enough to inspect</h3><p>The implementation is a readable pipeline from tokens to AST to evaluation. You can follow a program through each stage and connect the language rule to the code that enforces it.</p></article>
+      <article class="tg-card"><span class="tg-card-index">03 / USEFUL FEEDBACK</span><h3>Errors with a next step</h3><p>Lexical, syntax and runtime failures include Tonga and English explanations, hints and source locations where available. The desktop IDE adds guarded fixes without silently rewriting learner code.</p></article>
+    </div>
+  </section>
+
+  <section class="tg-section" aria-labelledby="tour-title">
+    <div class="tg-section-head"><div><p class="tg-eyebrow">Language tour</p><h2 id="tour-title">Core programming, kept compact.</h2></div><a class="tg-text-link" href="/tongalang/docs/language/">Read the reference <span aria-hidden="true">↗</span></a></div>
+    <div class="tg-split">
+      <div><p class="tg-lede">Variables, numbers, text, Booleans, conditions, three loop forms, functions, input and six native functions are implemented and tested. Collections, imports, classes and exception syntax are not in 0.2.0.</p><div class="tg-actions"><a class="tg-button tg-button--ghost" href="/tongalang/docs/features/">See the feature matrix</a></div></div>
+      <CodeBlock language="tongalang" label="A function and a condition" code={`mulimo yungizya(a, b) {
+    pilula a + b
+}
+
+mulimo matalikilo() {
+    zina zyoonse = yungizya(10, 20)
+    kuti (zyoonse inda 25) {
+        amba("Zyooonse: " + zyoonse)
+    } nakunyina {
+        amba("Nyina")
+    }
+}`} />
+    </div>
+  </section>
+
+  <section class="tg-section" aria-labelledby="install-title">
+    <div class="tg-section-head"><div><p class="tg-eyebrow">Install and run</p><h2 id="install-title">A reproducible local path today.</h2></div><a class="tg-text-link" href="/tongalang/docs/installation/">Installation guide <span aria-hidden="true">↗</span></a></div>
+    <div class="tg-split">
+      <div><p class="tg-lede">The package and <code>tongalang</code> command build and run in a clean virtual environment. PyPI publication is waiting on an owner-approved license, package-name confirmation and release approval.</p><div class="tg-actions"><a class="tg-button" href="/tongalang/docs/cli/">CLI reference</a><a class="tg-button tg-button--ghost" href={tongaLang.releases}>Existing GitHub release</a></div></div>
+      <CodeBlock language="bash" label="From the local distribution directory" code={`python -m venv .venv
+source .venv/bin/activate
+python -m pip install build
+python -m build
+python -m pip install dist/tongalang-0.2.0-py3-none-any.whl
+tongalang --version
+tongalang examples/01_mazyina.tg`} />
+    </div>
+  </section>
+
+  <section class="tg-section" aria-labelledby="evidence-title">
+    <div class="tg-section-head"><div><p class="tg-eyebrow">Evidence and next steps</p><h2 id="evidence-title">Built to be inspected, tested and improved.</h2></div></div>
+    <div class="tg-grid">
+      <article class="tg-card"><span class="tg-card-index">SOURCE</span><h3>Canonical repository</h3><p>The language source, desktop IDE, original tests, examples and release assets remain in Leo’s public TongaLang repository.</p><p><a class="tg-text-link" href={tongaLang.source}>Inspect the code ↗</a></p></article>
+      <article class="tg-card"><span class="tg-card-index">EXECUTION</span><h3>Real browser playground</h3><p>The portfolio playground runs the pinned Python interpreter in a dedicated worker. Code and input stay in the browser and resource limits are explicit.</p><p><a class="tg-text-link" href="/playground/">Run a program ↗</a></p></article>
+      <article class="tg-card"><span class="tg-card-index">PARTICIPATION</span><h3>Contribute carefully</h3><p>Start with a reproducible bug, a regression test or a documentation fix. Large language changes need an issue and maintainer review.</p><p><a class="tg-text-link" href="/tongalang/contribute/">Contribution guide ↗</a></p></article>
+    </div>
+  </section>
+</TongaLangLayout>

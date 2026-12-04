@@ -1,0 +1,84 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "TongaLang",
+  "scopeName": "source.tongalang",
+  "fileTypes": ["tg"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#numbers" },
+    { "include": "#entrypoint" },
+    { "include": "#declarations" },
+    { "include": "#io" },
+    { "include": "#control" },
+    { "include": "#operators" },
+    { "include": "#nativeFunctions" },
+    { "include": "#constants" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.tongalang",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.block.tongalang",
+          "begin": "/\\*",
+          "end": "\\*/"
+        }
+      ]
+    },
+    "strings": {
+      "name": "string.quoted.double.tongalang",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.tongalang",
+          "match": "\\\\(?:n|t|r|\\\\|\")"
+        },
+        {
+          "name": "variable.other.interpolation.tongalang",
+          "begin": "\\$\\{?",
+          "end": "\\}?",
+          "patterns": [
+            { "name": "variable.other.tongalang", "match": "[A-Za-z_][A-Za-z0-9_]*" }
+          ]
+        }
+      ]
+    },
+    "numbers": {
+      "name": "constant.numeric.tongalang",
+      "match": "\\b\\d+(?:\\.\\d+)?\\b"
+    },
+    "entrypoint": {
+      "name": "entity.name.function.entrypoint.tongalang",
+      "match": "\\bmatalikilo\\b"
+    },
+    "declarations": {
+      "name": "keyword.declaration.tongalang",
+      "match": "\\b(?:zina|mulimo|pilula)\\b"
+    },
+    "io": {
+      "name": "support.function.io.tongalang",
+      "match": "\\b(?:amba|bala)\\b"
+    },
+    "control": {
+      "name": "keyword.control.tongalang",
+      "match": "\\b(?:kuti|naaba|nakunyina|kufumbwa|induluka|kuzwa|kusika|cita|kusikila|leka|aa|naa|tee)\\b"
+    },
+    "operators": {
+      "name": "keyword.operator.tongalang",
+      "match": ">=|<=|==|!=|&&|\\|\\||[+\\-*/%=<>!]"
+    },
+    "nativeFunctions": {
+      "name": "support.function.builtin.tongalang",
+      "match": "\\b(?:mpati|inini|ngamabala|ninamba|namba|mabala)\\b"
+    },
+    "constants": {
+      "name": "constant.language.boolean.tongalang",
+      "match": "\\b(?:iiyi|pepe)\\b"
+    }
+  }
+}

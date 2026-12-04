@@ -8,8 +8,8 @@
       "Educational Software",
       "Python"
     ],
-    "type": "Final-year Computer Science project",
-    "status": "Completed",
+    "type": "Independent programming-language project",
+    "status": "v0.2.0 released · ongoing development",
     "year": "2025–2026",
     "featured": true,
     "role": "Developer & Researcher",
@@ -279,6 +279,10 @@
             {
               "href": "/playground/",
               "label": "Try the interpreter in your browser"
+            },
+            {
+              "href": "/tongalang/",
+              "label": "Official TongaLang documentation and installation"
             }
           ]
         }
