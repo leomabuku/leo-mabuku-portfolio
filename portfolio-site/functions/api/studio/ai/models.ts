@@ -12,7 +12,7 @@ export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
     const registry = await getState<RegistrySnapshot>(env, REGISTRY_KEY);
     const error = await getState<{ at: string; message: string }>(env, 'ai-model-registry:last-error');
     const providers = await Promise.all(Object.entries(WEB_KEYS).map(async ([id, key]) => ({ id, key, configured: Boolean(env[key]?.trim()), enabled: webEnabled(env, id), used: await getState<number>(env, `ai-web-quota:${id}:${new Date().toISOString().slice(0, 10)}`) ?? 0 })));
-    return jsonResponse({ ok: true, registry, error, enabled: env.AI_MODEL_DISCOVERY === 'true', openrouterConfigured: Boolean(env.OPENROUTER_API_KEY?.trim()), web: { providers, enabled: providers.filter(p => p.enabled).map(p => p.id), dailyLimit: env.STUDIO_WEB_DAILY_LIMIT ?? '20' } });
+    return jsonResponse({ ok: true, registry, error, enabled: env.AI_MODEL_DISCOVERY === 'true', openrouterConfigured: Boolean(env.OPENROUTER_API_KEY?.trim()), web: { providers, enabled: providers.filter(p => p.enabled).map(p => p.id), dailyLimit: env.STUDIO_WEB_DAILY_LIMIT ?? '20', browser: { accountConfigured: /^[a-f0-9]{32}$/i.test(env.CF_BROWSER_ACCOUNT_ID ?? ''), hosts: String(env.STUDIO_BROWSER_HOSTS ?? '').split(',').map(s => s.trim()).filter(Boolean), interactive: false } } });
   } catch { return jsonResponse({ ok: false, message: 'Integration status could not be read. Check the STUDIO_DB binding.' }, 503); }
 };
 export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {

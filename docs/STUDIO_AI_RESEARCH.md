@@ -2,6 +2,29 @@
 
 Research date: 3 December 2026. This is a capability review, not a benchmark or an account-entitlement audit. A model being documented does not prove that Leo's key can invoke it, that its free quota remains, or that a provider's marketing claim is measured performance here.
 
+## Browser provider decision
+
+Official documentation reviewed for this increment (3 December 2026). These are documented plan allowances, not measured availability or entitlement for the owner's account.
+
+| Option | Documented free allowance / constraint | Decision |
+| --- | --- | --- |
+| Chromium + Playwright, self-hosted | Open-source framework/engines; compute, isolation, updates and hosting are separate costs | Good engine, not a promise of free managed infrastructure |
+| Cloudflare Browser Run | Workers Free: 10 browser minutes/day, 3 concurrent browsers. Paid plans have included usage then overages | Best initial fit for this Cloudflare-hosted app; opt-in public rendering implemented |
+| Browserless | Free: 1,000 units/month, 2 concurrent sessions, **2-minute max session** | Useful future hosted fallback, but poor fit for lengthy human setup; not integrated |
+| Browserbase | Free: 1 browser hour, 3 concurrent sessions, **15-minute max session** | Another future option; not integrated; confirm current account terms |
+
+Sources: [Playwright](https://github.com/microsoft/playwright), [Cloudflare pricing](https://developers.cloudflare.com/browser-run/pricing/), [Browserless pricing](https://www.browserless.io/pricing), [Browserbase pricing](https://www.browserbase.com/pricing). No service is described here as unlimited-free. Per-call/day limits are not account-wide spending caps.
+
+### Implemented versus future browser agent
+
+**Implemented in this increment:** deterministic intent hints plus model-directed shared tools; direct/main-content reading; Jina Reader, Cloudflare public Markdown rendering and Firecrawl fallback; inert owner-visible text snapshots; fixed provider-dashboard setup handoffs; durable return-and-check state; server verification before continuation (or explicitly unverified owner confirmation). Free model selection/manual overrides and all publishing gates are retained.
+
+**Not implemented:** persistent authenticated remote browser, automatic external-tab completion detection, arbitrary browser clicks/forms/account setup, remote provider session migration, multi-page autonomous crawler, background browser tasks, or Browserless/Browserbase adapters. The fallback readers do not share cookies and do not prove identical rendered state. Provider failures must remain evidence gaps rather than invented success.
+
+Cloudflare's [Live View](https://developers.cloudflare.com/browser-run/features/live-view/) and [human-in-the-loop](https://developers.cloudflare.com/browser-run/features/human-in-the-loop/) documentation now describe actual shared remote browser control, `Cloudflare.handoff`, `Cloudflare.handoffComplete` and handoff-state querying. That is materially different from opening an ordinary dashboard tab. It needs an isolated browser-session backend, durable session lifecycle outside the 85-second chat request, narrowly scoped owner-only signed view URLs (treated as credentials), explicit mutation consent, session stop/expiry, per-session hostname guardrails, bounded duration/concurrency and independent completion assertions. Do not claim that future layer is already operating.
+
+[Quick Actions Markdown](https://developers.cloudflare.com/browser-run/quick-actions/markdown-endpoint/) documents `/accounts/{accountId}/browser-run/markdown`; this increment uses that current REST path, fixed parameters and no arbitrary request body from the model. The generated API reference still uses older browser-rendering names. [Session guardrails](https://developers.cloudflare.com/browser-run/features/guardrails/) are unavailable for Quick Actions, so initial DNS validation and request patterns are not sold as complete isolation. Same-host-only rendering can break legitimate cross-host resources by design. Existing reader fallbacks are only used when their own explicit provider opt-ins permit account consumption.
+
 ## Routing decisions
 
 Both controls start at **Auto**. Mode is chosen conservatively from the latest request: questions use Research, evaluation uses Analysis, approaches use Planning, and direct edit requests use Implementation. Explicit mode/model selections win. Research, Analysis and Planning discard model-proposed file changes on the server. Implementation still produces a reviewable proposal, not an automatic deployment.

@@ -1,4 +1,4 @@
-export interface PageRead { url: string; checkedAt: string; ok: boolean; status?: number; provider?: string; text?: string; links?: string[]; error?: string }
+export interface PageRead { url: string; checkedAt: string; ok: boolean; status?: number; provider?: string; text?: string; links?: string[]; error?: string; attempts?: Array<{ provider: string; status: string }>; quality?: string; browserMs?: number }
 /** No credentials, IP literals, private names or alternate ports. Never follow
  * redirects: a public URL must not redirect this privileged Worker to an API. */
 export function publicUrl(raw: string): URL | null {
@@ -32,16 +32,17 @@ export async function boundedText(response: Response, limit = 96000): Promise<st
   return text + decoder.decode();
 }
 export function pageText(html: string): string {
-  return html.replace(/<(script|style|noscript|svg)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+  const main = /<(main|article)\b[^>]*>([\s\S]*?)<\/\1>/i.exec(html);
+  return (main?.[2] ?? html).replace(/<(script|style|noscript|svg)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
     .replace(/<\/(?:p|div|section|h[1-6]|li)>/gi, '\n').replace(/<[^>]+>/g, ' ')
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
     .replace(/[ \t]+/g, ' ').replace(/\n\s*\n/g, '\n').trim().slice(0, 16000);
 }
-export async function assertPublicDestination(url: URL, fetchImpl: typeof fetch = fetch): Promise<void> {
+export async function assertPublicDestination(url: URL, fetchImpl: typeof fetch = fetch, deadline = Infinity): Promise<void> {
       let addressCount = 0;
       for (const type of ['A', 'AAAA']) {
         const dns = await fetchImpl(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(url.hostname)}&type=${type}`, {
-          headers: { Accept: 'application/dns-json' }, signal: AbortSignal.timeout(5000), redirect: 'manual',
+          headers: { Accept: 'application/dns-json' }, signal: AbortSignal.timeout(Math.max(1, Math.min(5000, deadline - Date.now()))), redirect: 'manual',
         });
         if (!dns.ok) throw new Error('DNS lookup failed');
         const data = await dns.json() as { Answer?: Array<{ type: number; data: string }> };
@@ -65,6 +66,6 @@ export async function readPublicPage(raw: string, fetchImpl: typeof fetch = fetc
     if (!/text\/html|text\/plain|application\/xhtml/i.test(type)) throw new Error('Not a readable text page');
     const html = await boundedText(response);
     const links = [...html.matchAll(/href=["']([^"']+)["']/gi)].flatMap(m => { try { const link = publicUrl(new URL(m[1].replace(/&amp;/g, '&'), url).href); return link ? [link.href] : []; } catch { return []; } });
-    return { url: url.href, checkedAt, ok: true, status: response.status, text: pageText(html), links: [...new Set(links)].slice(0, 30) };
+    return { url: url.href, checkedAt, ok: true, status: response.status, provider: 'direct', text: pageText(html), links: [...new Set(links)].slice(0, 30) };
   } catch (e) { return { url: url.href, checkedAt, ok: false, error: (e as Error).message.slice(0, 160) }; }
 }

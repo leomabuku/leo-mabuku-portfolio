@@ -7,12 +7,15 @@ export interface WebEnv extends StudioEnv {
   FIRECRAWL_API_KEY?: string;
   TAVILY_API_KEY?: string;
   JINA_API_KEY?: string;
+  CF_BROWSER_API_TOKEN?: string;
+  CF_BROWSER_ACCOUNT_ID?: string;
+  STUDIO_BROWSER_HOSTS?: string;
   STUDIO_WEB_PROVIDERS?: string;
   STUDIO_WEB_DAILY_LIMIT?: string;
 }
 export type SearchProvider = 'brave' | 'searchapi' | 'tavily' | 'jina';
 export const SEARCH_PROVIDERS: SearchProvider[] = ['brave', 'tavily', 'searchapi', 'jina'];
-export const WEB_KEYS = { brave: 'BRAVE_SEARCH_API_KEY', searchapi: 'SEARCHAPI_API_KEY', tavily: 'TAVILY_API_KEY', jina: 'JINA_API_KEY', firecrawl: 'FIRECRAWL_API_KEY' } as const;
+export const WEB_KEYS = { brave: 'BRAVE_SEARCH_API_KEY', searchapi: 'SEARCHAPI_API_KEY', tavily: 'TAVILY_API_KEY', jina: 'JINA_API_KEY', firecrawl: 'FIRECRAWL_API_KEY', cloudflare: 'CF_BROWSER_API_TOKEN' } as const;
 export function webFailure(error: unknown): string {
   const message = error instanceof Error ? error.message : '';
   const http = /HTTP (\d{3})/.exec(message);
@@ -71,29 +74,74 @@ export async function providerSearch(provider: SearchProvider, query: string, en
   if (provider === 'brave') return cleanResults(Array.isArray(body.web?.results) ? body.web.results : []);
   return cleanResults(Array.isArray(body.organic_results) ? body.organic_results.map((r: { title?: string; link?: string; snippet?: string }) => ({ title: r.title, url: r.link, description: r.snippet })) : []);
 }
-/** Same observed-URL allowlist is applied by executeReads before this function.
- * Direct reads lead; Firecrawl is an optional extractor for blocked/JS pages. */
-export async function readWebPage(raw: string, env: WebEnv): Promise<PageRead> {
-  const direct = await readPublicPage(raw);
-  if (direct.ok && (direct.text?.length ?? 0) >= 150) return direct;
-  if (!env.FIRECRAWL_API_KEY?.trim() || !webEnabled(env, 'firecrawl')) return direct;
+/** Conservative shell/challenge heuristic. This is not a full readability or
+ * truthfulness classifier; substantive docs may legitimately mention CAPTCHA. */
+export function pageQuality(text = ''): string | null {
+  if (text.trim().length < 150) return 'Too little readable content';
+  const start = text.trim().slice(0, 800).replace(/\s+/g, ' ');
+  if (/^(?:#\s*)?(?:just a moment\b|verify (?:you are|that you are) human|checking your browser|access denied\b|sign in to continue|log in to continue)/i.test(start) || (text.length < 1800 && /enable javascript|javascript (?:is )?required|complete (?:the )?captcha/i.test(start))) return 'Blocked, login-gated or JavaScript shell';
+  return null;
+}
+export function browserHostAllowed(env: WebEnv, host: string): boolean {
+  return String(env.STUDIO_BROWSER_HOSTS ?? '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean).includes(host.toLowerCase());
+}
+function markdownLinks(text: string, base: URL): string[] {
+  return [...new Set([...text.matchAll(/\]\((https:\/\/[^\s)]+)\)/g)].flatMap(match => { const url = publicUrl(match[1]); return url && url.origin === base.origin ? [url.href] : []; }))].slice(0, 30);
+}
+/** Public, stateless content rendering only: no cookies, credentials, arbitrary
+ * scripts, clicks or form submissions. Cloudflare targets require owner host
+ * opt-in; request patterns restrict subresources to that same exact HTTPS host.
+ * Provider-side DNS/redirect handling is not connection-pinned by this Worker. */
+export async function renderedPage(raw: string, env: WebEnv, provider: 'jina' | 'cloudflare' | 'firecrawl', timeoutMs = 10000): Promise<PageRead> {
   const checkedAt = new Date().toISOString();
+  const deadline = Date.now() + Math.max(1, Math.min(timeoutMs, 12000));
   const url = publicUrl(raw);
-  if (!url) return direct;
+  if (!url || url.search || url.hash || /(?:login|signin|sign-in|oauth|callback|logout|delete|checkout|billing|settings|dashboard|admin)(?:[/._-]|$)/i.test(url.pathname)) return { url: raw, checkedAt, ok: false, provider, error: 'Only public content URLs without query/fragment or account-action paths can be sent to an extractor.' };
   try {
-    await assertPublicDestination(url);
-    await reserveWebCall(env, 'firecrawl');
-    const response = await fetch('https://api.firecrawl.dev/v2/scrape', {
-      method: 'POST', headers: { Authorization: `Bearer ${env.FIRECRAWL_API_KEY.trim()}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: url.href, formats: ['markdown', 'links'], onlyMainContent: true, timeout: 12000 }),
-      redirect: 'manual', signal: AbortSignal.timeout(15000),
-    });
-    if (!response.ok) throw new Error(`Firecrawl HTTP ${response.status}`);
+    if (!webEnabled(env, provider) || !env[WEB_KEYS[provider]]?.trim()) throw new Error('Provider not enabled');
+    if (provider === 'cloudflare' && (!/^[a-f0-9]{32}$/i.test(env.CF_BROWSER_ACCOUNT_ID ?? '') || !browserHostAllowed(env, url.hostname))) return { url: url.href, checkedAt, ok: false, provider, error: 'Cloudflare browser requires its account ID and this exact hostname in STUDIO_BROWSER_HOSTS.' };
+    await assertPublicDestination(url, fetch, deadline);
+    if (Date.now() >= deadline) throw new Error('Time budget exhausted');
+    await reserveWebCall(env, provider);
+    const key = env[WEB_KEYS[provider]]!.trim();
+    let endpoint: string;
+    let body: unknown;
+    if (provider === 'jina') endpoint = `https://r.jina.ai/${url.href}`;
+    else if (provider === 'cloudflare') {
+      endpoint = `https://api.cloudflare.com/client/v4/accounts/${env.CF_BROWSER_ACCOUNT_ID}/browser-run/markdown`;
+      const hostPattern = url.hostname.replace(/\./g, '\\.');
+      body = { url: url.href, gotoOptions: { waitUntil: 'networkidle2', timeout: 8000 }, actionTimeout: 8000,
+        allowRequestPattern: [`^https://` + hostPattern + `(?::443)?/`], rejectResourceTypes: ['image','media','font'], };
+    } else { endpoint = 'https://api.firecrawl.dev/v2/scrape'; body = { url: url.href, formats: ['markdown', 'links'], onlyMainContent: true, timeout: 8000 }; }
+    const response = await fetch(endpoint, { method: provider === 'jina' ? 'GET' : 'POST', headers: { Authorization: `Bearer ${key}`, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : { 'X-Token-Budget': '6000', 'X-No-Cache': 'true' }) }, ...(body ? { body: JSON.stringify(body) } : {}), redirect: 'manual', signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())) });
+    if (!response.ok) throw new Error(`${provider} HTTP ${response.status}`);
     const data = JSON.parse(await boundedText(response, 180000));
-    const status = data.data?.metadata?.statusCode;
-    if (data.success !== true || !((status >= 200 && status < 300) || status === 304) || typeof data.data?.markdown !== 'string') throw new Error('Firecrawl did not retrieve a successful page');
-    return { url: url.href, checkedAt, ok: true, status, provider: 'firecrawl', text: data.data.markdown.slice(0, 16000), links: (Array.isArray(data.data.links) ? data.data.links : []).filter((link: unknown): link is string => typeof link === 'string' && Boolean(publicUrl(link))).slice(0, 30) };
-  } catch {
-    return { ...direct, ok: false, error: 'Direct read was insufficient and Firecrawl was unavailable or its allowance was reached.' };
+    const content = provider === 'jina' ? data.data?.content : provider === 'cloudflare' ? data.result : data.data?.markdown;
+    if (typeof content !== 'string' || (provider !== 'jina' && data.success !== true)) throw new Error('Invalid extraction response');
+    if (provider === 'firecrawl') { const status = data.data?.metadata?.statusCode; if (!(status >= 200 && status < 300)) throw new Error('Target page was not retrieved'); }
+    const quality = pageQuality(content);
+    if (quality) return { url: url.href, checkedAt, ok: false, provider, quality, error: quality };
+    const ms = Number(response.headers.get('X-Browser-Ms-Used'));
+    return { url: url.href, checkedAt, ok: true, provider, text: content.slice(0, 16000), links: [...new Set([...markdownLinks(content, url), ...(provider === 'firecrawl' && Array.isArray(data.data?.links) ? data.data.links.filter((link: unknown) => typeof link === 'string' && publicUrl(link)) : [])])].slice(0, 30), ...(provider === 'cloudflare' && Number.isFinite(ms) && ms > 0 ? { browserMs: ms } : {}) };
+  } catch(error) { return { url: url.href, checkedAt, ok: false, provider, error: webFailure(error) }; }
+}
+/** Cheap read first. Escalation is bounded and opt-in, never a hidden browser
+ * session per prompt. An explicit browser request still needs host approval. */
+export async function readWebPage(raw: string, env: WebEnv, render = false): Promise<PageRead> {
+  const deadline = Date.now() + 28000;
+  const attempts: Array<{ provider: string; status: string }> = [];
+  if (!render) {
+    const direct = await readPublicPage(raw);
+    const quality = direct.ok ? pageQuality(direct.text) : direct.error;
+    attempts.push({ provider: 'direct', status: quality ?? 'Readable content' });
+    if (direct.ok && !quality) return { ...direct, attempts };
   }
+  for (const provider of (render ? ['cloudflare', 'firecrawl', 'jina'] : ['jina', 'cloudflare', 'firecrawl']) as Array<'jina' | 'cloudflare' | 'firecrawl'>) {
+    if (!webEnabled(env, provider) || !env[WEB_KEYS[provider]]?.trim()) continue;
+    if (Date.now() >= deadline - 1500) break;
+    const page = await renderedPage(raw, env, provider, Math.min(9000, deadline - Date.now() - 500));
+    attempts.push({ provider, status: page.ok ? 'Readable content' : page.error ?? 'Unavailable' });
+    if (page.ok) return { ...page, attempts };
+  }
+  return { url: raw, checkedAt: new Date().toISOString(), ok: false, attempts, error: 'No usable public content was retrieved. Check provider opt-ins, hostname permissions, quotas or try another public page. Login/blocked pages require a manual handoff, not bypassing access controls.' };
 }
