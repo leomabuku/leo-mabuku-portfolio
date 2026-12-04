@@ -1,0 +1,10 @@
+---
+import TongaLangLayout from '../../../layouts/TongaLangLayout.astro';
+import { tongaLangRoadmap } from '../../../data/tongalang';
+---
+<TongaLangLayout title="Roadmap" description="TongaLang Now, Next and Later priorities, with explicit non-goals and publication gates." sidebar>
+  <header class="tg-page-hero"><p class="tg-eyebrow">Roadmap</p><h1>Reliability before feature volume.</h1><p class="tg-lede">The next gains come from making the language installable, explainable and maintainable. This roadmap is directional, not a delivery promise.</p></header>
+  <section class="tg-section" aria-label="Roadmap phases"><div class="tg-roadmap"><article><p class="tg-eyebrow">Now</p><h2>Foundations</h2><ul>{tongaLangRoadmap.now.map((item) => <li>{item}</li>)}</ul></article><article><p class="tg-eyebrow">Next</p><h2>First public channels</h2><ul>{tongaLangRoadmap.next.map((item) => <li>{item}</li>)}</ul></article><article><p class="tg-eyebrow">Later</p><h2>Deeper tooling</h2><ul>{tongaLangRoadmap.later.map((item) => <li>{item}</li>)}</ul></article></div></section>
+  <section class="tg-section" aria-labelledby="non-goals"><div class="tg-section-head"><div><p class="tg-eyebrow">Non-goals</p><h2 id="non-goals">What this project is not trying to be.</h2></div></div><ul class="tg-checklist">{tongaLangRoadmap.notPlanned.map((item) => <li>{item}</li>)}</ul></section>
+  <section class="tg-section" aria-labelledby="gates"><div class="tg-section-head"><div><p class="tg-eyebrow">Release gates</p><h2 id="gates">Before anything is called published.</h2></div></div><div class="tg-grid"><article class="tg-card"><h3>License</h3><p>Leo chooses and adds a license to the canonical repository.</p></article><article class="tg-card"><h3>Package</h3><p>Confirm the PyPI name/account, pass clean wheel/sdist installation and approve upload.</p></article><article class="tg-card"><h3>Editor</h3><p>Confirm the Marketplace publisher, install the .vsix manually and approve publication.</p></article></div></section>
+</TongaLangLayout>

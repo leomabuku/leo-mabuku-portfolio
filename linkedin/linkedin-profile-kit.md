@@ -14,7 +14,7 @@ Everything below is copy-paste ready and built only from facts already published
 1. Upload the banner and set the profile photo (use the same portrait as the site — recognisability across portfolio, GitHub and LinkedIn matters).
 2. Paste the **Headline**.
 3. Paste the **About**.
-4. Add **Experience** entries (CodeAlpha first, then the network operation).
+4. Add **Experience** entries (the current network operation first, then independent software work, the completed CodeAlpha internship and the closed retail business).
 5. Add **Projects** — this is where most graduate profiles are empty and yours will not be.
 6. Set **Open to work** with the job titles in §9, and claim the custom URL.
 7. Order **Skills** (§8) and request 3 endorsements from people who have actually seen you work.
@@ -32,16 +32,16 @@ Software Developer · Computer Science Graduate (CBU) · Android, Web & IoT · B
 **If you want to be found by recruiters searching job titles** (graduate roles):
 
 ```
-Graduate Software Engineer · Android (Kotlin), Python, TypeScript · Computer Science Graduate, Copperbelt University · IoT intern at CodeAlpha · Open to Zambia or remote
+Graduate Software Engineer · Android (Kotlin), Python, TypeScript · Computer Science Graduate, Copperbelt University · Built a live platform serving 37 paying subscribers · Open to Zambia or remote
 ```
 
 **If you are aiming at IoT / embedded / networking work:**
 
 ```
-IoT & Software Developer · ESP32 telemetry, MikroTik network automation, Android and web apps · Computer Science Graduate · IoT intern at CodeAlpha
+IoT & Software Developer · ESP32 telemetry, MikroTik network automation, Android and web apps · Computer Science Graduate · CodeAlpha IoT internship, Oct–Nov 2026
 ```
 
-Rule of thumb: LinkedIn search weights the headline heavily, so it should contain the job titles you want *and* a reason to believe you. All three above do; the first one is the strongest because "37 paying subscribers" is a fact nobody else your age in Zambia can put in a headline.
+Rule of thumb: LinkedIn search weights the headline heavily, so it should contain the job titles you want *and* a reason to believe you. All three above do; the first one is the strongest because the subscriber count is specific, checkable and tied to work Leo actually operates.
 
 ---
 
@@ -52,7 +52,7 @@ Plain text, no markdown — LinkedIn will not render bold. The arrows are fine t
 ```
 The fastest way to understand what I can do is to look at what I've shipped, not what I've studied.
 
-I'm a Computer Science graduate from The Copperbelt University — programme fully completed, awaiting official conferment — and currently an Internet of Things intern at CodeAlpha. I build Android, web and IoT systems end to end: the interface, the API, the database, and where it matters, the hardware at the edge.
+I'm a Computer Science graduate from The Copperbelt University — programme fully completed, awaiting official conferment — and completed CodeAlpha's Internet of Things internship in November 2026. I build Android, web and IoT systems end to end: the interface, the API, the database, and where it matters, the hardware at the edge.
 
 What that looks like in practice:
 
@@ -60,7 +60,7 @@ What that looks like in practice:
 
 → SmartWater Zambia — IoT water telemetry and community incident reporting across an ESP32 sensor, a live operator dashboard and a native Android app, built in 48 hours at the GreenCode Hackathon and selected in the top six of roughly 100 Zambian builders.
 
-→ TongaLang — my final-year project: a Tonga-derived programming language with its own lexer, parser, AST, interpreter and desktop IDE, covered by 147 automated tests.
+→ TongaLang — my final-year project: a Tonga-derived programming language with its own lexer, parser, AST, interpreter and desktop IDE. Its 0.2.0 release documents 179 automated tests.
 
 → CBU-FIND, SERC Mini-OS and ZamTrivia — a cross-platform campus lost-and-found with verified claims, an operating-systems simulator covering scheduling and paging, and a Zambia-focused quiz app.
 
@@ -70,7 +70,7 @@ I also run things. Four years of a registered retail business, a live network se
 
 What I'm looking for: graduate software engineering and IoT opportunities in Zambia or remote, where the work reaches real users and there is room to grow quickly. I'm equally at home in a Kotlin/Android codebase, a Python/TypeScript backend, or a room with a soldering iron and a router I need to configure.
 
-Portfolio: leo-mabuku-portfolio.pages.dev
+Portfolio: leomabuku.me
 GitHub: github.com/leomabuku
 Email: leokmabuku@gmail.com
 ```
@@ -81,23 +81,9 @@ Why it is written this way: the first two lines are all a recruiter sees before 
 
 ## 3. Experience
 
-LinkedIn allows 2,000 characters per role. Put **CodeAlpha first** (it is current), then the network operation, then the two businesses.
+LinkedIn allows 2,000 characters per role. Put the **current network operation first**, followed by independent software work, then the completed CodeAlpha internship and the closed retail business.
 
-### 3.1 Internet of Things (IoT) Intern — CodeAlpha
-- **Employment type:** Internship
-- **Dates:** October 2026 – Present · *Remote*
-- **Location:** Remote
-- **Description:**
-
-```
-Selected for CodeAlpha's Internet of Things internship track (20 October – 20 November 2026), working through applied IoT tasks with an emphasis on hands-on implementation.
-
-• Working through a structured brief covering sensor-based simulation, prototype builds and a written case study.
-• Applying ESP32 telemetry and dashboard experience from SmartWater Zambia to a new problem set.
-• Documenting design decisions and results as I go, rather than only shipping code.
-```
-
-### 3.2 Founder & Network Service Operator — Starlink Internet Service
+### 3.1 Founder & Network Service Operator — Starlink Internet Service
 - **Employment type:** Self-employed
 - **Dates:** February 2026 – Present · *Kitwe, Zambia*
 - **Description:**
@@ -109,6 +95,20 @@ Launched and operate a Starlink-powered internet service covering a boarding hou
 • Built SubTrack BH, the Android platform behind the operation: subscriber records, payments, expiry dates, balances and reconnection rules, with an admin app and a separate subscriber app.
 • Handle onboarding, payments, subscription periods and connectivity support for every subscriber, including the physical layer — cabling, termination and diagnostics.
 • The business is the reason the software exists, which means every design decision gets tested against real customers the same week.
+```
+
+### 3.2 Internet of Things (IoT) Intern — CodeAlpha
+- **Employment type:** Internship
+- **Dates:** October 2026 – November 2026 · *Remote*
+- **Location:** Remote
+- **Description:**
+
+```
+Completed CodeAlpha's Internet of Things internship track (20 October – 20 November 2026).
+
+• Worked through a structured brief covering sensor-based simulation, prototype builds and a written case study.
+• Applied ESP32 telemetry and dashboard experience from SmartWater Zambia to the internship tasks.
+• Documented design decisions and results alongside the implementation.
 ```
 
 ### 3.3 Independent Software Developer & Technical Tutor — Self-employed
@@ -155,11 +155,11 @@ Add each under **Projects**. Link the live case study or repository — links ar
 | Project name | Dates | Link | Description |
 |---|---|---|---|
 | **SubTrack BH** | 2026 | github.com/leomabuku/SubTrackBH | Android subscription-management platform running a live internet service: 37 paying subscribers, verified mobile payments, automatic MikroTik bandwidth provisioning, admin and subscriber apps built with Kotlin, Jetpack Compose, Room and Firebase. |
-| **SmartWater Zambia** | Oct–Nov 2026 | portfolio → /work/smartwater-zambia/ | IoT water-monitoring and community reporting platform built in 48 hours at the GreenCode Hackathon: ESP32 telemetry, calibrated tank levels, live operator dashboard, incident map and native Android customer app. Selected in the top six of ~100 builders. |
-| **TongaLang** | 2025–2026 | github.com/leomabuku/PROJECT | Final-year Computer Science project: a Tonga-derived interpreted programming language with its own lexer, parser, AST, interpreter, guided error recovery and desktop IDE, validated by 147 automated tests. |
+| **SmartWater Zambia** | Oct–Nov 2026 | leomabuku.me/work/smartwater-zambia/ | IoT water-monitoring and community reporting platform built in 48 hours at the GreenCode Hackathon: ESP32 telemetry, calibrated tank levels, live operator dashboard, incident map and native Android customer app. Selected in the top six of ~100 builders. |
+| **TongaLang** | 2025–2026 | github.com/leomabuku/TongaLang | Final-year Computer Science project: a Tonga-derived interpreted programming language with its own lexer, parser, AST, interpreter, guided error recovery and desktop IDE. Its 0.2.0 release documents 179 automated tests. |
 | **CBU-FIND** | 2026 | cbu-find-web-staging.leokmabuku.workers.dev | Cross-platform campus lost-and-found: verified claims, private handover messaging, signed media, push notifications and moderation, built with Kotlin, React and Firebase. |
 | **SERC Mini-OS** | 2025 | github.com/leomabuku/SERC-Mini-OS-system | Operating-systems simulator in C: four CPU schedulers, memory allocation, paging, IPC, deadlock safety and regression tests. |
-| **Portfolio website** | 2026 | leo-mabuku-portfolio.pages.dev | Content-driven Astro site documenting every project with case studies, evidence and downloadable documents; deployed on Cloudflare Pages. |
+| **Portfolio website** | 2026 | leomabuku.me | Content-driven Astro site documenting every project with case studies, evidence and downloadable documents; deployed on Cloudflare Pages. |
 
 ---
 
@@ -199,11 +199,11 @@ Upload the certificate images where you have them; a certificate with a "See cre
 
 ## 7. Featured section (4–6 items)
 
-1. Portfolio site — `leo-mabuku-portfolio.pages.dev`
+1. Portfolio site — `leomabuku.me`
 2. SmartWater Zambia case study — your portfolio `/work/smartwater-zambia/`
 3. SubTrack BH repository
 4. TongaLang repository
-5. Résumé PDF — `leo-mabuku-portfolio.pages.dev/documents/Leo-Mabuku-Resume.pdf`
+5. Résumé PDF — `leomabuku.me/documents/Leo-Mabuku-Resume.pdf`
 6. Optional: a short post about the GreenCode build (see §11)
 
 Do **not** feature the CodeAlpha offer letter. It is evidence for a specific claim, not a portfolio piece — the Experience entry already carries it if anyone asks.
@@ -241,7 +241,7 @@ Endorsements: ask the GreenCode teammate for *Rapid Prototyping* and *Android*, 
 - **No StudySense.** It is not your work; the portfolio no longer lists it and neither should LinkedIn.
 - **No "aspiring developer" or "passionate about technology".** Both are unfalsifiable. Every claim on this profile is checkable.
 - **No degree status inflation** — "completed, awaiting conferment" only.
-- **No invented metrics.** 37 subscribers, top six of ~100, 147 tests: these are real numbers. Do not add ones that aren't.
+- **No invented metrics.** 37 subscribers, top six of ~100 and the release's 179 tests are documented numbers. Do not add ones that aren't.
 - **No wall of buzzwords in the About.** The skills section exists for keywords; the About is for the argument.
 
 ---
@@ -254,7 +254,7 @@ Your profile is now stronger than most graduate profiles. The remaining gap is t
 
 **Week 2 — the operation.** "I run a 37-subscriber internet service and got tired of tracking payments in my head, so I built the Android platform that runs it." One screenshot of the admin app, one of the router queue rules, a plain-language explanation of why verified payments had to map to real bandwidth limits.
 
-**Week 3 — the final-year project.** What it takes to design a language: lexer, parser, AST, interpreter, then 147 tests to prove the thing behaves. This one lands with engineering managers because almost nobody does it.
+**Week 3 — the final-year project.** What it takes to design a language: lexer, parser, AST, interpreter, then the 179 automated tests documented for the 0.2.0 release. This one lands with engineering managers because almost nobody does it.
 
 **Ongoing:** leave one substantive comment a week on posts from Zambian tech companies, BongoHive, Garage48 alumni and Copperbelt University staff. Comments create profile views far faster than posts do, and they compound into a network that is actually warm when you apply.
 

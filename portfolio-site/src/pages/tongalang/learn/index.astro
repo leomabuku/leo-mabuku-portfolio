@@ -1,0 +1,53 @@
+---
+import TongaLangLayout from '../../../layouts/TongaLangLayout.astro';
+import CodeBlock from '../../../components/tongalang/CodeBlock.astro';
+---
+<TongaLangLayout title="Learn TongaLang" description="Write your first TongaLang program, understand variables, conditions, loops and functions, then run the real interpreter." sidebar>
+  <header class="tg-doc-header"><p class="tg-breadcrumb"><a href="/tongalang/">TongaLang</a><span>/</span><span>Learn</span></p><p class="tg-eyebrow">Beginner quick start</p><h1>Your first TongaLang program.</h1><p class="tg-lede">You need Python 3.10 or newer to run the interpreter locally, or you can start in the browser playground without installing anything.</p></header>
+  <article class="tg-prose">
+    <h2 id="first-program">1. Write a first program</h2>
+    <p>Every TongaLang program starts with <code>mulimo matalikilo()</code>. Think of it as the entry point. <code>zina</code> declares a variable and <code>amba()</code> prints a value.</p>
+    <CodeBlock language="tongalang" label="hello.tg" code={`mulimo matalikilo() {
+    zina zyina = "Leo"
+    amba("Mulibwanji, " + zyina)
+}`} />
+    <p>The program prints <code>Mulibwanji, Leo</code>. There is no semicolon at the end of the statement. Change the text inside the quotes and run it again.</p>
+    <h2 id="run">2. Run it</h2>
+    <p>The fastest route is the existing browser playground. It executes the same pinned Python interpreter in a Web Worker. Choose an example, edit the source and press <strong>Run program</strong>.</p>
+    <ul class="tg-checklist"><li><a class="tg-text-link" href="/playground/">Open the real playground</a></li><li>For local execution, follow the <a class="tg-text-link" href="/tongalang/docs/installation/">installation guide</a>.</li><li>Then run <code>tongalang hello.tg</code> or <code>python -m tongalang hello.tg</code>.</li></ul>
+    <h2 id="values">3. Work with values</h2>
+    <CodeBlock language="tongalang" label="Values" code={`zina izina = "TongaLang"
+zina namba = 42
+zina ndi_cinyizywa = iiyi
+
+mulimo matalikilo() {
+    amba(izina)
+    amba(namba + 8)
+    amba(ndi_cinyizywa)
+}`} />
+    <p>TongaLang has numbers, text and Booleans. <code>iiyi</code> means true and <code>pepe</code> means false. Text uses double quotes and can interpolate a variable with <code>$name</code> or <code>{'${name}'}</code>.</p>
+    <h2 id="conditions-loops">4. Make a decision and repeat</h2>
+    <CodeBlock language="tongalang" label="Conditions and loops" code={`mulimo matalikilo() {
+    induluka i kuzwa 1 kusika 5 {
+        kuti (i eelana 3) {
+            amba("Nkati: " + i)
+        } nakunyina {
+            amba(i)
+        }
+    }
+}`} />
+    <p><code>induluka</code> includes both ends of the range. Use <code>kufumbwa</code> for a while loop, <code>cita ... kusikila</code> for do-until, and <code>leka</code> to leave the nearest loop.</p>
+    <h2 id="functions">5. Name a reusable piece of work</h2>
+    <CodeBlock language="tongalang" label="Functions" code={`mulimo yungizya(a, b) {
+    pilula a + b
+}
+
+mulimo matalikilo() {
+    amba(yungizya(10, 20))
+}`} />
+    <p><code>mulimo</code> declares a function, parameters go in parentheses and <code>pilula</code> returns a value. Functions can be called before the place where they are declared.</p>
+    <h2 id="next">6. Learn the boundaries</h2>
+    <p>Read the <a class="tg-text-link" href="/tongalang/docs/language/">language reference</a> for the full verified syntax and the <a class="tg-text-link" href="/tongalang/docs/features/">feature matrix</a> for what is implemented, tested, limited or not planned. When something fails, the <a class="tg-text-link" href="/tongalang/docs/errors/">error guide</a> explains how to read the diagnostic.</p>
+    <nav class="tg-related" aria-label="Next learning links"><a href="/tongalang/examples/">Explore 17 examples <span aria-hidden="true">↗</span></a><a href="/tongalang/docs/language/">Open the language reference <span aria-hidden="true">↗</span></a></nav>
+  </article>
+</TongaLangLayout>

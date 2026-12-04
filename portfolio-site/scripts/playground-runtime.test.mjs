@@ -105,4 +105,18 @@ describe("actual TongaLang in WebAssembly", () => {
       expect(result.ok, `${file}: ${result.error}`).toBe(true);
     }
   });
+
+  it("executes every TongaLang code block in the published documentation data", async () => {
+    const { tongaLangDocs } = await import("../src/data/tongalang.ts");
+    const examples = tongaLangDocs.flatMap((doc) =>
+      doc.blocks
+        .filter((block) => block.type === "code" && block.language === "tongalang")
+        .map((block) => ({ doc: doc.slug, label: block.label, code: block.code })),
+    );
+    expect(examples.length).toBeGreaterThanOrEqual(8);
+    for (const example of examples) {
+      const result = run(example.code, "Leo\n42\n82\n1\n42");
+      expect(result.ok, `${example.doc}/${example.label}: ${result.error}`).toBe(true);
+    }
+  });
 });

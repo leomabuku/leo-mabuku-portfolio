@@ -1,0 +1,117 @@
+{
+  "name": "tongalang",
+  "displayName": "TongaLang",
+  "description": "Syntax highlighting, snippets and run-file support for the TongaLang educational programming language.",
+  "version": "0.1.0",
+  "publisher": "leomabuku",
+  "private": false,
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets",
+    "Education"
+  ],
+  "keywords": [
+    "tongalang",
+    "tonga",
+    "education",
+    "interpreter",
+    ".tg"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/leomabuku/leo-mabuku-portfolio.git"
+  },
+  "bugs": {
+    "url": "https://github.com/leomabuku/TongaLang/issues"
+  },
+  "homepage": "https://leomabuku.me/tongalang/",
+  "activationEvents": [
+    "onLanguage:tongalang"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "tongalang",
+        "aliases": [
+          "TongaLang",
+          "tongalang"
+        ],
+        "extensions": [
+          ".tg"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "tongalang",
+        "scopeName": "source.tongalang",
+        "path": "./syntaxes/tongalang.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "tongalang",
+        "path": "./snippets/tongalang.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "tongalang.runFile",
+        "title": "Run Current TongaLang File",
+        "category": "TongaLang"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "tongalang.runFile",
+          "when": "resourceLangId == tongalang",
+          "group": "navigation"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "tongalang.runFile",
+          "when": "resourceLangId == tongalang",
+          "group": "1_modification"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "TongaLang",
+      "properties": {
+        "tongalang.executablePath": {
+          "type": "string",
+          "default": "tongalang",
+          "description": "TongaLang CLI executable. Use an absolute path when the command is not on PATH."
+        },
+        "tongalang.additionalArguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Additional CLI arguments, such as --max-loop or --max-call-depth."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test test/runtime.test.js",
+    "test:cli": "node --test test/extension.test.js",
+    "check": "node --check extension.js && node --check runtime.js && node -e \"const extension=require('./extension.js');extension.activate({commands:{registerCommand(){return{dispose(){}}}}})\"",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "^4.1.1"
+  },
+  "overrides": {
+    "minimatch": "^11.0.10"
+  }
+}

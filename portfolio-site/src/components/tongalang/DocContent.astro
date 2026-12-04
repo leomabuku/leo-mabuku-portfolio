@@ -1,0 +1,23 @@
+---
+import type { DocBlock } from '../../data/tongalang';
+import CodeBlock from './CodeBlock.astro';
+interface Props { blocks: DocBlock[] }
+const { blocks } = Astro.props;
+---
+<div class="tg-prose">
+  {blocks.map((block, index) => {
+    if (block.type === 'paragraph') return <p>{block.text}</p>;
+    if (block.type === 'heading') return block.id ? <h2 id={block.id}>{block.text}</h2> : <h2>{block.text}</h2>;
+    if (block.type === 'list') {
+      const List = block.ordered ? 'ol' : 'ul';
+      return <List>{block.items.map((item) => <li>{item}</li>)}</List>;
+    }
+    if (block.type === 'code') return <CodeBlock code={block.code} language={block.language} label={block.label} />;
+    if (block.type === 'note') return <aside class="tg-note" aria-label={block.title}><strong>{block.title}</strong><p>{block.text}</p></aside>;
+    if (block.type === 'links') return <nav class="tg-related" aria-label="Related documentation">{block.items.map((item) => <a href={item.href}>{item.label} <span aria-hidden="true">↗</span></a>)}</nav>;
+    if (block.type === 'table') {
+      return <div class="tg-table-wrap" role="region" tabindex="0" aria-label={`Table ${index + 1}`}><table><thead><tr>{block.headers.map((header) => <th scope="col">{header}</th>)}</tr></thead><tbody>{block.rows.map((row) => <tr>{row.map((cell, cellIndex) => cellIndex === 0 ? <th scope="row">{cell}</th> : <td>{cell}</td>)}</tr>)}</tbody></table></div>;
+    }
+    return null;
+  })}
+</div>

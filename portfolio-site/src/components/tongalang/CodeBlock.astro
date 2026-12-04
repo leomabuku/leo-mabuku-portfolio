@@ -1,0 +1,19 @@
+---
+import { highlightTongaLangCode } from '../../lib/tongalang-highlight';
+
+interface Props {
+  code: string;
+  language?: 'tongalang' | 'bash' | 'text';
+  label?: string;
+}
+const { code, language = 'tongalang', label = 'Code example' } = Astro.props;
+const html = await highlightTongaLangCode(code, language);
+---
+<figure class="tg-code-block">
+  <figcaption class="tg-code-header">
+    <span>{label}</span>
+    <button type="button" class="tg-copy-button" data-tg-copy={code} aria-label={`Copy ${label.toLowerCase()}`}>Copy</button>
+  </figcaption>
+  <div class="tg-code-surface" role="region" aria-label={`${label} code`} set:html={html} />
+  <span class="tg-copy-status sr-only" role="status" aria-live="polite"></span>
+</figure>

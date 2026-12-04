@@ -1,0 +1,73 @@
+{
+  "TongaLang main function": {
+    "prefix": "main",
+    "body": [
+      "mulimo matalikilo() {",
+      "    $0",
+      "}"
+    ],
+    "description": "Required TongaLang entry point"
+  },
+  "Declare a variable": {
+    "prefix": "zina",
+    "body": ["zina ${1:name} = ${2:value}"],
+    "description": "Declare a variable with zina"
+  },
+  "Print a value": {
+    "prefix": "amba",
+    "body": ["amba(${1:value})"],
+    "description": "Print a value with amba"
+  },
+  "Read input": {
+    "prefix": "bala",
+    "body": ["bala(\"${1:Prompt: }\")"],
+    "description": "Read one input line with bala"
+  },
+  "If statement": {
+    "prefix": "kuti",
+    "body": [
+      "kuti (${1:condition}) {",
+      "    $0",
+      "} nakunyina {",
+      "    ",
+      "}"
+    ],
+    "description": "If / otherwise block"
+  },
+  "While loop": {
+    "prefix": "kufumbwa",
+    "body": [
+      "kufumbwa (${1:condition}) {",
+      "    $0",
+      "}"
+    ],
+    "description": "While loop"
+  },
+  "Inclusive range loop": {
+    "prefix": "induluka",
+    "body": [
+      "induluka ${1:i} kuzwa ${2:1} kusika ${3:5} {",
+      "    $0",
+      "}"
+    ],
+    "description": "Inclusive ascending or descending range loop"
+  },
+  "Do-until loop": {
+    "prefix": "cita",
+    "body": [
+      "cita {",
+      "    $0",
+      "} kusikila (${1:condition})"
+    ],
+    "description": "Execute at least once, then stop when true"
+  },
+  "Function": {
+    "prefix": "mulimo",
+    "body": [
+      "mulimo ${1:name}(${2:parameters}) {",
+      "    pilula ${3:value}",
+      "}"
+    ],
+    "description": "Declare a function with a return value"
+  }
+}

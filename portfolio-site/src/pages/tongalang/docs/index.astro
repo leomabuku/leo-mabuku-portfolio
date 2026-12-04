@@ -1,0 +1,28 @@
+---
+import TongaLangLayout from '../../../layouts/TongaLangLayout.astro';
+import { tongaLangDocs } from '../../../data/tongalang';
+---
+<TongaLangLayout title="Documentation" description="TongaLang documentation for installation, language syntax, CLI, runtime architecture, errors and verified features." sidebar>
+  <header class="tg-doc-header"><p class="tg-breadcrumb"><a href="/tongalang/">TongaLang</a><span>/</span><span>Documentation</span></p><p class="tg-eyebrow">Documentation</p><h1>Understand it. Run it. Inspect it.</h1><p class="tg-lede">The reference follows the pinned 0.2.0 implementation. It distinguishes what works today from packaging, editor and distribution work that is prepared but not published.</p></header>
+  <div class="tg-search"><label for="tg-doc-search">Find documentation</label><input id="tg-doc-search" type="search" placeholder="Try installation, loops, CLI or errors" data-tg-doc-search autocomplete="off" /></div>
+  <div class="tg-doc-list" data-tg-doc-list>
+    {tongaLangDocs.map((doc) => <a class="tg-doc-card" href={`/tongalang/docs/${doc.slug}/`} data-tg-doc-item data-search={`${doc.title} ${doc.summary} ${doc.description}`.toLowerCase()}><span>0{tongaLangDocs.indexOf(doc) + 1} / REFERENCE</span><h2>{doc.title}</h2><p>{doc.summary}</p></a>)}
+  </div>
+  <p class="tg-empty-search" data-tg-doc-empty hidden>No documentation matches that search.</p>
+  <aside class="tg-note" aria-label="Source of truth"><strong>Source of truth</strong><p>The canonical repository owns the interpreter. This site owns the product documentation and cross-linking, while the distribution mirror makes the runtime buildable without creating a second language-development repository.</p></aside>
+  <script>
+    const input = document.querySelector<HTMLInputElement>('[data-tg-doc-search]');
+    const items = [...document.querySelectorAll<HTMLElement>('[data-tg-doc-item]')];
+    const empty = document.querySelector<HTMLElement>('[data-tg-doc-empty]');
+    input?.addEventListener('input', () => {
+      const query = input.value.trim().toLowerCase();
+      let visible = 0;
+      for (const item of items) {
+        const match = !query || (item.dataset.search ?? '').includes(query);
+        item.hidden = !match;
+        if (match) visible += 1;
+      }
+      if (empty) empty.hidden = visible > 0;
+    });
+  </script>
+</TongaLangLayout>

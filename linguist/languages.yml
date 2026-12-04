@@ -1,0 +1,10 @@
+TongaLang:
+  type: programming
+  color: "#39d7c8"
+  extensions:
+    - ".tg"
+  tm_scope: source.tongalang
+  ace_mode: text
+  codemirror_mode: null
+  codemirror_mime_type: null
+  first_line: null

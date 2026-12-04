@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#071310"/><stop offset="1" stop-color="#102b23"/></linearGradient><linearGradient id="mint" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#62e6c5"/><stop offset="1" stop-color="#b6f5df"/></linearGradient></defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <g stroke="#284039" stroke-width="1" opacity=".65"><path d="M0 90H1200M0 180H1200M0 270H1200M0 360H1200M0 450H1200M0 540H1200M120 0V630M240 0V630M360 0V630M480 0V630M600 0V630M720 0V630M840 0V630M960 0V630M1080 0V630"/></g>
+  <circle cx="1040" cy="120" r="190" fill="#62e6c5" opacity=".07"/><circle cx="1040" cy="120" r="120" fill="none" stroke="#62e6c5" opacity=".22"/>
+  <text x="80" y="112" fill="#e8c783" font-family="DejaVu Sans, sans-serif" font-size="22" letter-spacing="4">EDUCATIONAL PROGRAMMING LANGUAGE</text>
+  <text x="76" y="270" fill="#edf7f2" font-family="DejaVu Sans, sans-serif" font-weight="700" font-size="118" letter-spacing="-6">TongaLang</text>
+  <text x="82" y="350" fill="url(#mint)" font-family="DejaVu Serif, serif" font-style="italic" font-size="54">A small language. A familiar start.</text>
+  <text x="82" y="430" fill="#a8bdb5" font-family="DejaVu Sans, sans-serif" font-size="27">Tonga-derived keywords · Python interpreter · Real examples</text>
+  <line x1="82" y1="500" x2="1118" y2="500" stroke="#426158"/>
+  <text x="82" y="558" fill="#edf7f2" font-family="DejaVu Sans, sans-serif" font-size="25">Created by Leo Mabuku</text>
+  <text x="920" y="558" fill="#62e6c5" font-family="DejaVu Sans Mono, monospace" font-size="23">leomabuku.me/tongalang</text>
+</svg>

@@ -1,0 +1,114 @@
+name: Validate TongaLang runtime and editor extension
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - "tongalang/**"
+      - "integrations/vscode/**"
+      - "linguist/**"
+      - ".github/workflows/validate-tongalang.yml"
+  push:
+    branches: [master]
+    paths:
+      - "tongalang/**"
+      - "integrations/vscode/**"
+      - "linguist/**"
+      - ".github/workflows/validate-tongalang.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tongalang-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-runtime:
+    name: Python ${{ matrix.python }} package and clean install
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.13"]
+    defaults:
+      run:
+        working-directory: tongalang
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: tongalang/pyproject.toml
+      - name: Install test and build tools
+        run: python -m pip install --upgrade pip pytest build twine
+      - name: Run runtime and CLI tests
+        run: python -m pip install -e ".[test]" && python -m pytest
+      - name: Build and validate distributions
+        run: |
+          python -m build
+          python -m twine check dist/*
+          python -m zipfile -l dist/tongalang-0.2.0-py3-none-any.whl
+          python -c "import glob, zipfile; z = zipfile.ZipFile(glob.glob('dist/*.whl')[0]); assert 'tongalang/cli.py' in z.namelist(); assert any('LICENSE-STATUS.md' in n for n in z.namelist()); assert not any('licenses/LICENSE' in n and 'LICENSE-STATUS' not in n for n in z.namelist())"
+          tar -tzf dist/tongalang-0.2.0.tar.gz > /tmp/tongalang-sdist-files.txt
+          grep -q 'tongalang-0.2.0/tests/test_cli.py' /tmp/tongalang-sdist-files.txt
+          grep -q 'tongalang-0.2.0/examples/01_mazyina.tg' /tmp/tongalang-sdist-files.txt
+          grep -q 'tongalang-0.2.0/scripts/sync-upstream.py' /tmp/tongalang-sdist-files.txt
+      - name: Install wheel and test outside the repository
+        run: |
+          python -m venv /tmp/tongalang-wheel-test
+          /tmp/tongalang-wheel-test/bin/python -m pip install dist/tongalang-0.2.0-py3-none-any.whl pytest
+          cp examples/01_mazyina.tg /tmp/tongalang-wheel-hello.tg
+          cd /tmp
+          /tmp/tongalang-wheel-test/bin/tongalang --version
+          /tmp/tongalang-wheel-test/bin/tongalang /tmp/tongalang-wheel-hello.tg
+          /tmp/tongalang-wheel-test/bin/python -m pytest "$GITHUB_WORKSPACE/tongalang/tests"
+      - name: Install sdist and test outside the repository
+        run: |
+          python -m venv /tmp/tongalang-sdist-test
+          /tmp/tongalang-sdist-test/bin/python -m pip install dist/tongalang-0.2.0.tar.gz
+          cp examples/01_mazyina.tg /tmp/tongalang-sdist-hello.tg
+          cd /tmp
+          /tmp/tongalang-sdist-test/bin/tongalang --version
+          /tmp/tongalang-sdist-test/bin/tongalang /tmp/tongalang-sdist-hello.tg
+          /tmp/tongalang-sdist-test/bin/python -c "import tongalang; print(tongalang.__file__)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tongalang-dist-python-${{ matrix.python }}
+          path: tongalang/dist/*
+          if-no-files-found: error
+
+  vscode-extension:
+    name: VS Code extension tests and package
+    needs: python-runtime
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: integrations/vscode
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: integrations/vscode/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: tongalang-dist-python-3.13
+          path: tongalang/dist
+      - run: npm ci
+      - run: npm ls --all
+      - run: npm test
+      - run: npm run check
+      - name: Exercise the run command with a clean-installed wheel
+        run: |
+          python3 -m venv /tmp/tongalang-extension-runtime
+          /tmp/tongalang-extension-runtime/bin/python -m pip install ../../tongalang/dist/tongalang-0.2.0-py3-none-any.whl
+          cp ../../tongalang/examples/01_mazyina.tg /tmp/tongalang-extension-example.tg
+          TONGALANG_CLI=/tmp/tongalang-extension-runtime/bin/tongalang npm run test:cli
+      - run: npm run package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tongalang-vscode-vsix
+          path: integrations/vscode/*.vsix
+          if-no-files-found: error

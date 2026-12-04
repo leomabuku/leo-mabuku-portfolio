@@ -12,10 +12,11 @@ const {
   /** Page-specific structured data, emitted as its own node. */
   nodeSchema,
   type = 'website',
+  robots = 'index,follow',
 } = Astro.props;
 const sourceCommit = process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA || '';
 const path = Astro.url.pathname;
-const nav = [['/work/', 'Work'], ['/about/', 'About'], ['/playground/', 'Playground'], ['/resume/', 'Resume'], ['/notes/', 'Notes'], ['/contact/', 'Contact']];
+const nav = [['/work/', 'Work'], ['/tongalang/', 'TongaLang'], ['/about/', 'About'], ['/playground/', 'Playground'], ['/resume/', 'Resume'], ['/notes/', 'Notes'], ['/contact/', 'Contact']];
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const socialImage = new URL(image, Astro.site);
 const cfAnalyticsToken = import.meta.env.PUBLIC_CF_ANALYTICS_TOKEN?.trim();
@@ -36,7 +37,7 @@ const personSchema = {
   jobTitle: 'Software Developer and Computer Science Graduate',
   email: `mailto:${profile.email}`,
   url: Astro.site?.toString(),
-  address: { '@type': 'PostalAddress', addressLocality: 'Lusaka', addressCountry: 'ZM' },
+  address: { '@type': 'PostalAddress', addressLocality: profile.location.split(',')[0].split(' · ')[0].trim(), addressCountry: 'ZM' },
   sameAs: [profile.github, profile.linkedin],
   ...schema,
 };
@@ -47,6 +48,7 @@ const personSchema = {
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
+    <meta name="robots" content={robots} />
     {sourceCommit && <meta name="studio-source-commit" content={sourceCommit} />}
     <meta name="theme-color" content="#080e1c" />
     <link rel="canonical" href={canonical} />
@@ -65,6 +67,8 @@ const personSchema = {
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
     <meta property="og:image" content={socialImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Leo Mabuku, software developer, Computer Science graduate and entrepreneur" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
