@@ -36,7 +36,7 @@ async function listState<T>(env: StudioEnv, pattern: string): Promise<T[]> {
 }
 export async function purgeExpiredChats(env: StudioEnv, now = new Date()): Promise<void> {
   if (!env.STUDIO_DB) return;
-  await env.STUDIO_DB.prepare("DELETE FROM studio_state WHERE key LIKE 'ai:v2:%:chat:%' AND json_extract(value, '$.expiresAt') <= ?")
+  await env.STUDIO_DB.prepare("DELETE FROM studio_state WHERE (key LIKE 'ai:v2:%:chat:%' OR key LIKE 'ai-workflow:%') AND json_extract(value, '$.expiresAt') <= ?")
     .bind(now.toISOString()).run();
 }
 export const chatKey = (owner: string, id: string) => `${prefix(owner)}chat:${id}`;

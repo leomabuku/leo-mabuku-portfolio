@@ -1,3 +1,4 @@
+import { bindStudioBrowser } from './studio-browser';
 import { openProposalPreview } from './studio-proposal-preview';
 import { renderAssistantMarkdown, downloadArtifact, type TextArtifact } from './studio-markdown';
 import { bindAssistantMemory } from './studio-assistant-memory';
@@ -92,7 +93,7 @@ interface ChatEntry {
   imageRequest?: { prompt: string } | null;
   generatedImage?: { url: string; name: string };
   live?: Array<{ url: string; checkedAt: string; ok: boolean; error?: string }>;
-  toolReads?: Array<{ type: string; target: string; page?: { ok: boolean; checkedAt: string } }>;
+  toolReads?: Array<{ type: string; target: string; page?: { ok: boolean; checkedAt: string; provider?: string; attempts?: Array<{ provider: string; status: string }>; browserMs?: number } }>;
   /** Structured recommendations from an analysis, ready to be saved. */
   findings?: Array<{ title: string; evidence?: string; impact?: string; confidence?: string; source?: string }>;
   /** Set once they have been saved, so the button does not invite a duplicate. */
@@ -174,6 +175,9 @@ export function createAssistant(): AssistantHandle {
   let library: { refresh(): Promise<void> } | null = null;
   let busy = false;
   let webMode = 'auto';
+  let snapshotId: string | undefined;
+  let handoffId: string | undefined;
+  let browser: ReturnType<typeof bindStudioBrowser> | undefined;
   let draft = '';
   let activeContainer: HTMLElement | null = null;
   /** Staged files for the next message. */
@@ -543,7 +547,7 @@ export function createAssistant(): AssistantHandle {
               ${entry.content ? `<div class="studio-markdown">${renderAssistantMarkdown(entry.content)}</div>` : ''}
               <details class="studio-response-details"><summary>Sources & run details</summary>${entry.mode ? `<p class="studio-answered-by">${escapeHtml(entry.mode)}${entry.routing ? ` · ${escapeHtml(entry.routing.reason)}` : ''}</p>` : ''}
               ${(entry.live ?? []).map(page => `<p class="studio-source-read">${page.ok ? 'Checked' : 'Could not read'} ${escapeHtml(page.url)} · ${escapeHtml(page.checkedAt)}${page.error ? ' · ' + escapeHtml(page.error) : ''}</p>`).join('')}
-              ${(entry.toolReads ?? []).map(read => `<p class="studio-source-read">${escapeHtml(read.type)}: ${escapeHtml(read.target)}${read.page && !read.page.ok ? ' (read failed)' : ''}</p>`).join('')}
+              ${(entry.toolReads ?? []).map(read => `<p class="studio-source-read">${escapeHtml(read.type)}: ${escapeHtml(read.target)}${read.page ? ' · ' + escapeHtml(read.page.provider ?? 'reader') + ' · ' + escapeHtml(read.page.checkedAt) + (!read.page.ok ? ' (read failed)' : '') + (read.page.attempts ?? []).map(a => ' · ' + escapeHtml(a.provider) + ': ' + escapeHtml(a.status)).join('') + (read.page.browserMs ? ' · ' + escapeHtml(String(read.page.browserMs)) + ' browser ms reported' : '') : ''}</p>`).join('')}
               ${entry.answeredBy ? `<p class="studio-answered-by"><i class="ph ph-cpu" aria-hidden="true"></i> ${escapeHtml(entry.answeredBy)}${entry.fellBack ? ' · answered after switching from a model that did not respond' : ''}</p>` : ''}
               ${
                 entry.searched
@@ -669,7 +673,7 @@ export function createAssistant(): AssistantHandle {
       body: JSON.stringify({
         provider: selection.provider ?? undefined,
         model: selection.model ?? undefined,
-        mode, sessionId, taskId, webMode,
+        mode, sessionId, taskId, webMode, snapshotId, handoffId,
         messages: entries
           .filter((e) => !e.applied)
           .slice(-10)
@@ -718,6 +722,7 @@ export function createAssistant(): AssistantHandle {
       });
       return;
     }
+    snapshotId = undefined; handoffId = undefined;
     if (data.learnedPreference) addNotice(container, `Preference remembered: ${data.learnedPreference.text}. Manage or forget it in Settings.`, 'ok');
     if (selection.model) clearFailure(selection.model);
 
@@ -760,6 +765,7 @@ export function createAssistant(): AssistantHandle {
       busy = false;
       render(container); renderModeBar(container); renderPicker(container);
       void library?.refresh();
+      void browser?.refresh();
     }
   }
 
@@ -1039,6 +1045,7 @@ export function createAssistant(): AssistantHandle {
         </header>
         <details class="studio-agent-diagnostics" data-agent-diagnostics><summary>Connection & source status</summary><p data-assistant-status role="status">Checking configuration…</p><p data-map-status></p><p data-assistant-keys hidden></p><p class="studio-mode-hint" data-assistant-mode-hint></p><p class="studio-quota" data-assistant-quota></p><button type="button" class="studio-btn secondary" data-assistant-check>Test model connection</button></details>
         <dialog class="studio-history-dialog" data-history-dialog aria-label="Conversations"><div data-assistant-history></div></dialog>
+        <div data-studio-browser></div>
         <div class="studio-assistant-transcript" data-assistant-transcript aria-live="polite"></div>
         <div class="studio-attachment-tray" data-assistant-tray hidden></div>
         <form class="studio-assistant-composer" data-assistant-form>
@@ -1082,6 +1089,16 @@ export function createAssistant(): AssistantHandle {
     const statusEl = container.querySelector<HTMLElement>('[data-assistant-status]');
     const form = container.querySelector<HTMLFormElement>('[data-assistant-form]');
     const input = container.querySelector<HTMLTextAreaElement>('[data-assistant-input]');
+    browser = bindStudioBrowser(container.querySelector<HTMLElement>('[data-studio-browser]')!, {
+      sessionId: () => sessionId, webMode: () => webMode, busy: () => busy,
+      use(kind, id, message, resume) {
+        if (busy) return;
+        if (kind === 'snapshot') snapshotId = id; else handoffId = id;
+        if (resume && !input?.value.trim() && pending.length === 0) void send(container, message);
+        else { if (input && !input.value.trim()) input.value = message; input?.focus(); addNotice(container, 'Saved browser evidence selected for your next message.'); }
+      },
+    });
+    void browser.refresh();
     const reset = container.querySelector<HTMLButtonElement>('[data-assistant-reset]');
     if (input) { input.value = draft; input.addEventListener('input', () => { draft = input.value; input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 200) + 'px'; }); }
 
@@ -1245,7 +1262,7 @@ export function createAssistant(): AssistantHandle {
 
     reset?.addEventListener('click', () => {
       if (busy) return;
-      entries.length = 0; sessionId = crypto.randomUUID(); taskId = undefined; draft = ''; if (input) input.value = '';
+      entries.length = 0; sessionId = crypto.randomUUID(); taskId = undefined; snapshotId = undefined; handoffId = undefined; browser?.reset(); draft = ''; if (input) input.value = '';
       selection = { provider: null, model: null }; setMode('auto');
       saveSelection(selection); renderModeBar(container); renderPicker(container);
       render(container);
@@ -1302,7 +1319,7 @@ export function createAssistant(): AssistantHandle {
     const mapStatus = container.querySelector<HTMLElement>('[data-map-status]');
     if (mapStatus) mapStatus.textContent = 'GitHub head and the published portfolio are checked automatically with each message. Sources show their check time.';
     library = bindAssistantMemory(container, chat => {
-      entries.length = 0; draft = ''; if (input) input.value = ''; sessionId = chat.id; taskId = chat.taskId;
+      entries.length = 0; draft = ''; if (input) input.value = ''; sessionId = chat.id; taskId = chat.taskId; snapshotId = undefined; handoffId = undefined; browser?.reset();
       entries.push(...(chat.messages ?? []).map(m => ({ role: m.role, content: m.content, answeredBy: m.label, mode: m.mode, artifacts: m.artifacts, imageRequest: m.imageRequest, generatedImage: m.generatedImage })));
       render(container);
     }, () => busy);

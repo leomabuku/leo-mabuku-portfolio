@@ -2145,3 +2145,22 @@ body.studio-sheet-open { overflow: hidden; }
   .studio-shell:has(.studio-main-chat) { height:100dvh; min-height:0; grid-template-rows:auto minmax(0,1fr); padding-bottom:calc(72px + env(safe-area-inset-bottom)); }
   .studio-shell .studio-main-chat { height:auto; min-height:0; padding-bottom:.5rem; }
 }
+
+/* Owner-only public text browser: bounded, inert snapshots rather than iframes. */
+.studio-browser { border-bottom: 1px solid var(--studio-border, #ffffff20); padding: .65rem 1rem; max-height: 55vh; overflow: auto; }
+.studio-browser summary { cursor: pointer; font-size: .84rem; }
+.studio-browser p, .studio-browser li { font-size: .8rem; overflow-wrap: anywhere; }
+.studio-browser form { display: flex; flex-wrap: wrap; gap: .65rem; align-items: end; margin: .75rem 0; }
+.studio-browser label { display: grid; gap: .3rem; font-size: .8rem; min-width: 0; }
+.studio-browser input[type="url"] { width: min(26rem, 65vw); max-width: 100%; }
+.studio-browser .studio-policy-choice { display: flex; align-items: center; }
+.studio-browser-card { padding: .8rem 0; border-top: 1px solid var(--studio-border, #ffffff20); }
+.studio-browser-card h3 { font-size: .9rem; }
+.studio-browser-card pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18rem; overflow: auto; font-size: .78rem; padding: .6rem; background: #0004; }
+.studio-browser-card button, .studio-browser-card a { margin: .2rem; }
+.studio-browser-link { border: 0; background: transparent; color: inherit; text-decoration: underline; cursor: pointer; overflow-wrap: anywhere; text-align: left; }
+[data-studio-browser] { flex: 0 1 auto; min-height: 2.5rem; max-height: 45%; overflow: auto; }
+.studio-browser { max-height: none; overflow: visible; }
+.studio-browser > summary { position: sticky; top: 0; z-index: 1; padding: .4rem 0; background: var(--st-bg); }
+.studio-browser input[type="url"], .studio-browser select { min-height: 40px; padding: .5rem .65rem; border: 1px solid var(--st-border); border-radius: .5rem; background: var(--st-surface); color: var(--st-text); font: inherit; font-size: 1rem; }
+.studio-browser :is(input, select, button, summary):focus-visible { outline: 2px solid var(--st-accent); outline-offset: 3px; }
