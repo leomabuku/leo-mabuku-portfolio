@@ -1,4 +1,4 @@
-import { completeChat, MODEL_CATALOGUE, type AiEnv, type ModelSpec } from './_lib';
+import { completeChatWithTelemetry, MODEL_CATALOGUE, type AiEnv, type ModelSpec } from './_lib';
 import { boundedText } from './_web';
 import { getState, putState } from './_memory';
 export const REGISTRY_KEY = 'ai-model-registry:v1';
@@ -94,7 +94,16 @@ export async function refreshRegistry(env: AiEnv, now = new Date()): Promise<{ c
   let probes = 0;
   if (env.AI_MODEL_DISCOVERY === 'true') for (const model of candidates.filter(m => !m.verifiedAt)) {
     if (probes++ >= 3 || Date.now() >= deadline - 1000) break;
-    const answer = await completeChat({ provider: 'compatible', baseUrl: BASE, key: env.OPENROUTER_API_KEY.trim(), model: model.model, maxTokens: '128' }, 'Connectivity test. Return only a JSON object with reply equal to ready and changes equal to an empty array.', [{ role: 'user', content: 'Return the requested JSON.' }], [], Math.min(12000, deadline - Date.now()));
+    const answer = await completeChatWithTelemetry(
+      env,
+      { provider: 'compatible', baseUrl: BASE, key: env.OPENROUTER_API_KEY.trim(), model: model.model, maxTokens: '128' },
+      discoveredSpec(model),
+      'Connectivity test. Return only a JSON object with reply equal to ready and changes equal to an empty array.',
+      [{ role: 'user', content: 'Return the requested JSON.' }],
+      [],
+      Math.min(12000, deadline - Date.now()),
+      { quota: 'none' }
+    );
     if (!answer.ok) continue;
     try { const body = JSON.parse(answer.text); if (body.reply === 'ready' && Array.isArray(body.changes) && body.changes.length === 0) model.verifiedAt = now.toISOString(); } catch { /* Unusable JSON output never enables a model. */ }
   }

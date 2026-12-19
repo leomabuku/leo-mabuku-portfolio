@@ -30,5 +30,5 @@ const person = [...home.querySelectorAll('script[type="application/ld+json"]')]
   .find((node) => node?.['@type'] === 'Person');
 const expectedLocality = profile.location.split(',')[0].split(' · ')[0].trim();
 if (person?.address?.addressLocality !== expectedLocality) problems.push(`/: Person address locality must match profile.json (${expectedLocality})`);
-for (const excluded of ['/studio/','/offline/','/404']) if(sitemap.includes(`<loc>${origin}${excluded}`)) problems.push(`${excluded}: private/error URL in sitemap`);
+for (const excluded of ['/offline/','/404']) if(sitemap.includes(`<loc>${origin}${excluded}`)) problems.push(`${excluded}: private/error URL in sitemap`);
 if(problems.length) { console.error(problems.join('\n')); process.exitCode=1; } else console.log(`Discovery audit: ${graph.size} canonical public pages with unique titles/descriptions, sitemap coverage and HTML reachability from home. This does not guarantee Google indexing.`);

@@ -1,6 +1,12 @@
 import type { StudioEnv } from '../_lib/session';
 import { guardMutation, jsonResponse, writeAuditLog } from '../_lib/session';
 import { issueToken } from '../_lib/mobile';
+import {
+  authClientKey,
+  MAX_AUTH_ATTEMPTS,
+  recentAuthAttempts,
+  recordAuthAttempt,
+} from '../_lib/auth-rate-limit';
 
 /**
  * GET  /api/studio/auth/token?label=Pixel
@@ -46,18 +52,47 @@ export const onRequestGet: PagesFunction<TokenEnv> = async ({ request, env }) =>
     );
   }
 
+  // Starting the public OAuth flow also creates a D1 row. Apply the same bounded
+  // attempt budget as the callback so this cannot become an unlimited write oracle.
+  const clientKey = await authClientKey(request, env);
+  if ((await recentAuthAttempts(env, clientKey)) >= MAX_AUTH_ATTEMPTS) {
+    return jsonResponse(
+      { ok: false, error: 'rate_limited', message: 'Too many sign-in attempts. Wait a few minutes and try again.' },
+      429
+    );
+  }
+  await recordAuthAttempt(env, clientKey, 'mobile sign-in started');
+
   const label = (url.searchParams.get('label') ?? 'Android app').slice(0, 60);
   const state = base64UrlEncode(crypto.getRandomValues(new Uint8Array(24)));
 
   // The state record carries what the callback needs to finish the job, so the
   // callback does not have to trust anything the app sends it afterwards.
   if (env.STUDIO_DB) {
+    const now = Math.floor(Date.now() / 1000);
+    // Expired one-time records are not useful and should not accumulate in the
+    // shared state table. Cleanup is best effort; the bounded insert below is
+    // still the operation that matters.
+    try {
+      await env.STUDIO_DB.prepare(
+        "DELETE FROM studio_state WHERE key LIKE 'mobile_state:%' AND json_extract(value, '$.at') < ?"
+      )
+        .bind(now - 600)
+        .run();
+      await env.STUDIO_DB.prepare(
+        "DELETE FROM studio_state WHERE key LIKE 'mobile_code:%' AND json_extract(value, '$.at') < ?"
+      )
+        .bind(now - CODE_TTL_SECONDS)
+        .run();
+    } catch {
+      /* an old row can be consumed and rejected when it is next used */
+    }
     try {
       await env.STUDIO_DB.prepare(
         'INSERT INTO studio_state (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ' +
           'ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP'
       )
-        .bind(`mobile_state:${state}`, JSON.stringify({ label, at: Math.floor(Date.now() / 1000) }))
+        .bind(`mobile_state:${state}`, JSON.stringify({ label, at: now }))
         .run();
     } catch {
       return jsonResponse(
@@ -117,17 +152,30 @@ export const onRequestPost: PagesFunction<TokenEnv> = async ({ request, env }) =
       return jsonResponse({ ok: false, error: 'db_not_configured', message: 'The Studio database is not connected.' }, 503);
     }
 
+    if (!/^[\w-]{1,128}$/.test(body.code)) {
+      return jsonResponse({ ok: false, error: 'invalid_code', message: 'That code is not valid. Sign in again.' }, 400);
+    }
     const key = `mobile_code:${body.code}`;
     let record: { actor: string; label: string; at: number } | null = null;
     try {
-      const row = await env.STUDIO_DB.prepare('SELECT value FROM studio_state WHERE key = ?')
+      // DELETE ... RETURNING consumes the code in one SQLite statement. A SELECT
+      // followed by DELETE would let two requests both read the same code.
+      const row = await env.STUDIO_DB.prepare('DELETE FROM studio_state WHERE key = ? RETURNING value')
         .bind(key)
         .first<{ value: string }>();
       if (row) {
-        // Delete first: a code that is read twice must fail the second time,
-        // otherwise a code seen in a log could be replayed.
-        await env.STUDIO_DB.prepare('DELETE FROM studio_state WHERE key = ?').bind(key).run();
-        record = JSON.parse(row.value) as { actor: string; label: string; at: number };
+        try {
+          const parsed = JSON.parse(row.value) as { actor?: unknown; label?: unknown; at?: unknown };
+          if (typeof parsed.actor === 'string' && typeof parsed.at === 'number') {
+            record = {
+              actor: parsed.actor,
+              label: typeof parsed.label === 'string' && parsed.label.trim() ? parsed.label.trim().slice(0, 60) : 'Android app',
+              at: parsed.at,
+            };
+          }
+        } catch {
+          // A malformed row has already been consumed; treat it as an invalid code.
+        }
       }
     } catch {
       return jsonResponse({ ok: false, error: 'exchange_failed', message: 'The code could not be checked. Try again.' }, 502);

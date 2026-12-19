@@ -45,7 +45,7 @@ npm run resume:upload -- path/to/resume.pdf
 npm run resume:revert
 ```
 
-The contact form posts to `/api/contact`, which emails the message to Leo. The website does not store it.
+The contact form posts to `/api/contact`, which emails the message to Leo. When `STUDIO_DB` is bound, the function also stores an unread copy in `studio_messages` for the Studio inbox; a failed inbox write does not undo a successful email delivery.
 
 ## Contact form delivery
 
@@ -78,7 +78,7 @@ The pinned Wrangler binary accepts compatibility dates up to 2026-08-11, so pass
 
 **How it works**
 
-1. `POST /api/studio/ai/chat` sends Leo's message plus a factual snapshot of `profile.json`, `projects.json` and `notes.ts` to the configured model, and asks for one JSON object containing a short reply and the complete new file contents.
+1. `POST /api/studio/ai/chat` sends Leo's message plus a factual snapshot of the editable JSON data and article records to the configured model, and asks for one JSON object containing a short reply and the complete new file contents.
 2. The response is validated in `functions/api/studio/ai/_lib.ts`: valid JSON, an allowlisted path, a file-size budget, and `name: "Leo Mabuku"` preserved in `profile.json`.
 3. The Studio UI shows every proposed file with line and byte counts. Nothing is sent until **Send to GitHub as PR** is pressed.
 4. `POST /api/studio/ai/apply` re-validates the proposal and uses the GitHub Git Data API to commit every file in a single commit on a `studio/ai-*` branch, then opens a pull request against `master`. The Pages build for that PR is the preview; merging is still a human decision.
@@ -94,8 +94,8 @@ The pinned Wrangler binary accepts compatibility dates up to 2026-08-11, so pass
 | `src/data/certifications.json` | Awards and certificates |
 | `src/data/skillGroups.json` | Skill groups |
 | `src/data/hackathons.json` | Hackathon record |
-| `src/data/notes.ts` | The note index |
-| `src/pages/notes/<slug>.astro` | A note article page |
+| `src/data/hero.json` | Homepage hero |
+| `src/content/notes/<slug>.json` | An article record; its page and index are generated |
 
 The assistant is told to act, not to refuse: "add a skill", "add my new job", "I passed AWS certified X", "write a note about Q" all become a full file rewrite in the section that owns it. Anything else, including configuration, functions, workflows and images, is rejected before a network call is made, and the reply names the section that can do it instead.
 
@@ -210,7 +210,7 @@ Uploads are deliberately never written over `public/images/portrait.webp`: a mul
 
 `/studio/` → **Site Editor** lists every section that actually exists in `src/data`, with the records inside it, the pages that render it, and a live preview of the values as you type. **Publish to site** commits only that file to `master` through the GitHub Contents API, so Cloudflare Pages rebuilds in about two minutes.
 
-`GET /api/studio/site/manifest` is generated from the data files, so the editor cannot show a section that does not exist or miss one that does. `PUT /api/studio/site/save` validates before writing: the path must be one of the seven editable JSON files, lists must stay lists, project slugs must be unique and URL-safe, required copy cannot be blank, and `profile.json` must keep the owner name. `notes.ts` is TypeScript, so it is edited through the Assistant instead.
+`GET /api/studio/site/manifest` is generated from the data files, so the editor cannot show a section that does not exist or miss one that does. `PUT /api/studio/site/save` validates before writing: the path must be one of the eight editable JSON data files or an individual article record, lists must stay lists, project slugs must be unique and URL-safe, required copy cannot be blank, and `profile.json` must keep the owner name. The notes index and article pages are generated from the article records rather than edited as TypeScript.
 
 ## Browser QA
 

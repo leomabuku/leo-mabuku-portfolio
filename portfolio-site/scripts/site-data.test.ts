@@ -24,6 +24,8 @@ describe('curated portfolio data', () => {
       if (project.cover) expect(existsSync(`public${project.cover}`), project.slug).toBe(true);
     }
     const subtrack = projects.find((project) => project.slug === 'subtrack-bh');
+    expect(subtrack?.status).toBe('In active development');
+    expect(subtrack?.type).toBe('Active-development product');
     const diagram = subtrack?.media?.[0];
     expect(diagram?.src).toBe('/images/projects/subtrack-bh/architecture.svg');
     expect(diagram?.caption).toContain('not an interface screenshot');

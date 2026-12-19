@@ -25,6 +25,8 @@ import { onRequestPut as savePut } from '../functions/api/studio/site/save';
 import { onRequestPatch as messagesPatch } from '../functions/api/studio/messages';
 import { onRequestPost as restorePost } from '../functions/api/studio/history/restore';
 import { onRequestPost as schemaPost } from '../functions/api/studio/schema';
+import { onRequestPut as profilePut } from '../functions/api/studio/profile';
+import { onRequestPost as historyPost } from '../functions/api/studio/history';
 
 const SECRET = 'test-secret';
 const ORIGIN = 'https://leomabuku.me';
@@ -331,6 +333,8 @@ describe('every mutation endpoint refuses a forged request', () => {
     ['site/save', savePut, 'PUT'],
     ['messages', messagesPatch, 'PATCH'],
     ['history/restore', restorePost, 'POST'],
+    ['history', historyPost, 'POST'],
+    ['profile', profilePut, 'PUT'],
     ['schema', schemaPost, 'POST'],
   ] as const;
 
@@ -520,6 +524,93 @@ describe('sign-in', () => {
       env: { ...OAUTH_ENV, STUDIO_DB: db } as never,
     } as never);
     expect(res.headers.get('location')).toContain('error=rate_limited');
+  });
+
+  it('hashes the client address in OAuth audit rows instead of storing the IP', async () => {
+    const audit: Array<{ action: string; target: string }> = [];
+    const db = {
+      prepare(query: string) {
+        let args: unknown[] = [];
+        const chain = {
+          bind(...values: unknown[]) {
+            args = values;
+            return chain;
+          },
+          async first() {
+            return query.includes('COUNT(*)') ? { n: 0 } : null;
+          },
+          async run() {
+            if (query.includes('INSERT INTO studio_audit_logs')) {
+              audit.push({ action: String(args[2]), target: String(args[3]) });
+            }
+            return { success: true };
+          },
+          async all() {
+            return { results: [] };
+          },
+        };
+        return chain;
+      },
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        const url = String(input);
+        if (url.includes('access_token')) return Response.json({ access_token: 'gho_x' });
+        return Response.json({ login: 'leomabuku', name: 'Leo Mabuku' });
+      })
+    );
+    const res = await callbackGet({
+      request: new Request(`${ORIGIN}/api/studio/auth/callback?code=abc&state=s1`, {
+        headers: { cookie: 'studio_oauth_state=s1', 'cf-connecting-ip': '1.2.3.4' },
+      }),
+      env: { ...OAUTH_ENV, STUDIO_DB: db } as never,
+    } as never);
+    expect(res.headers.get('location')).toBe(`${ORIGIN}/studio/`);
+    const attempts = audit.filter((entry) => entry.action === 'auth.attempt');
+    expect(attempts.length).toBeGreaterThan(0);
+    expect(attempts.every((entry) => entry.target.startsWith('sha256:'))).toBe(true);
+    expect(attempts.some((entry) => entry.target.includes('1.2.3.4'))).toBe(false);
+  });
+
+  it('does not issue a mobile token when its server-side OAuth state is missing', async () => {
+    let tokenWrites = 0;
+    const db = {
+      prepare(query: string) {
+        const chain = {
+          bind() {
+            return chain;
+          },
+          async first() {
+            return query.includes('COUNT(*)') ? { n: 0 } : null;
+          },
+          async run() {
+            if (query.includes('INSERT INTO studio_mobile_tokens')) tokenWrites += 1;
+            return { success: true };
+          },
+          async all() {
+            return { results: [] };
+          },
+        };
+        return chain;
+      },
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        const url = String(input);
+        if (url.includes('access_token')) return Response.json({ access_token: 'gho_x' });
+        return Response.json({ login: 'leomabuku', name: 'Leo Mabuku' });
+      })
+    );
+    const res = await callbackGet({
+      request: new Request(`${ORIGIN}/api/studio/auth/callback?code=abc&state=mobile:missing`, {
+        headers: { cookie: 'studio_oauth_state=mobile:missing' },
+      }),
+      env: { ...OAUTH_ENV, STUDIO_DB: db } as never,
+    } as never);
+    expect(res.headers.get('location')).toContain('error=oauth_state');
+    expect(tokenWrites).toBe(0);
   });
 });
 

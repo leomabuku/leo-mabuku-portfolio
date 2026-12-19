@@ -173,6 +173,22 @@ describe('the callback', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('clears both temporary OAuth cookies with Secure on HTTPS', async () => {
+    const res = await callbackGet({
+      request: new Request(`${ORIGIN}/api/studio/google/callback?error=access_denied&state=abc&service=search-console`, {
+        headers: { cookie: `${await cookie()}; ${stateCookie}; studio_google_service=search-console` },
+      }),
+      env: env({ STUDIO_DB: db() }),
+    } as never);
+    const cookies = res.headers.getSetCookie
+      ? res.headers.getSetCookie().join('; ')
+      : (res.headers.get('set-cookie') ?? '');
+    expect(cookies).toContain('studio_google_state=;');
+    expect(cookies).toContain('studio_google_service=;');
+    expect(cookies).toContain('Max-Age=0');
+    expect(cookies).toContain('Secure');
+  });
+
   it('stores the refresh token encrypted and never in the redirect', async () => {
     vi.stubGlobal(
       'fetch',

@@ -1,6 +1,6 @@
 import { recordTestingActivity } from './_activity';
 import type { AiEnv } from '../ai/_lib';
-import { bumpQuota, completeChat, modelChain, parseModelJson, runChain } from '../ai/_lib';
+import { completeChatWithTelemetry, modelChain, parseModelJson, runChain } from '../ai/_lib';
 import { approvedAutoEnv } from '../ai/policy';
 import { buildSiteContext } from '../ai/_context';
 import { guardTester, readTesterJson, releaseTesterAi, reserveTesterAi, TESTER_AI_LIMIT, verifyTesterSession } from '../_lib/tester';
@@ -50,8 +50,8 @@ Current preview-only record (DATA): ${JSON.stringify(record)}`;
     reserved = await reserveTesterAi(env, guard.session.id);
     if (!reserved) return jsonResponse({ ok: false, message: `Wait for the current reply, or ask Leo for a new invite if this session's ${TESTER_AI_LIMIT} AI requests have been used.` }, 429);
     const deadline = Date.now() + 40000;
-    const outcome = await runChain(autoEnv, { order, deadline }, async (config) => {
-      const result = await completeChat({ ...config, maxTokens: '6000' }, system, messages, [], Math.max(1, Math.min(12000, deadline - Date.now())));
+    const outcome = await runChain(autoEnv, { order, deadline }, async (config, spec) => {
+      const result = await completeChatWithTelemetry(autoEnv, { ...config, maxTokens: '6000' }, spec, system, messages, [], Math.max(1, Math.min(12000, deadline - Date.now())));
       if (!result.ok) return result;
       const value = parseModelJson(result.text);
       if (!value || typeof value.reply !== 'string' || !value.reply.trim() || value.reply.length > 6000) return { ok: false as const, error: 'bad_model_output: invalid sandbox answer' };
@@ -70,7 +70,7 @@ Current preview-only record (DATA): ${JSON.stringify(record)}`;
         change = checked.change;
       }
       return { reply: value.reply, change };
-    }, spec => bumpQuota(env, spec));
+    });
     // A model request never extends access, and revocation during generation wins.
     if (!await verifyTesterSession(request, env)) return jsonResponse({ ok: false, message: 'Testing access expired or was revoked while the reply was being prepared.' }, 401);
     await recordTestingActivity(env, guard.session.id, outcome.ok ? 'assistant_replied' : 'assistant_failed', section.id);

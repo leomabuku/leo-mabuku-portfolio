@@ -1,6 +1,7 @@
 import type { StudioEnv } from './_lib/session';
 import { jsonResponse, unauthorizedMessage, verifyAnySession } from './_lib/session';
 import { checkPublishingCredentials } from './_lib/github';
+import { getOverviewCounts } from './recommendations';
 
 interface OverviewEnv extends StudioEnv {
   RESEND_API_KEY?: string;
@@ -68,7 +69,7 @@ export const onRequestGet: PagesFunction<OverviewEnv> = async ({ request, env })
      * where a missing binding is something to fix rather than something to glance
      * at. What replaces it is the handful of facts that change what Leo does next.
      */
-    const [visits, unreadOld, openRecs, dueRecs, lastRelease, drafts, mobileTokens] = await Promise.all([
+    const [visits, unreadOld, recommendationCounts, lastRelease, mobileTokens] = await Promise.all([
       query<{ views: number; visitors: number; days: number }>(
         `SELECT COUNT(*) AS views, COUNT(DISTINCT visitor_hash) AS visitors, COUNT(DISTINCT day) AS days
            FROM visit_events WHERE created_at >= datetime('now', '-7 days')`
@@ -77,14 +78,12 @@ export const onRequestGet: PagesFunction<OverviewEnv> = async ({ request, env })
         `SELECT COUNT(*) AS count FROM studio_messages
           WHERE status = 'unread' AND created_at <= datetime('now', '-2 days')`
       ),
-      query<{ count: number }>(`SELECT COUNT(*) AS count FROM studio_recommendations WHERE status IN ('open', 'planned')`),
-      query<{ count: number }>(
-        `SELECT COUNT(*) AS count FROM studio_recommendations
-          WHERE status = 'implemented' AND outcome IS NULL
-            AND implemented_at <= datetime('now', '-7 days')`
-      ),
+      getOverviewCounts(env).catch(() => ({
+        open: 0,
+        due: 0,
+        problem: 'The stored recommendations could not be read.',
+      })),
       query<{ created_at: string }>(`SELECT created_at FROM content_releases ORDER BY created_at DESC LIMIT 1`),
-      query<{ count: number }>(`SELECT COUNT(*) AS count FROM content_revisions WHERE published_at IS NULL`),
       query<{ count: number }>(`SELECT COUNT(*) AS count FROM studio_mobile_tokens WHERE revoked_at IS NULL AND expires_at > unixepoch()`),
     ]);
 
@@ -106,24 +105,34 @@ export const onRequestGet: PagesFunction<OverviewEnv> = async ({ request, env })
         action: 'Open messages',
       });
     }
-    if ((dueRecs[0]?.count ?? 0) > 0) {
+    if (recommendationCounts.due > 0) {
       actions.push({
         id: 'recommendations_due',
         severity: 'medium',
-        title: `${dueRecs[0].count} shipped change${dueRecs[0].count === 1 ? '' : 's'} ready to measure`,
+        title: `${recommendationCounts.due} shipped change${recommendationCounts.due === 1 ? '' : 's'} ready to measure`,
         detail: 'Enough time has passed to compare against the number recorded when it went live.',
         href: '/studio/?section=analytics&tab=recommendations',
         action: 'Measure it',
       });
     }
-    if ((openRecs[0]?.count ?? 0) > 0) {
+    if (recommendationCounts.open > 0) {
       actions.push({
         id: 'recommendations_open',
         severity: 'low',
-        title: `${openRecs[0].count} suggestion${openRecs[0].count === 1 ? '' : 's'} neither started nor dismissed`,
+        title: `${recommendationCounts.open} suggestion${recommendationCounts.open === 1 ? '' : 's'} neither started nor dismissed`,
         detail: 'An undecided list grows until it is ignored. Decide on each one.',
         href: '/studio/?section=analytics&tab=recommendations',
         action: 'Review',
+      });
+    }
+    if (recommendationCounts.problem) {
+      actions.push({
+        id: 'recommendations_unavailable',
+        severity: 'medium',
+        title: 'Recommendations could not be read',
+        detail: recommendationCounts.problem,
+        href: '/studio/?section=analytics&tab=recommendations',
+        action: 'Check recommendations',
       });
     }
     if (week.views === 0) {
@@ -154,8 +163,10 @@ export const onRequestGet: PagesFunction<OverviewEnv> = async ({ request, env })
         // Named for what it is: this is a count of days on which something was
         // recorded, not a claim that the site was working.
         analytics: analytics,
-        openRecommendations: openRecs[0]?.count ?? 0,
-        drafts: drafts[0]?.count ?? 0,
+        openRecommendations: recommendationCounts.open,
+        // Editor drafts are local browser state, not a D1 collection. Do not
+        // invent a server-side count or query a column that does not exist.
+        drafts: null,
         lastRelease: lastRelease[0]?.created_at ?? null,
         phonesSignedIn: mobileTokens[0]?.count ?? 0,
       },
@@ -167,8 +178,8 @@ export const onRequestGet: PagesFunction<OverviewEnv> = async ({ request, env })
         turnstile: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY),
         kvRateLimit: Boolean(env.CONTACT_KV),
         // Said plainly: Cloudflare KV is optional here. Without it the contact form
-        // relies on the Workers rate limiter, which is why this is a note and not a
-        // red cross on the dashboard.
+        // has no per-address limit of its own; any edge rule is deployment-specific,
+        // not something this endpoint can claim to have verified.
         kvNote: env.CONTACT_KV
           ? 'KV is bound, so contact submissions are rate-limited to five an hour per address.'
           : 'KV is not bound, so the form has no per-address limit of its own. Turnstile still filters bots, and Cloudflare can apply a rate-limiting rule at the edge. Without either, the form is open to being flooded.',
@@ -191,7 +202,7 @@ export const onRequestGet: PagesFunction<OverviewEnv> = async ({ request, env })
         totalMessages,
         analytics: null,
         openRecommendations: 0,
-        drafts: 0,
+        drafts: null,
         lastRelease: null,
         phonesSignedIn: 0,
       },
@@ -213,7 +224,7 @@ export const onRequestGet: PagesFunction<OverviewEnv> = async ({ request, env })
         kvRateLimit: Boolean(env.CONTACT_KV),
         kvNote: env.CONTACT_KV
           ? 'KV is bound, so contact submissions are rate-limited per address.'
-          : 'KV is not bound. The contact form still works; the per-address limit falls back to Cloudflare built-in limiter.',
+          : 'KV is not bound, so the form has no per-address limit of its own. Turnstile still filters bots, and Cloudflare can apply a rate-limiting rule at the edge. Without either, the form is open to being flooded.',
         githubOAuth: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET),
         githubPublishing: github,
       },

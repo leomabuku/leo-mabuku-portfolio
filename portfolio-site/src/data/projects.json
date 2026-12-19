@@ -610,14 +610,14 @@
   {
     "slug": "subtrack-bh",
     "name": "SubTrack BH",
-    "shortDescription": "I use this Android app to run my 37-subscriber internet service, connecting payments and expiry dates to real router access.",
+    "shortDescription": "I am actively developing this Android app to support my 37-subscriber internet service, connecting payments and expiry dates to router access.",
     "category": [
       "Android",
       "Business Tools",
       "Networking"
     ],
-    "type": "Live-operation product",
-    "status": "Live · in daily operation",
+    "type": "Active-development product",
+    "status": "In active development",
     "year": "2026",
     "featured": true,
     "role": "Founder & Lead Developer",
@@ -691,7 +691,7 @@
       "Complete subscriber invoices and payment history",
       "Expanded closing, reconciliation and asset-management interfaces"
     ],
-    "evidence": "I use SubTrack to run my internet service for 37 paying subscribers. It verifies payments and provisions or suspends network access automatically.",
+    "evidence": "I am actively developing SubTrack BH to support my internet service for 37 paying subscribers. The current work focuses on payment verification, subscription state and router automation.",
     "narrative": {
       "premise": "I built SubTrack because I also have to run the internet service behind it.",
       "sections": [
@@ -740,8 +740,8 @@
           "label": "Where it stands",
           "title": "I keep improving it while doing the job it supports.",
           "paragraphs": [
-            "SubTrack runs my service today. I have not published interface screenshots here, so I am linking the source and explaining the workflow rather than presenting a made-up dashboard.",
-            "Subscriber invoices and payment history still need work, alongside expanded closing, reconciliation and asset-management interfaces. The working operation does not mean every planned screen is complete.",
+            "SubTrack BH is in active development. I am improving it and have not published interface screenshots here, so I am linking the source and explaining the workflow rather than presenting a made-up dashboard.",
+            "Subscriber invoices and payment history still need work, alongside expanded closing, reconciliation and asset-management interfaces. Active development does not mean every planned screen is complete.",
             "Being the developer and the operator keeps the feedback direct. I have to live with the rules I put into the app. That has pushed me to think beyond a feature working once and toward whether the records, payments and router still agree during everyday use."
           ],
           "aliases": [

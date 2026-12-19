@@ -1,7 +1,7 @@
 # Leo Studio — Complete Capability Reference
 
 **Site:** https://leomabuku.me · **Studio:** https://leomabuku.me/studio/
-**Version:** as of 3 December 2026, from `master` commit `b0d0f85`
+**Version:** reconciled 19 December 2026; see `LEO_STUDIO_EVOLUTION_STATUS.md` for the verified implementation increment and remaining decisions
 **Owner access:** GitHub OAuth, owner-only (`leomabuku`)
 
 ---
@@ -24,13 +24,13 @@ Everything runs on Cloudflare: Pages serves the site and runs the functions, D1 
 | Login | GitHub OAuth, `read:user` scope only |
 | Owner check | Only `leomabuku` (or `STUDIO_OWNER_LOGIN`) gets a session; anyone else is refused after the callback |
 | Session | Signed HMAC cookie, 7-day expiry, `HttpOnly` |
-| Everything else | Every API route calls `verifySession` first; no session means 401 |
+| Everything else | Owner cookie or revocable mobile bearer session; mutations also require the Studio origin guard |
 
 ---
 
-## 2. The eight sections
+## 2. The ten sections
 
-The Studio opens on a tab bar. Overview, Messages and Assistant are primary; Projects, Site Editor, Visitors, Notes and Audit live behind **More** on a phone.
+The Studio opens on a tab bar. Overview, Messages and Assistant are primary; Projects, Site Editor, Visitors, Notes, Audit Log, Media and Settings live behind **More** on a phone.
 
 ### 2.1 Overview
 
@@ -84,7 +84,7 @@ The centrepiece. A chat panel that reads the real content, drafts the actual fil
 3. **A model is chosen.** The cheapest free model that can actually finish that job, ordered by capability, not by whatever happens to be first in the list.
 4. **The proposal is validated.** Every file path is checked against the allowlist, every file size against the cap (4 files, 120 KB each), JSON against its schema, note pages against the rule that they must also be indexed. Anything that would break the build is refused *before* you see a publish button.
 5. **You review.** The reply explains what changed, and you see the exact contents of every file it would write before anything leaves the Studio.
-6. **You publish.** One button. It commits and, depending on the path, opens a pull request or commits straight to `master`.
+6. **You publish.** The assistant sends a `studio/ai-*` branch and opens a pull request. The Site Editor's validated direct-edit path is separate; merging remains a human decision.
 
 **What it will never do**
 
@@ -108,16 +108,20 @@ An uploaded image is **live immediately** — before you publish anything — be
 - **Auto** is the default: free models first, then automatic failover if one is down or out of quota.
 - Every reachable model is listed with its free/paid status and how much of today's allowance is used (`12 of 20 today`, or `free tier` where the provider publishes no per-model cap).
 - A bar shows the percentage of the daily allowance consumed for the selected model.
+- Provider diagnostics separate failed attempts from successful local quota use and show bounded average/max latency when KV telemetry is available. These are best-effort local observations, not provider-side billing measurements.
 - A model that recently failed is marked **failed recently** with the reason, and Auto skips it.
 - Some models are marked **pick only, never auto** — paid or experimental ones that should never be chosen unattended.
 
-**Models wired in (19)**
+**Models wired in (26 static catalogue entries, plus opt-in discovery)**
 
 | Provider | Models | Free tier |
 | --- | --- | --- |
 | Workers AI (binding, no key) | Llama 3.3 70B, GPT-OSS 20B, GPT-OSS 120B, Llama 4 Scout, Llama 3.2 Vision, GLM 4.7 Flash, Qwen 2.5 Coder 32B, Mistral Small 3.1 | 10,000 Neurons/day, shared |
 | Groq | GPT-OSS 120B, GPT-OSS 20B | ~1,000 and ~14,400 requests/day |
 | Gemini | 3.8 Flash, 3.5 Flash-Lite | 20 RPD and 500 RPD |
+| NVIDIA | Nemotron 3 Ultra, GLM 5.3 Flash, Nemotron 3.5 Lightning | opt-in trial endpoints |
+| SambaNova | Llama 3.3 70B, DeepSeek V3.1 | opt-in trial endpoints |
+| Cohere | Command A+, Command A | opt-in trial endpoints |
 | OpenRouter | free router, Gemma 4 31B | 50/day (1,000/day at $10 lifetime) |
 | Mistral | Small | free experimental tier, pick only |
 | Anthropic | Sonnet 5.5, Haiku 5.5 | paid key |
@@ -155,8 +159,8 @@ Privacy-first analytics. There is no cookie banner because there is nothing to c
 
 The writing index.
 
-- All 9 published notes with title, date, topic, tags, and a link to read each one live.
-- To write a new note, use the Assistant (it needs to create a page and its index entry together).
+- All 9 article JSON records with title, date, topic, tags, and a link to read each one live.
+- Create or edit an article through the Notes article editor or the Assistant. The article page and notes index are generated from the record; they are not separate hand-written TypeScript sources.
 
 ### 2.8 Audit Log
 
@@ -165,11 +169,19 @@ A record of what the Studio did, from D1.
 - Every publish, upload, reply, status change and sign-in, with actor, action, target, detail and timestamp.
 - This is your undo-adjacent safety net: if a change looks wrong, the log tells you exactly what happened and when.
 
+### 2.9 Media
+
+The media section lists repository artwork and R2 uploads, supports upload and delete operations, and shows whether an uploaded file is already live. Cleanup remains a dry-run safety feature unless explicitly configured and reviewed.
+
+### 2.10 Settings
+
+Settings contains provider and integration diagnostics, assistant preferences and memory, temporary testing access, schema status, and account/session controls. Bindings and keys are reported as configuration facts, not as proof of an end-to-end provider check.
+
 ---
 
 ## 3. Exactly what content is editable
 
-Nine data files, all writable from the Studio.
+Eight JSON data files plus individual article JSON records, all writable from the Studio through the validated publishing paths.
 
 | Section | File | Kind | Appears on |
 | --- | --- | --- | --- |
@@ -181,13 +193,13 @@ Nine data files, all writable from the Studio.
 | **Skill groups** | `src/data/skillGroups.json` | list, 5 groups | `/`, `/about/`, `/resume/` |
 | **Hackathons & awards** | `src/data/hackathons.json` | list | `/`, `/about/` |
 | **Projects** | `src/data/projects.json` | list, 8 case studies | `/`, `/work/`, `/work/<slug>/` |
-| **Notes index** | `src/data/notes.ts` | list | `/notes/` |
+| **Article records** | `src/content/notes/<slug>.json` | object per article | `/notes/`, `/notes/<slug>/` |
 
 **Hero fields** — the full list, because this is the one you edit most:
 
 `eyebrow`, `headline` (a newline is a line break; the second line renders italic), `description`, `portrait`, `portraitAlt`, `captionName`, `captionRole`, `toplineLeft`, `toplineRight`, `primaryCtaLabel`, `primaryCtaHref`, `secondaryCtaLabel`, `secondaryCtaHref`, `highlightTitle`, `highlightBody` (a newline is a line break), `highlightHref`.
 
-Note pages themselves live in `src/pages/notes/` and are created only through the Assistant, which writes the page and its index entry together.
+Note pages live in `src/pages/notes/` and the index is derived from the article records. The generated page and index are not independent editing surfaces; publish the record through the validated Site Editor or Assistant path.
 
 ---
 
@@ -211,10 +223,12 @@ Two ways in — the Site Editor's image fields, and attaching a photo in the Ass
 | Action | Path | Time to live |
 | --- | --- | --- |
 | Upload an image | Studio → R2 | immediate |
-| Publish a section (Site Editor) | Studio → GitHub commit → Pages rebuild | ~1–2 minutes |
-| Publish an assistant proposal | Studio → GitHub (commit or PR) | ~1–2 minutes |
-| Someone sends the contact form | Cloudflare Function → D1 | immediate |
+| Publish a section (Site Editor) | Studio → validated GitHub commit to `master` → Pages rebuild | ~1–2 minutes |
+| Publish an assistant proposal | Studio → `studio/ai-*` branch and pull request; a human merges it | PR preview, then merge |
+| Someone sends the contact form | Cloudflare Function → email, and D1 inbox copy when `STUDIO_DB` is bound | immediate |
 | A visitor loads a page | Cloudflare Pages + analytics event | immediate |
+
+The legacy `PUT /api/studio/profile` route now delegates to the same validated Site Editor publishing pipeline, including SHA conflict protection and revision history. New edits should use `PUT /api/studio/site/save` directly.
 
 Two GitHub Actions workflows also run: `validate-portfolio.yml` (tests and a production build on every push) and `refresh-portfolio.yml` (pulls the Google Docs résumé nightly and commits refreshed content).
 
@@ -228,14 +242,14 @@ This matters more than any feature, because a control room that fails mysterious
 - **Automatic failover.** If the chosen model is down or out of quota, the next capable one takes over, and the reply says it did.
 - **Quota is remembered.** KV counts requests per model per day, so the picker shows real remaining allowance and Auto skips models that are spent.
 - **Failures are remembered too.** A model that erred is marked in the picker with the reason.
-- **Validation before publishing.** The assistant's proposals are checked against path allowlists, size caps, JSON schemas and cross-file rules (a note page must be indexed) before you are offered a publish button.
+- **Validation before publishing.** The assistant's proposals are checked against path allowlists, size caps, JSON schemas and cross-file rules (the article record and its generated index must agree) before you are offered a publish button.
 - **Honest fallbacks.** Search that did not run is reported. Storage that fell back to GitHub is reported. A missing D1 binding is a sentence, not an empty list.
 
 ---
 
 ## 7. Version history and rollback
 
-Every publish from the Site Editor or the Assistant records the state it replaced.
+Every publish from the Site Editor or the Assistant records the state it replaced. Legacy profile updates also use that publisher and preserve fields omitted by the partial-update request.
 
 - **Changes tab**: each publish, which fields changed, and a field-level diff ("headline: `From a question.To a working system.` → `From a question.\nTo a working system.`").
 - **Restore this version**: puts the previous values back exactly, as a new publish. The restore is itself recorded, so an undo can be undone.

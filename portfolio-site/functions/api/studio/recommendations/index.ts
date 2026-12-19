@@ -361,6 +361,39 @@ export function summary(store: Stored): Record<Status, number> {
   return out;
 }
 
+export interface RecommendationOverviewCounts {
+  open: number;
+  due: number;
+  problem: string | null;
+}
+
+/**
+ * The two recommendation facts Overview needs, read from the same store as the
+ * recommendations API. There is no `studio_recommendations` table: keeping this
+ * in one module prevents the dashboard from drifting to a different data model.
+ */
+export async function getOverviewCounts(env: StudioEnv, now = new Date()): Promise<RecommendationOverviewCounts> {
+  const { store, problem } = await read(env);
+  const cutoff = now.getTime() - 7 * 86_400_000;
+  let due = 0;
+  for (const item of store.items) {
+    const implementedAt = item.implementedAt ? Date.parse(item.implementedAt) : Number.NaN;
+    if (
+      item.status === 'implemented' &&
+      (item.outcome === null || item.outcome === undefined) &&
+      Number.isFinite(implementedAt) &&
+      implementedAt <= cutoff
+    ) {
+      due += 1;
+    }
+  }
+  return {
+    open: store.items.filter((item) => item.status === 'open' || item.status === 'planned').length,
+    due,
+    problem,
+  };
+}
+
 export async function onRequestGet(context: { request: Request; env: StudioEnv }): Promise<Response> {
   const { request, env } = context;
   const session = await verifyAnySession(request, env);

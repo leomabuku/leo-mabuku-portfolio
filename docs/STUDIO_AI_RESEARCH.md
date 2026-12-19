@@ -74,7 +74,7 @@ Opening Assistant checks GitHub head/tree and live portfolio automatically. Ever
 
 Tools have at most two follow-up rounds per chat request and three requests per round. Web search is best effort, key-free HTML search, not a guaranteed search service or native provider grounding. Page reads accept public HTTPS text only, use DNS screening, forbid credentials/IP literals/alternate ports/redirects, and cap bytes/time. A model can only read exact owner-supplied URLs or links observed in search/page results. These measures reduce SSRF and exfiltration risk; DNS preflight is not connection pinning and lexical query filters are not a mathematical confidentiality guarantee. Do not put secrets in chats, approved memory, attachments or public source files.
 
-Provider attempts are capped at five with an inter-model time budget and temporary failure cooldown. This is not a strict overall wall-clock timeout: a provider's tool rounds and infrastructure timeouts can extend a request. Vision chains never append a text-only fallback. No model is allowed to merge its own proposal.
+Provider attempts are capped at five with an inter-model time budget and temporary failure cooldown. This is not a strict overall wall-clock timeout: a provider's tool rounds and infrastructure timeouts can extend a request. Vision chains never append a text-only fallback. No model is allowed to merge its own proposal. Failed provider calls and successful local quota use are counted separately; latency and error-category telemetry is best-effort local KV data, not a provider billing measurement. Returned diagnostics retain safe status/recovery hints without raw provider bodies or binding exception text.
 
 ## Follow-up: shared web services and official lifecycle discovery
 

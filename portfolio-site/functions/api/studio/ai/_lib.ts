@@ -2,6 +2,7 @@ import { validateHomeHero } from '../../../../src/lib/home-hero';
 import { capabilityScore } from './_routing';
 import type { WebEnv } from './_web-providers';
 import { validateArticle } from '../_lib/articles';
+import { providerErrorKind, recordProviderAttempt, summarizeProviderAttempts, type ProviderAttemptSummary } from './_telemetry';
 
 export interface AiEnv extends WebEnv {
   AI_MODEL_DISCOVERY?: string;
@@ -312,6 +313,38 @@ async function readError(res: Response): Promise<string> {
   } catch {
     return `${res.status} ${res.statusText}`;
   }
+}
+
+/** Keep useful status/hint diagnostics without returning untrusted provider bodies. */
+function safeProviderError(body: string, status: number): string {
+  const text = body.toLowerCase();
+  // These fixed provider diagnostics are useful without echoing an arbitrary
+  // response body (which can contain credentials or request data).
+  if (text.includes('invalid x-api-key')) return 'invalid x-api-key';
+  if (text.includes('invalid api key')) return 'invalid api key';
+  if (status === 429 || /insufficient_quota|rate.?limit|credit|billing|quota/.test(text)) {
+    return status === 429 ? 'rate limited or quota exhausted' : 'account quota or billing unavailable';
+  }
+  if (status === 401 || status === 403 || /invalid.*(?:key|token)|unauthorized|forbidden/.test(text)) {
+    return 'authentication failed';
+  }
+  if (status === 404 || /no such model|model.*(?:not found|unavailable)/.test(text)) {
+    return 'model unavailable';
+  }
+  if (status >= 500) return 'provider unavailable';
+  return 'request rejected';
+}
+
+function safeBindingError(message: string): string {
+  const text = message.toLowerCase();
+  if (/timeout|timed out|abort/.test(text)) return 'timeout';
+  if (/invalid.*(?:key|token)|unauthorized|authentication/.test(text)) return 'authentication failed';
+  const status = /(?:^|[^0-9])(\d{3})(?:[^0-9]|$)/.exec(text)?.[1];
+  if (/no such model|5007|model.*(?:not found|unavailable)/.test(text)) {
+    return status ? `${status} model unavailable` : 'model unavailable';
+  }
+  if (status) return `${status} provider unavailable`;
+  return 'provider request failed';
 }
 
 /** Calls the configured model and returns plain text (expected to be JSON). */
@@ -744,11 +777,20 @@ export function isRecoverable(failure: ChatFailure): boolean {
   );
 }
 
+export interface ChainAttempt {
+  id: string;
+  label: string;
+  error?: string;
+  hint?: string;
+  /** Wall time for an attempted model call; skipped models have no latency. */
+  latencyMs?: number;
+}
+
 export interface ChainResult {
   ok: boolean;
   config?: AiConfig;
   text?: string;
-  attempts: Array<{ id: string; label: string; error?: string; hint?: string }>;
+  attempts: ChainAttempt[];
 }
 
 /**
@@ -771,8 +813,8 @@ export async function runChain<T>(
   call: (config: AiConfig, spec: ModelSpec) => Promise<T | ChatFailure>,
   onUsed?: (spec: ModelSpec) => Promise<void>
 ): Promise<
-  | { ok: true; config: AiConfig; spec: ModelSpec; value: T; attempts: ChainResult['attempts'] }
-  | { ok: false; attempts: ChainResult['attempts'] }
+  | { ok: true; config: AiConfig; spec: ModelSpec; value: T; attempts: ChainResult['attempts']; telemetry: ProviderAttemptSummary }
+  | { ok: false; attempts: ChainResult['attempts']; telemetry: ProviderAttemptSummary }
 > {
   const entries: Array<{ config: AiConfig; spec: ModelSpec }> = [];
   const seen = new Set<string>();
@@ -808,6 +850,8 @@ export async function runChain<T>(
 
 
   const attempts: ChainResult['attempts'] = [];
+  const telemetryAttempts: Array<{ ok: boolean; latencyMs: number }> = [];
+  const telemetry = (): ProviderAttemptSummary => summarizeProviderAttempts(telemetryAttempts);
   const started = Date.now();
   let called = 0;
 
@@ -824,21 +868,42 @@ export async function runChain<T>(
     }
 
     called++;
-    const result = await call(config, spec);
-    if (onUsed && spec.dailyQuota !== null) await onUsed(spec);
+    const attemptStarted = Date.now();
+    let result: T | ChatFailure;
+    try {
+      result = await call(config, spec);
+    } catch {
+      result = {
+        ok: false,
+        error: 'network: provider call failed',
+        hint: 'The provider call threw an error. Try another eligible model.',
+      };
+    }
+    const latencyMs = Math.max(0, Math.min(60_000, Date.now() - attemptStarted));
+    const failed = Boolean(
+      result && typeof result === 'object' && 'ok' in result && (result as ChatFailure).ok === false
+    );
+    telemetryAttempts.push({ ok: !failed, latencyMs });
 
-    if (result && typeof result === 'object' && 'ok' in result && (result as ChatFailure).ok === false) {
-      const failure = result as ChatFailure;
-      attempts.push({ id: spec.id, label: spec.label, error: failure.error, hint: failure.hint });
-      if (env.STUDIO_CACHE) await env.STUDIO_CACHE.put(`ai-unhealthy:${spec.id}`, failure.error.slice(0, 160), { expirationTtl: 900 }).catch(() => undefined);
-      if (isRecoverable(failure)) continue;
-      return { ok: false, attempts };
+    // A legacy hook is a successful-use hook, not a failed-attempt hook. The
+    // chat path uses the more precise per-provider-call wrapper below because
+    // one model attempt can contain several tool/correction rounds.
+    if (!failed && onUsed && spec.dailyQuota !== null) {
+      try { await onUsed(spec); } catch { /* quota accounting is best effort */ }
     }
 
-    return { ok: true, config, spec, value: result as T, attempts };
+    if (failed) {
+      const failure = result as ChatFailure;
+      attempts.push({ id: spec.id, label: spec.label, error: failure.error, hint: failure.hint, latencyMs });
+      if (env.STUDIO_CACHE) await env.STUDIO_CACHE.put(`ai-unhealthy:${spec.id}`, providerErrorKind(failure.error), { expirationTtl: 900 }).catch(() => undefined);
+      if (isRecoverable(failure)) continue;
+      return { ok: false, attempts, telemetry: telemetry() };
+    }
+
+    return { ok: true, config, spec, value: result as T, attempts, telemetry: telemetry() };
   }
 
-  return { ok: false, attempts };
+  return { ok: false, attempts, telemetry: telemetry() };
 }
 
 
@@ -965,7 +1030,7 @@ export async function completeChat(
       }
       if (!res.ok) {
         const body = await readError(res);
-        return { ok: false, error: `${label}_${res.status}: ${body}`, hint: hintForProvider(ai.provider, res.status, body) };
+        return { ok: false, error: `${label}_${res.status}: ${safeProviderError(body, res.status)}`, hint: hintForProvider(ai.provider, res.status, body) };
       }
       const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
       return { ok: true, text: data.choices?.[0]?.message?.content ?? '' };
@@ -1004,7 +1069,7 @@ export async function completeChat(
         const message = (error as Error)?.message || String(error);
         return {
           ok: false,
-          error: `workers_ai_failed: ${message}`,
+          error: `workers_ai_failed: ${safeBindingError(message)}`,
           hint: 'The model may not be available on the free allocation, or the binding is not attached to this deployment.',
         };
       }
@@ -1061,7 +1126,7 @@ export async function completeChat(
       });
       if (!res.ok) {
         const body = await readError(res);
-        return { ok: false, error: `anthropic_${res.status}: ${body}`, hint: hintForProvider('anthropic', res.status, body) };
+        return { ok: false, error: `anthropic_${res.status}: ${safeProviderError(body, res.status)}`, hint: hintForProvider('anthropic', res.status, body) };
       }
       const data = (await res.json()) as { content?: Array<{ type: string; text?: string }> };
       const text = (data.content || [])
@@ -1096,20 +1161,67 @@ export async function completeChat(
     );
     if (!res.ok) {
       const body = await readError(res);
-      return { ok: false, error: `gemini_${res.status}: ${body}`, hint: hintForProvider('gemini', res.status, body) };
+      return { ok: false, error: `gemini_${res.status}: ${safeProviderError(body, res.status)}`, hint: hintForProvider('gemini', res.status, body) };
     }
     const data = (await res.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
     };
     const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text ?? '').join('');
     return { ok: true, text };
-  } catch (error) {
+  } catch {
     return {
       ok: false,
-      error: `network: ${(error as Error).message}`,
+      error: 'network: provider request failed',
       hint: 'The request could not reach the provider. Try again, or use Workers AI which runs on Cloudflare.',
     };
   }
+}
+
+export interface ChatTelemetryOptions {
+  /** `all` preserves the chat's local tally for unlimited models; `known` only
+   * counts models with a hard local cap; `none` is for connectivity probes. */
+  quota?: 'all' | 'known' | 'none';
+}
+
+/**
+ * Call one provider and keep its usage accounting at the provider-call boundary.
+ * A successful HTTP/model response counts as quota use even if the Studio later
+ * rejects its JSON; a failed provider call increments only failure telemetry.
+ */
+export async function completeChatWithTelemetry(
+  env: AiEnv,
+  config: AiConfig,
+  spec: ModelSpec,
+  system: string,
+  messages: ChatMessage[],
+  images: ChatImage[] = [],
+  timeoutMs = 45000,
+  options: ChatTelemetryOptions = {}
+): Promise<ChatResult> {
+  const started = Date.now();
+  let result: ChatResult;
+  try {
+    result = await completeChat(config, system, messages, images, timeoutMs);
+  } catch {
+    // completeChat normally catches provider errors itself. Keep the chain
+    // non-throwing even if a binding or test double violates that contract.
+    result = {
+      ok: false,
+      error: 'network: provider call failed',
+      hint: 'The provider call could not be completed. Try another eligible model.',
+    };
+  }
+  const writes: Array<Promise<void>> = [
+    recordProviderAttempt(env, spec, result, Date.now() - started).catch(() => undefined),
+  ];
+  const quota = options.quota ?? 'known';
+  if (result.ok && (quota === 'all' || (quota === 'known' && spec.dailyQuota !== null))) {
+    writes.push(bumpQuota(env, spec).catch(() => undefined));
+  }
+  // Independent KV keys can be written concurrently; do not add two sequential
+  // storage round trips to the provider's already bounded latency.
+  await Promise.all(writes);
+  return result;
 }
 
 export interface ProposedChange {

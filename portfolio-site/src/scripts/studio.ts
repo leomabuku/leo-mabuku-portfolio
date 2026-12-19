@@ -19,7 +19,7 @@ interface OverviewResponse {
     totalMessages: number;
     analytics: { views: number; visitors: number; days: number; period: string } | null;
     openRecommendations: number;
-    drafts: number;
+    drafts: number | null;
     lastRelease: string | null;
     phonesSignedIn: number;
   };

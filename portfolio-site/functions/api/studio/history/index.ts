@@ -19,9 +19,10 @@ interface HistoryEnv extends StudioEnv {
 const MAX_DIFF_FIELDS = 40;
 
 export const onRequestGet: PagesFunction<HistoryEnv> = async ({ request, env }) => {
-  const guard = await guardMutation(request, env);
-  if (!guard.ok) return guard.response;
-  const session = guard.session;
+  const session = await verifyAnySession(request, env);
+  if (!session) {
+    return jsonResponse({ ok: false, error: 'unauthorized', message: unauthorizedMessage(request, env) }, 401);
+  }
 
   const url = new URL(request.url);
   const path = url.searchParams.get('path');
@@ -77,12 +78,9 @@ export const onRequestGet: PagesFunction<HistoryEnv> = async ({ request, env }) 
  * exactly which fields go back to which values.
  */
 export const onRequestPost: PagesFunction<HistoryEnv> = async ({ request, env }) => {
-  const session = await verifyAnySession(request, env);
-  if (!session) {
-    // A phone that was signed out or has an expired token must be told which, so
-    // the app can send the user to sign-in with a reason instead of a dead screen.
-    return jsonResponse({ ok: false, error: 'unauthorized', message: unauthorizedMessage(request, env) }, 401);
-  }
+  const guard = await guardMutation(request, env);
+  if (!guard.ok) return guard.response;
+  const session = guard.session;
 
   let body: { id?: unknown };
   try {

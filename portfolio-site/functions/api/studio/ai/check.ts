@@ -1,7 +1,7 @@
 import { registryEnv } from './_registry';
 import { approvedAutoEnv } from './policy';
 import type { AiEnv } from './_lib';
-import { completeChat, configForPick, resolveAiWith, runChain, usableModels, modelUnavailable } from './_lib';
+import { completeChatWithTelemetry, configForPick, resolveAiWith, runChain, usableModels, modelUnavailable } from './_lib';
 import { jsonResponse, unauthorizedMessage, verifyAnySession } from '../_lib/session';
 
 /**
@@ -40,10 +40,17 @@ export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
   const outcome = await runChain(
     await approvedAutoEnv(env, session.login),
     { preferredId: picked.model ?? picked.provider ?? null, first: picked.model || picked.provider ? first : null },
-    (config) =>
-      completeChat(config, 'You are a connectivity check. Answer with {"ok":true} and nothing else.', [
-        { role: 'user', content: 'Reply with {"ok":true}.' },
-      ])
+    (config, spec) =>
+      completeChatWithTelemetry(
+        env,
+        config,
+        spec,
+        'You are a connectivity check. Answer with {"ok":true} and nothing else.',
+        [{ role: 'user', content: 'Reply with {"ok":true}.' }],
+        [],
+        45000,
+        { quota: 'none' }
+      )
   );
 
   return jsonResponse({
@@ -64,5 +71,6 @@ export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
       ? null
       : 'Each free tier resets daily, but throttling is per minute. Wait a minute, or add one more provider key as a backstop.',
     attempts: outcome.attempts,
+    telemetry: outcome.telemetry,
   });
 };

@@ -108,7 +108,14 @@ const get = async (url: string, env: unknown) =>
   onRequestGet({ request: new Request(`${ORIGIN}${url}`, { headers: { cookie: await cookie() } }), env } as never);
 
 const post = async (env: unknown) =>
-  onRequestPost({ request: new Request(`${ORIGIN}/api/studio/repo-map`, { method: 'POST', headers: { cookie: await cookie() } }), env } as never);
+  onRequestPost({
+    request: new Request(`${ORIGIN}/api/studio/repo-map`, {
+      method: 'POST',
+      headers: { cookie: await cookie(), origin: ORIGIN, 'content-type': 'application/json' },
+      body: '{}',
+    }),
+    env,
+  } as never);
 
 describe('GET /api/studio/repo-map', () => {
   it('requires the owner, like every other Studio read', async () => {
@@ -259,5 +266,21 @@ describe('POST /api/studio/repo-map', () => {
     expect(data.ok).toBe(true);
     expect(data.read).toBe(0);
     expect(data.files.length).toBe(4);
+  });
+
+  it('refuses a cross-site rebuild before calling GitHub or writing D1', async () => {
+    const calls = stubGitHub({ head: 'deadbeefdeadbeef', tree, files });
+    const db = stateDb();
+    const res = await onRequestPost({
+      request: new Request(`${ORIGIN}/api/studio/repo-map`, {
+        method: 'POST',
+        headers: { cookie: await cookie(), origin: 'https://evil.example', 'content-type': 'application/json' },
+        body: '{}',
+      }),
+      env: { STUDIO_SESSION_SECRET: SECRET, STUDIO_DB: db, GITHUB_TOKEN: 'ghp_x' },
+    } as never);
+    expect(res.status).toBe(403);
+    expect(calls).toHaveLength(0);
+    expect(db.rows.has('repo-map:v1')).toBe(false);
   });
 });

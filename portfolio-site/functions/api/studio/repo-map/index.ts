@@ -1,5 +1,5 @@
 import type { StudioEnv } from '../_lib/session';
-import { jsonResponse, unauthorizedMessage, verifyAnySession } from '../_lib/session';
+import { guardMutation, jsonResponse, unauthorizedMessage, verifyAnySession } from '../_lib/session';
 import { REPO } from '../_lib/github';
 import { buildRepoMap, isReadable, MAX_INDEX_BYTES, type RepoMap } from '../../../../src/lib/repo-map';
 
@@ -266,8 +266,8 @@ export async function onRequestGet(context: {
 
 export async function onRequestPost(context: { request: Request; env: StudioEnv }): Promise<Response> {
   const { request, env } = context;
-  const session = await verifyAnySession(request, env);
-  if (!session) return jsonResponse({ ok: false, error: 'unauthorized', message: unauthorizedMessage(request, env) }, 401);
+  const guard = await guardMutation(request, env);
+  if (!guard.ok) return guard.response;
 
   // A rebuild is a read of GitHub, not a change to anything — but it writes to D1,
   // so it is a mutation as far as this Studio is concerned and is logged as one.
