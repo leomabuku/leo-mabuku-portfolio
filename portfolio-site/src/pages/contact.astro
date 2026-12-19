@@ -1,8 +1,8 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { profile, whatsappUrl } from '../data/site';
+const emailHref = `mailto:${profile.email}`;
 const links = [
-  ['ph-envelope-simple', 'Email', profile.email, `mailto:${profile.email}`, 'email'],
   ['ph-github-logo', 'GitHub', 'github.com/leomabuku', profile.github],
   ['ph-linkedin-logo', 'LinkedIn', 'Leo Mabuku', profile.linkedin],
   ['ph-whatsapp-logo', 'WhatsApp', profile.phone, whatsappUrl],
@@ -10,10 +10,22 @@ const links = [
 ---
 <BaseLayout title="Contact Leo Mabuku" description="Contact Leo Mabuku about graduate software roles, internships, freelance development and technical collaborations.">
   <section class="contact-page" data-scene="contact">
-    <div class="contact-page-signal" aria-hidden="true"><span>Available</span><b>Lusaka · Kitwe · Remote</b></div>
+    <div class="contact-page-signal" aria-hidden="true"><span>Available</span><b>{profile.location}</b></div>
     <div class="page-hero" data-motion><p class="eyebrow">Let’s talk</p><h1>Let’s start a<br/><em>useful conversation.</em></h1><p>{profile.availability}</p><p class="contact-location"><i class="ph ph-map-pin" aria-hidden="true"></i>{profile.location}</p></div>
     <div class="contact-panel" data-motion>
-      <div class="contact-list" data-motion-stagger>{links.map(([icon, label, value, href]) => <a href={href} class:list={{ 'contact-email': label === 'Email' }} title={label === 'Email' ? `Email ${profile.email}` : undefined} target={href.startsWith('http') ? '_blank' : undefined} rel={href.startsWith('http') ? 'noreferrer' : undefined}><i class={`ph ${icon}`} aria-hidden="true"></i><span><small>{label}</small><strong>{value}</strong></span><i class="ph ph-arrow-up-right" aria-hidden="true"></i></a>)}</div>
+      <div class="contact-list" data-motion-stagger>
+        <div class="contact-email-row">
+          <a href={emailHref} class="contact-email" title={`Email ${profile.email}`}>
+            <i class="ph ph-envelope-simple" aria-hidden="true"></i><span><small>Email</small><strong>{profile.email}</strong></span><i class="ph ph-arrow-up-right" aria-hidden="true"></i>
+          </a>
+          <button type="button" class="copy-email-button" data-copy-email={profile.email} aria-describedby="copy-email-status">
+            <i class="ph ph-copy" aria-hidden="true"></i><span data-copy-email-label>Copy email</span>
+          </button>
+        </div>
+        {links.map(([icon, label, value, href]) => <a href={href} title={label} target={href.startsWith('http') ? '_blank' : undefined} rel={href.startsWith('http') ? 'noreferrer' : undefined}><i class={`ph ${icon}`} aria-hidden="true"></i><span><small>{label}</small><strong>{value}</strong></span><i class="ph ph-arrow-up-right" aria-hidden="true"></i></a>)}
+      </div>
+      <p class="contact-email-helper">Prefer email? The address opens your email app. If it does not, copy it directly.</p>
+      <p class="copy-email-status" id="copy-email-status" data-copy-email-status role="status" aria-live="polite"></p>
       <form class="contact-form" aria-labelledby="contact-form-title" action="/api/contact" method="post" data-contact-email={profile.email}>
         <div><p class="eyebrow">Send a message</p><h2 id="contact-form-title">Tell me what you’re working on.</h2><p>I’d like to hear about the role, project or problem you have in mind. A little context helps me understand where I could contribute.</p></div>
         <label>Your name<input name="name" autocomplete="name" maxlength="120" required /></label>

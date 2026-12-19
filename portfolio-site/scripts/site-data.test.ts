@@ -1,12 +1,33 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { experience, profile, projectSchema, projects } from '../src/data/site';
+import { services } from '../src/data/services';
 
 describe('curated portfolio data', () => {
   it('keeps completed experience dated rather than presenting it as current', () => {
     const codeAlpha = experience.find((item) => item.organisation === 'CodeAlpha');
     expect(codeAlpha?.period).toBe('Oct–Nov 2026');
     expect(codeAlpha?.period).not.toMatch(/present/i);
-    expect(codeAlpha?.summary).toContain('scheduled from 20 October to 20 November 2026');
+    expect(codeAlpha?.summary).toContain('completed');
+    expect(codeAlpha?.summary).toContain('20 October to 20 November 2026');
+    expect(codeAlpha?.summary).not.toMatch(/scheduled|joined/i);
+  });
+
+  it('uses the canonical SmartWater Zambia name in service evidence', () => {
+    const labels = services.flatMap((service) => service.evidence.map((link) => link.label));
+    expect(labels).toContain('SmartWater Zambia');
+    expect(labels).not.toContain('Smart Water Zambia');
+  });
+
+  it('keeps project artwork local and describes diagrams honestly', () => {
+    for (const project of projects) {
+      if (project.cover) expect(existsSync(`public${project.cover}`), project.slug).toBe(true);
+    }
+    const subtrack = projects.find((project) => project.slug === 'subtrack-bh');
+    const diagram = subtrack?.media?.[0];
+    expect(diagram?.src).toBe('/images/projects/subtrack-bh/architecture.svg');
+    expect(diagram?.caption).toContain('not an interface screenshot');
+    expect(diagram?.caption).toContain('no subscriber data');
   });
 
   it('keeps the profile location explicit for public structured data', () => {

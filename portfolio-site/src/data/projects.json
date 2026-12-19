@@ -635,6 +635,15 @@
     "liveDemo": null,
     "cover": "/images/projects/subtrack-bh/logo.png",
     "coverAlt": "SubTrack BH internet subscription manager logo",
+    "media": [
+      {
+        "type": "image",
+        "src": "/images/projects/subtrack-bh/architecture.svg",
+        "alt": "Documented SubTrack BH architecture from subscriber payment and webhook through the Android app and automated provisioning to MikroTik RouterOS",
+        "caption": "An illustration of the documented payment, provisioning and router workflow. It contains no subscriber data and is not an interface screenshot.",
+        "layout": "wide"
+      }
+    ],
     "problem": "I operate a Starlink-powered internet service with 37 paying subscribers. The work includes onboarding, packages, payments, expiry dates and connectivity support. Keeping those details in memory, messages or separate records makes it too easy for the business record and someone’s actual access to disagree.",
     "solution": "I modelled subscribers, rooms, plans, devices, payments, expenses, reminders and subscription windows. Room is the administration app’s local source of truth, so I can work with its records when connectivity is unreliable. Firebase services support accounts and messaging, and WorkManager handles background operations.",
     "contributions": [
@@ -721,6 +730,7 @@
             "The difficult part is consistency. Package duration, balance, expiry and reconnection rules must agree across screens. A manually edited “active” label would hide that problem rather than solve it.",
             "Local operation also creates a trade-off. Keeping records available offline is useful, but synchronisation must not duplicate or conflict with financial entries. I treat that as a business-rule problem, not just a request to add a sync button."
           ],
+          "mediaIndex": 0,
           "aliases": [
             "engineering"
           ]
@@ -1059,8 +1069,8 @@
     "repository": "https://github.com/leomabuku/SERC-Mini-OS-system",
     "repositoryVisibility": "public",
     "liveDemo": null,
-    "cover": null,
-    "coverAlt": "",
+    "cover": "/images/projects/serc-mini-os/overview.svg",
+    "coverAlt": "Editorial SERC Mini-OS overview with process, scheduling, memory and resource-safety concepts; not an interface screenshot",
     "problem": "I built SERC Mini-OS as an operating-systems coursework simulator. Scheduling, memory allocation and resource safety are easier to discuss when I can create processes, change their state and see the result of a decision.",
     "solution": "I implemented FCFS, SJF, Priority and Round Robin scheduling, with waiting and turnaround metrics and saved Gantt data. Comparing the algorithms introduced a subtle requirement: running a comparison must not mutate the active process table or overwrite the Gantt result I wanted to keep.",
     "contributions": [
@@ -1169,8 +1179,8 @@
     "repository": "https://github.com/leomabuku/LifeHarmonyTracker",
     "repositoryVisibility": "public",
     "liveDemo": null,
-    "cover": null,
-    "coverAlt": "",
+    "cover": "/images/projects/lifeharmonytracker/overview.svg",
+    "coverAlt": "Editorial LifeHarmonyTracker overview with calendar, focus, finances, screen-time and API concepts; not an interface screenshot",
     "problem": "I started LifeHarmonyTracker around activities that often sit in separate tools: planning, focus sessions, spending and screen-time information. I wanted to explore what a shared mobile workspace for those activities might look like.",
     "solution": "I modelled events, expenses, focus sessions, app usage, notifications and device state rather than treating the dashboard as one large record. Authentication and device-synchronisation foundations sit alongside those models.",
     "contributions": [
@@ -1274,8 +1284,8 @@
     "repository": "https://github.com/leomabuku/leo-mabuku-portfolio",
     "repositoryVisibility": "public",
     "liveDemo": "https://leomabuku.me",
-    "cover": "/leo-mabuku-portrait.png",
-    "coverAlt": "Black-and-white portrait used in Leo Mabuku’s portfolio",
+    "cover": "/images/projects/portfolio-website/studio-preview.jpg",
+    "coverAlt": "Leo Studio preview showing the portfolio homepage on a phone before publishing",
     "problem": "I wanted my portfolio to show more than finished interfaces. A project card could tell someone what I built, but not why I made certain decisions or how I cared for the work afterwards.",
     "solution": "I connected the public Astro site to a private Studio, so presenting the work and maintaining it became two sides of the same project.",
     "contributions": [

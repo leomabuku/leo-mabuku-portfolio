@@ -4,7 +4,7 @@ const { hackathon = hackathons[0], eyebrow = '04 · Hackathons & recognition' } 
 const caseStudy = projects.find((project) => project.slug === hackathon.projectSlug);
 const ceremonyPhoto = (hackathon as Hackathon).media.find((item) => item.layout === 'portrait') ?? hackathon.media[0];
 ---
-<section class="recognition section-shell" data-scene="recognition">
+<section class="recognition section-shell" id="hackathons" data-story-section data-scene="recognition">
   <div class="recognition-aside" data-motion>
     <div class="recognition-mark">
       <span class="eyebrow">Result</span>

@@ -11,6 +11,7 @@ type ShowcaseLink = { href: string; label: string; primary: boolean };
 type ShowcaseRecord = {
   slug: string;
   leadShot?: string;
+  diagram?: boolean;
   number: string;
   question: string;
   approach: string;
@@ -46,6 +47,7 @@ const records: ShowcaseRecord[] = [
   },
   {
     slug: 'subtrack-bh',
+    diagram: true,
     number: '03',
     question: 'What would make running an internet service less fragile?',
     approach:
@@ -82,7 +84,7 @@ const items = records.map((record) => {
     shots,
     decisionTitle: decision?.title,
     decisionBody: decision?.description,
-    hasInterfaceShots: images.length > 0,
+    hasInterfaceShots: images.length > 0 && record.diagram !== true,
   };
 });
 ---
@@ -140,7 +142,8 @@ const items = records.map((record) => {
                 src={item.shots[0].src}
                 alt={item.shots[0].alt}
                 width="1200"
-                height="750"
+                height={item.diagram ? '430' : '750'}
+                class:list={{ 'showcase-image--diagram': item.diagram }}
                 loading={index === 0 ? 'eager' : 'lazy'}
                 data-showcase-image
               />
@@ -149,12 +152,12 @@ const items = records.map((record) => {
           <figcaption data-showcase-caption>{item.shots[0].caption}</figcaption>
         </figure>
         {item.shots.length > 1 && (
-          <div class="showcase-thumbs" role="group" aria-label={`More ${item.project.name} screenshots`}>
+          <div class="showcase-thumbs" role="group" aria-label={`More ${item.project.name} images`}>
             {item.shots.map((shot, shotIndex) => (
               <button
                 type="button"
                 aria-pressed={shotIndex === 0 ? 'true' : 'false'}
-                aria-label={`Show screenshot ${shotIndex + 1} of ${item.shots.length}`}
+                aria-label={`Show image ${shotIndex + 1} of ${item.shots.length}`}
                 data-showcase-thumb
                 data-src={shot.src}
                 data-alt={shot.alt}
@@ -168,7 +171,9 @@ const items = records.map((record) => {
         <p class="showcase-source">
           {item.hasInterfaceShots
             ? `Screens from the real ${item.project.name} app.`
-            : `No screenshots here. I have not published SubTrack’s screens, so the case study explains how it works instead.`}
+            : item.diagram
+              ? 'Architecture diagram; no interface screenshots published.'
+              : 'No interface screenshots published; the case study explains the documented workflow instead.'}
         </p>
       </div>
 

@@ -14,7 +14,7 @@ export interface ServiceItem {
 }
 
 export const servicesCopy = {
-  eyebrow: '03 / What I can build',
+  eyebrow: '02 / What I can build',
   headingLine1: 'What I can help',
   headingLine2: 'you build.',
   intro:
@@ -42,7 +42,7 @@ export const services: ServiceItem[] = [
     stack: ['React', 'Astro', 'TypeScript', 'Node.js', 'FastAPI', 'PostgreSQL', 'Supabase', 'Firebase'],
     evidence: [
       { label: 'This portfolio', href: '/work/portfolio-website/' },
-      { label: 'Smart Water Zambia', href: '/work/smartwater-zambia/' },
+      { label: 'SmartWater Zambia', href: '/work/smartwater-zambia/' },
     ],
   },
   {
@@ -103,7 +103,7 @@ export const services: ServiceItem[] = [
       'Power BI reports where data and scope fit',
     ],
     stack: ['Chart.js', 'Leaflet', 'SQL', 'Power BI'],
-    evidence: [{ label: 'Smart Water Zambia', href: '/work/smartwater-zambia/' }],
+    evidence: [{ label: 'SmartWater Zambia', href: '/work/smartwater-zambia/' }],
   },
   {
     id: 'connected-systems',
@@ -118,7 +118,7 @@ export const services: ServiceItem[] = [
     ],
     stack: ['ESP32', 'MikroTik RouterOS', 'LAN'],
     evidence: [
-      { label: 'Smart Water Zambia', href: '/work/smartwater-zambia/' },
+      { label: 'SmartWater Zambia', href: '/work/smartwater-zambia/' },
       { label: 'SubTrack BH', href: '/work/subtrack-bh/' },
     ],
   },
