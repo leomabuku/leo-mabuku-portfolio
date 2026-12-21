@@ -13,11 +13,12 @@ const {
   nodeSchema,
   type = 'website',
   robots = 'index,follow',
+  canonicalPath,
 } = Astro.props;
 const sourceCommit = process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA || '';
 const path = Astro.url.pathname;
 const nav = [['/work/', 'Work'], ['/tongalang/', 'TongaLang'], ['/about/', 'About'], ['/playground/', 'Playground'], ['/resume/', 'Resume'], ['/notes/', 'Notes'], ['/contact/', 'Contact']];
-const canonical = new URL(Astro.url.pathname, Astro.site);
+const canonical = new URL(canonicalPath ?? Astro.url.pathname, Astro.site);
 const socialImage = new URL(image, Astro.site);
 const cfAnalyticsToken = import.meta.env.PUBLIC_CF_ANALYTICS_TOKEN?.trim();
 const websiteSchema = path === '/' ? {

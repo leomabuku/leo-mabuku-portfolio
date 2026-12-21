@@ -31,6 +31,8 @@ export interface TrackEnv {
   GITHUB_TOKEN?: string;
   /** Optional extra salt; falls back to a constant so hashes still rotate daily. */
   VISIT_SALT?: string;
+  /** Optional exact preview origin, when a deployment uses one. */
+  PUBLIC_SITE_ORIGIN?: string;
 }
 
 interface CFDatum {
@@ -41,7 +43,7 @@ interface CFDatum {
   asn?: number;
 }
 
-const ALLOWED_ORIGIN_SUFFIXES = ['leomabuku.me', 'pages.dev'];
+const ALLOWED_HOSTS = new Set(['leomabuku.me', 'www.leomabuku.me', 'leo-mabuku.pages.dev']);
 const MAX_PATH = 200;
 
 function jsonResponse(data: unknown, status = 200): Response {
@@ -51,12 +53,17 @@ function jsonResponse(data: unknown, status = 200): Response {
   });
 }
 
-function sameSite(request: Request): boolean {
+function sameSite(request: Request, env: TrackEnv): boolean {
   const origin = request.headers.get('origin');
   if (!origin) return true; // same-origin navigations may omit it
   try {
-    const host = new URL(origin).hostname;
-    return ALLOWED_ORIGIN_SUFFIXES.some((suffix) => host === suffix || host.endsWith(`.${suffix}`));
+    const host = new URL(origin).hostname.toLowerCase();
+    const configured = env.PUBLIC_SITE_ORIGIN?.trim()
+      ? new URL(env.PUBLIC_SITE_ORIGIN).hostname.toLowerCase()
+      : null;
+    // Do not trust every *.pages.dev host: another project can control a
+    // lookalike hostname. Previews can be allowlisted explicitly by origin.
+    return ALLOWED_HOSTS.has(host) || host === configured;
   } catch {
     return false;
   }
@@ -111,7 +118,7 @@ async function visitorHash(request: Request, day: string, salt: string): Promise
 }
 
 export const onRequestPost: PagesFunction<TrackEnv> = async ({ request, env }) => {
-  if (!sameSite(request)) return jsonResponse({ ok: false, error: 'forbidden_origin' }, 403);
+  if (!sameSite(request, env)) return jsonResponse({ ok: false, error: 'forbidden_origin' }, 403);
   if (!env.STUDIO_DB) return jsonResponse({ ok: true, stored: false });
 
   let body: {

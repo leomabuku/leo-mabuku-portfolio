@@ -128,14 +128,15 @@ describe('POST /api/studio/schema', () => {
 
 describe('GET /api/studio/schema', () => {
   it('reports which tables exist', async () => {
-    const { db } = fakeDb(['studio_messages', 'studio_audit_logs']);
+    const { db } = fakeDb(['studio_messages', 'studio_audit_logs', 'health_samples']);
     const res = await onRequestGet({
       request: new Request('https://leomabuku.me/api/studio/schema', { headers: { cookie: await cookie() } }),
       env: { STUDIO_SESSION_SECRET: SECRET, STUDIO_DB: db } as never,
     } as never);
 
     const data = (await res.json()) as { tables: string[]; expected: string[] };
-    expect(data.tables).toEqual(['studio_messages', 'studio_audit_logs']);
+    expect(data.tables).toEqual(['studio_messages', 'studio_audit_logs', 'health_samples']);
     expect(data.expected).toContain('visit_events');
+    expect(data.expected).toContain('health_samples');
   });
 });

@@ -1,8 +1,8 @@
 import { validateHomeHero } from '../../../../src/lib/home-hero';
-import type { StudioEnv } from '../_lib/session';
-import { guardMutation, jsonResponse, verifySession, writeAuditLog } from '../_lib/session';
+import type { StudioEnv, StudioSession } from '../_lib/session';
+import { guardMutation, jsonResponse, writeAuditLog } from '../_lib/session';
 import { createRelease, recordRevision, stampRevisionCommit, updateRelease } from '../_lib/history';
-import { articlePathForSlug, articleSlugFromPath, validateArticle } from '../_lib/articles';
+import { articleSlugFromPath, validateArticle } from '../_lib/articles';
 
 /**
  * PUT /api/studio/site/save
@@ -20,15 +20,16 @@ import { articlePathForSlug, articleSlugFromPath, validateArticle } from '../_li
  * page whose address does not match its own name.
  */
 
-interface SaveEnv extends StudioEnv {
+export interface SaveEnv extends StudioEnv {
   GITHUB_TOKEN?: string;
 }
 
 const REPO = 'leomabuku/leo-mabuku-portfolio';
+export const PROFILE_PATH = 'portfolio-site/src/data/profile.json';
 
 /** Only data files that the editor understands may be written. */
 const WRITABLE: Record<string, string> = {
-  'portfolio-site/src/data/profile.json': 'object',
+  [PROFILE_PATH]: 'object',
   'portfolio-site/src/data/hero.json': 'object',
   'portfolio-site/src/data/experience.json': 'array',
   'portfolio-site/src/data/education.json': 'array',
@@ -39,6 +40,19 @@ const WRITABLE: Record<string, string> = {
 };
 
 const MAX_BYTES = 220_000;
+
+interface SaveBody {
+  path?: unknown;
+  content?: unknown;
+  message?: unknown;
+}
+
+interface PublishOptions {
+  /** Merge a legacy partial profile update after reading the current record. */
+  mergeProfile?: boolean;
+  /** Preserve the legacy endpoint's existing audit event name. */
+  auditAction?: string;
+}
 
 /**
  * Decodes the base64 body the Contents API returns.
@@ -65,6 +79,10 @@ function toBase64(text: string): string {
   let binary = '';
   for (const b of bytes) binary += String.fromCharCode(b);
   return btoa(binary);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
 }
 
 /** Rejects edits that would break the site build. */
@@ -127,32 +145,40 @@ function validate(path: string, content: unknown): { ok: true; text: string } | 
   return { ok: true, text };
 }
 
-export const onRequestPut: PagesFunction<SaveEnv> = async ({ request, env }) => {
-  const guard = await guardMutation(request, env);
-  if (!guard.ok) return guard.response;
-  const session = guard.session;
+function invalidContent(issue: string): Response {
+  return jsonResponse({ ok: false, error: 'invalid_content', message: issue }, 400);
+}
 
-  let body: { path?: unknown; content?: unknown; message?: unknown };
-  try {
-    body = (await request.json()) as { path?: unknown; content?: unknown; message?: unknown };
-  } catch {
-    return jsonResponse({ ok: false, error: 'invalid_json' }, 400);
-  }
-
+/**
+ * The shared publishing implementation. Both the Site Editor and the legacy
+ * profile adapter call this function after their own authentication guard.
+ */
+async function publishContent(
+  env: SaveEnv,
+  session: StudioSession,
+  body: SaveBody,
+  options: PublishOptions = {}
+): Promise<Response> {
   // Validate first: a refused path or broken record should say so even when the
   // token is missing, otherwise every failure looks like a configuration problem.
   const path = typeof body.path === 'string' ? body.path.replace(/^\.?\//, '') : '';
+  const mergeProfile = options.mergeProfile === true && path === PROFILE_PATH;
 
   // Two kinds of file can be published: a section of the site, and an article.
   const articleSlug = articleSlugFromPath(path);
-  let text: string;
+  let text: string | null = null;
+  let mergedProfile: Record<string, unknown> | null = null;
   if (articleSlug !== null) {
     const checked = validateArticle(body.content, articleSlug);
-    if (checked.ok === false) return jsonResponse({ ok: false, error: 'invalid_content', message: checked.issue }, 400);
+    if (checked.ok === false) return invalidContent(checked.issue);
     text = checked.text;
+  } else if (mergeProfile) {
+    if (!isRecord(body.content)) return invalidContent('Profile updates must be a single record.');
+    // The complete current record is merged after GitHub returns it below. A
+    // partial legacy update is not a valid standalone profile document.
   } else {
     const checked = validate(path, body.content);
-    if (checked.ok === false) return jsonResponse({ ok: false, error: 'invalid_content', message: checked.issue }, 400);
+    if (checked.ok === false) return invalidContent(checked.issue);
     text = checked.text;
   }
 
@@ -207,6 +233,40 @@ export const onRequestPut: PagesFunction<SaveEnv> = async ({ request, env }) => 
    */
   const previous = creating ? '' : decodeContents(current);
 
+  if (mergeProfile) {
+    if (!previous) {
+      return jsonResponse(
+        { ok: false, error: 'github_content_missing', message: 'The current profile could not be read; nothing was published.' },
+        502
+      );
+    }
+    let currentProfile: unknown;
+    try {
+      currentProfile = JSON.parse(previous);
+    } catch {
+      return jsonResponse(
+        { ok: false, error: 'github_content_invalid', message: 'The current profile is not valid JSON; nothing was published.' },
+        502
+      );
+    }
+    if (!isRecord(currentProfile)) {
+      return jsonResponse(
+        { ok: false, error: 'github_content_invalid', message: 'The current profile is not a record; nothing was published.' },
+        502
+      );
+    }
+    // Use the same response as the SHA for both the merge and the revision. If
+    // another editor wins the race, GitHub rejects the SHA instead of overwriting.
+    mergedProfile = { ...currentProfile, ...body.content };
+    const checked = validate(path, mergedProfile);
+    if (checked.ok === false) return invalidContent(checked.issue);
+    text = checked.text;
+  }
+
+  if (text === null) {
+    return jsonResponse({ ok: false, error: 'invalid_content', message: 'No valid content was produced.' }, 400);
+  }
+
   const releaseId = await createRelease(env, {
     paths: [path],
     title: `${creating ? 'New article' : 'Content update'}: ${path.split('/').pop()}`,
@@ -256,9 +316,9 @@ export const onRequestPut: PagesFunction<SaveEnv> = async ({ request, env }) => 
     status: 'committed',
     statusDetail: 'Committed to master. Cloudflare is building.',
   });
-  await writeAuditLog(env, session.login, 'site.edit', path, message);
+  await writeAuditLog(env, session.login, options.auditAction ?? 'site.edit', path, message);
 
-  return jsonResponse({
+  const response: Record<string, unknown> = {
     ok: true,
     releaseId,
     revisionId,
@@ -269,5 +329,56 @@ export const onRequestPut: PagesFunction<SaveEnv> = async ({ request, env }) => 
     undoAvailable: Boolean(revisionId),
     path,
     commitUrl: commit.commit?.html_url ?? null,
-  });
+  };
+  // The legacy profile client expects the complete resulting record. It is the
+  // merged GitHub content, not the build-time import, so later edits are kept.
+  if (mergedProfile) response.profile = mergedProfile;
+  return jsonResponse(response);
+}
+
+export const onRequestPut: PagesFunction<SaveEnv> = async ({ request, env }) => {
+  const guard = await guardMutation(request, env);
+  if (!guard.ok) return guard.response;
+
+  let body: SaveBody;
+  try {
+    body = (await request.json()) as SaveBody;
+  } catch {
+    return jsonResponse({ ok: false, error: 'invalid_json' }, 400);
+  }
+  return publishContent(env, guard.session, body);
 };
+
+/**
+ * Compatibility adapter for the old profile endpoint. It accepts the same four
+ * partial fields, then uses the exact Site Editor validation, SHA conflict
+ * check, release, revision and GitHub commit path. No second publisher lives in
+ * profile.ts.
+ */
+export async function saveProfileUpdates(request: Request, env: SaveEnv): Promise<Response> {
+  const guard = await guardMutation(request, env);
+  if (!guard.ok) return guard.response;
+
+  let updates: unknown;
+  try {
+    updates = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: 'invalid_json' }, 400);
+  }
+  if (!isRecord(updates)) return invalidContent('Profile updates must be a single record.');
+
+  const content: Record<string, unknown> = {};
+  for (const key of ['status', 'location', 'email', 'tagline'] as const) {
+    if (typeof updates[key] === 'string') content[key] = updates[key].trim();
+  }
+  return publishContent(
+    env,
+    guard.session,
+    {
+      path: PROFILE_PATH,
+      content,
+      message: 'Update site profile from Leo Studio',
+    },
+    { mergeProfile: true, auditAction: 'profile.publish' }
+  );
+}

@@ -28,6 +28,7 @@ const TABLES = [
   'content_releases',
   'studio_state',
   'studio_mobile_tokens',
+  'health_samples',
 ];
 
 export const onRequestGet: PagesFunction<SchemaEnv> = async ({ request, env }) => {

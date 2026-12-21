@@ -2,39 +2,12 @@ import type { StudioEnv } from '../_lib/session';
 import { createSessionCookie, parseCookies, writeAuditLog } from '../_lib/session';
 import { timingSafeEqual } from '../_lib/security';
 import { issueToken } from '../_lib/mobile';
-
-const MAX_ATTEMPTS = 20;
-const WINDOW_MINUTES = 10;
-
-/**
- * Counts recent sign-in attempts from this client.
- *
- * Throttling exists because the OAuth callback is a public endpoint that spends
- * a real GitHub API call and writes audit rows. Without a limit, anyone can make
- * the Studio do that repeatedly. The counter lives in the audit table rather than
- * a new table: it is already there, already indexed by time, and costs nothing.
- *
- * A database problem must never block a legitimate sign-in, so any failure here
- * is treated as "no attempts recorded".
- */
-async function recentAttempts(env: StudioEnv, clientId: string): Promise<number> {
-  if (!env.STUDIO_DB) return 0;
-  try {
-    const row = await env.STUDIO_DB.prepare(
-      "SELECT COUNT(*) AS n FROM studio_audit_logs WHERE action = 'auth.attempt' AND target = ? " +
-        "AND created_at >= datetime('now', ?)"
-    )
-      .bind(clientId, `-${WINDOW_MINUTES} minutes`)
-      .first<{ n: number }>();
-    return Number(row?.n ?? 0);
-  } catch {
-    return 0;
-  }
-}
-
-async function recordAttempt(env: StudioEnv, clientId: string, detail: string): Promise<void> {
-  await writeAuditLog(env, 'anonymous', 'auth.attempt', clientId, detail);
-}
+import {
+  authClientKey,
+  MAX_AUTH_ATTEMPTS,
+  recentAuthAttempts,
+  recordAuthAttempt,
+} from '../_lib/auth-rate-limit';
 
 export const onRequestGet: PagesFunction<StudioEnv> = async ({ request, env }) => {
   const url = new URL(request.url);
@@ -43,17 +16,17 @@ export const onRequestGet: PagesFunction<StudioEnv> = async ({ request, env }) =
   const state = url.searchParams.get('state');
   const cookies = parseCookies(request.headers.get('cookie'));
 
-  const clientKey = request.headers.get('cf-connecting-ip') ?? request.headers.get('x-forwarded-for') ?? 'unknown';
+  const clientKey = await authClientKey(request, env);
 
   if (!code || !state || !cookies.studio_oauth_state || !timingSafeEqual(state, cookies.studio_oauth_state)) {
-    await recordAttempt(env, clientKey, 'state mismatch');
+    await recordAuthAttempt(env, clientKey, 'state mismatch');
     return Response.redirect(`${url.origin}/studio/?error=oauth_state`, 302);
   }
 
-  if ((await recentAttempts(env, clientKey)) >= MAX_ATTEMPTS) {
+  if ((await recentAuthAttempts(env, clientKey)) >= MAX_AUTH_ATTEMPTS) {
     return Response.redirect(`${url.origin}/studio/?error=rate_limited`, 302);
   }
-  await recordAttempt(env, clientKey, 'callback received');
+  await recordAuthAttempt(env, clientKey, 'callback received');
 
   const clientId = env.GITHUB_CLIENT_ID?.trim();
   const clientSecret = env.GITHUB_CLIENT_SECRET?.trim();
@@ -109,27 +82,32 @@ export const onRequestGet: PagesFunction<StudioEnv> = async ({ request, env }) =
     return Response.redirect(`${url.origin}/studio/?error=unauthorized`, 302);
   }
 
-  // The phone flow marks its state with a `mobile:` prefix. The prefix is covered
-  // by the state signature comparison above, so it cannot be forged by editing
-  // the URL alone.
+  // The phone flow marks its state with a `mobile:` prefix. Consume the server-side
+  // record atomically: a missing, malformed or expired record must never result in
+  // a token merely because the browser completed a GitHub OAuth exchange.
   if (state.startsWith('mobile:')) {
     const tokenState = state.slice('mobile:'.length);
     let label = 'Android app';
-    if (env.STUDIO_DB) {
-      try {
-        const row = await env.STUDIO_DB.prepare('SELECT value FROM studio_state WHERE key = ?')
-          .bind(`mobile_state:${tokenState}`)
-          .first<{ value: string }>();
-        if (row) {
-          label = (JSON.parse(row.value) as { label?: string }).label ?? label;
-          // One use only.
-          await env.STUDIO_DB.prepare('DELETE FROM studio_state WHERE key = ?')
-            .bind(`mobile_state:${tokenState}`)
-            .run();
-        }
-      } catch {
-        /* falls back to a default label; not worth failing the sign-in */
+    if (!env.STUDIO_DB) {
+      return Response.redirect(`${url.origin}/studio/?error=not_configured`, 302);
+    }
+    try {
+      const row = await env.STUDIO_DB.prepare('DELETE FROM studio_state WHERE key = ? RETURNING value')
+        .bind(`mobile_state:${tokenState}`)
+        .first<{ value: string }>();
+      if (!row) return Response.redirect(`${url.origin}/studio/?error=oauth_state`, 302);
+      const record = JSON.parse(row.value) as { label?: unknown; at?: unknown };
+      const now = Math.floor(Date.now() / 1000);
+      if (
+        typeof record.at !== 'number' ||
+        record.at > now + 60 ||
+        now - record.at > 600
+      ) {
+        return Response.redirect(`${url.origin}/studio/?error=oauth_state`, 302);
       }
+      if (typeof record.label === 'string' && record.label.trim()) label = record.label.trim().slice(0, 60);
+    } catch {
+      return Response.redirect(`${url.origin}/studio/?error=oauth_state`, 302);
     }
 
     const issued = await issueToken(

@@ -2,8 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
 import { webSearch } from '../functions/api/studio/ai/_search';
 import { readWebPage, reserveWebCall } from '../functions/api/studio/ai/_web-providers';
-import { freeCandidate, expiryDate, refreshRegistry, registryEnv, REGISTRY_KEY, type RegistrySnapshot } from '../functions/api/studio/ai/_registry';
-import { modelChain, modelUnavailable, configForPick, completeChat, type AiEnv } from '../functions/api/studio/ai/_lib';
+import { discoveredSpec, freeCandidate, expiryDate, refreshRegistry, registryEnv, REGISTRY_KEY, type RegistrySnapshot } from '../functions/api/studio/ai/_registry';
+import { modelChain, modelUnavailable, configForPick, completeChat, readQuota, type AiEnv } from '../functions/api/studio/ai/_lib';
+import { readProviderTelemetry } from '../functions/api/studio/ai/_telemetry';
 import { putState, getState } from '../functions/api/studio/ai/_memory';
 function env(): AiEnv {
   const sqlite = new DatabaseSync(':memory:'); sqlite.exec('CREATE TABLE studio_state (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT)');
@@ -101,6 +102,22 @@ describe('official model discovery and retirement', () => {
     expect(await refreshRegistry(e)).toMatchObject({ activated: 1, candidates: 1 });
     const effective = await registryEnv(e); const spec = modelChain(effective).find(m => m.model === 'test/new-model:free');
     expect(spec?.baseUrl).toBe('https://openrouter.ai/api/v1'); expect(configForPick(effective, spec!.id)?.model).toBe('test/new-model:free');
+  });
+  it('records discovery probe diagnostics without consuming local model quota', async () => {
+    const store = new Map<string, string>();
+    const cache = {
+      get: async (key: string) => store.get(key) ?? null,
+      put: async (key: string, value: string) => { store.set(key, value); },
+    };
+    const e = { ...env(), OPENROUTER_API_KEY: 'o', AI_MODEL_DISCOVERY: 'true', STUDIO_CACHE: cache };
+    vi.stubGlobal('fetch', vi.fn(async (url) => String(url).includes('/models?')
+      ? Response.json({ data: [row()] })
+      : Response.json({ choices: [{ message: { content: '{"reply":"ready","changes":[]}' } }] })
+    ));
+    expect(await refreshRegistry(e)).toMatchObject({ activated: 1, candidates: 1 });
+    const model = discoveredSpec(freeCandidate(row())!);
+    expect((await readQuota(e, model)).used).toBe(0);
+    expect(await readProviderTelemetry(e, model)).toMatchObject({ attempts: 1, successfulAttempts: 1, failedAttempts: 0 });
   });
   it('preserves the previous snapshot on catalogue throttling', async () => {
     const e = { ...env(), OPENROUTER_API_KEY: 'o' }; const old = snapshot({ checkedAt: '2026-01-01', blocked: ['known/expired:free'] }); await putState(e, REGISTRY_KEY, old);

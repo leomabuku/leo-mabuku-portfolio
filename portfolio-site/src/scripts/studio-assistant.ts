@@ -33,6 +33,13 @@ interface ModelOption {
   /** Day unless the provider caps per calendar month (Cohere's trial key). */
   quotaWindow?: 'day' | 'month';
   exhausted: boolean;
+  providerAttempts?: number;
+  failedAttempts?: number;
+  successfulAttempts?: number;
+  averageLatencyMs?: number | null;
+  telemetryAvailable?: boolean;
+  lastProviderError?: string | null;
+  lastProviderErrorAt?: string | null;
 }
 
 /** A file Leo attached to a message: an image to look at, or text to read. */
@@ -485,7 +492,11 @@ export function createAssistant(): AssistantHandle {
     const target = container.querySelector<HTMLElement>('[data-map-status]');
     if (target) target.textContent = 'Reading the file list and source from GitHub… this takes a moment.';
     try {
-      const res = await fetch('/api/studio/repo-map', { method: 'POST' });
+      const res = await fetch('/api/studio/repo-map', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
       const data = (await res.json().catch(() => null)) as { ok?: boolean; message?: string; read?: number } | null;
       if (!res.ok || !data?.ok) {
         if (target) target.textContent = data?.message || 'The map could not be built.';
@@ -1007,11 +1018,19 @@ export function createAssistant(): AssistantHandle {
         const pct =
           active.dailyQuota === null ? null : Math.min(100, Math.round((active.used / Math.max(1, active.dailyQuota)) * 100));
         const failure = failed[active.id];
+        const providerAttempts = active.providerAttempts ?? 0;
+        const failedAttempts = active.failedAttempts ?? 0;
+        const averageLatency = active.averageLatencyMs;
+        const diagnostics = providerAttempts > 0
+          ? ` · ${failedAttempts} failed of ${providerAttempts} local provider attempts${
+              averageLatency !== null && averageLatency !== undefined ? ` · avg ${averageLatency} ms` : ''
+            }`
+          : '';
         meter.innerHTML = `
           <span class="studio-quota-bar" aria-hidden="true"><span style="width:${pct ?? 0}%"></span></span>
           <span>${escapeHtml(active.label)} · ${escapeHtml(quotaLabel(active))}${
             pct !== null ? ` · ${pct}% of the local ${active.quotaWindow === 'month' ? 'monthly' : 'daily'} call allowance used` : ''
-          }</span>
+          }${escapeHtml(diagnostics)}</span>
           ${
             failure
               ? `<span class="studio-quota-error">Last attempt failed: ${escapeHtml(failure.reason.slice(0, 160))}. Auto mode skips it.</span>`

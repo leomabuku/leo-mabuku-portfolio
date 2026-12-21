@@ -1,5 +1,6 @@
 import { createCleanupRegistry, type CleanupRegistry } from "./lifecycle";
 import { destroyContactForm, initializeContactForm } from "./contact-form";
+import { destroyCopyEmail, initializeCopyEmail } from "./copy-email";
 import { destroyHeroLab, initializeHeroLab } from "./hero-lab";
 import { destroyLightbox, initializeLightbox } from "./lightbox";
 import {
@@ -12,6 +13,7 @@ export function destroyExperience() {
   destroyHeroLab();
   destroyLightbox();
   destroyContactForm();
+  destroyCopyEmail();
   registry?.run();
   registry = undefined;
 }
@@ -23,6 +25,7 @@ export function initExperience() {
   initializeHeroLab();
   initializeLightbox();
   initializeContactForm();
+  initializeCopyEmail();
   const controller = new AbortController();
   registry.add(() => controller.abort());
   const listen = (el: EventTarget, event: string, handler: EventListener) =>

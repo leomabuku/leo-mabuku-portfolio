@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 430" role="img" aria-labelledby="subtitle description">
+  <title id="subtitle">SubTrack BH documented architecture</title>
+  <desc id="description">A flow from subscriber payment and webhook through the SubTrack BH Android app and automated provisioning to the MikroTik RouterOS API. This is an architecture illustration, not an interface screenshot, and contains no subscriber data.</desc>
+  <style>
+    svg {
+      --diagram-bg: #080e1c;
+      --diagram-panel: #101c30;
+      --diagram-line: #2b3b55;
+      --diagram-text: #e8edf5;
+      --diagram-muted: #a9b7ca;
+      --diagram-accent: #65e5e0;
+      --diagram-gold: #dfbf80;
+    }
+    @media (prefers-color-scheme: light) {
+      svg {
+        --diagram-bg: #f7fafc;
+        --diagram-panel: #ffffff;
+        --diagram-line: #c7d2e0;
+        --diagram-text: #14243a;
+        --diagram-muted: #425466;
+        --diagram-accent: #007c78;
+        --diagram-gold: #7a4b00;
+      }
+    }
+    [fill="#080e1c"] { fill: var(--diagram-bg); }
+    [fill="#101c30"] { fill: var(--diagram-panel); }
+    [fill="#e8edf5"] { fill: var(--diagram-text); }
+    [fill="#a9b7ca"] { fill: var(--diagram-muted); }
+    [fill="#65e5e0"] { fill: var(--diagram-accent); }
+    [fill="#dfbf80"] { fill: var(--diagram-gold); }
+    [stroke="#2b3b55"] { stroke: var(--diagram-line); }
+    [stroke="#65e5e0"] { stroke: var(--diagram-accent); }
+  </style>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#65e5e0" />
+    </marker>
+  </defs>
+  <rect width="1200" height="430" rx="20" fill="#080e1c" />
+  <rect x="1" y="1" width="1198" height="428" rx="19" fill="none" stroke="#2b3b55" stroke-width="2" />
+  <text x="50" y="58" fill="#65e5e0" font-family="system-ui, sans-serif" font-size="18" font-weight="700" letter-spacing="2">SUBTRACK BH · DOCUMENTED WORKFLOW</text>
+  <text x="50" y="88" fill="#a9b7ca" font-family="system-ui, sans-serif" font-size="16">Architecture illustration · no subscriber data</text>
+
+  <g font-family="system-ui, sans-serif">
+    <rect x="50" y="130" width="245" height="170" rx="14" fill="#101c30" stroke="#2b3b55" stroke-width="2" />
+    <circle cx="82" cy="164" r="10" fill="#dfbf80" />
+    <text x="105" y="171" fill="#e8edf5" font-size="17" font-weight="700">Subscriber payment</text>
+    <text x="72" y="215" fill="#a9b7ca" font-size="18">Webhook</text>
+    <text x="72" y="250" fill="#65e5e0" font-size="16">Verified payment event</text>
+
+    <rect x="335" y="130" width="245" height="170" rx="14" fill="#101c30" stroke="#2b3b55" stroke-width="2" />
+    <circle cx="367" cy="164" r="10" fill="#65e5e0" />
+    <text x="390" y="171" fill="#e8edf5" font-size="17" font-weight="700">SubTrack BH App</text>
+    <text x="357" y="215" fill="#a9b7ca" font-size="18">Kotlin · Room · Firebase</text>
+    <text x="357" y="250" fill="#65e5e0" font-size="16">Subscription records</text>
+
+    <rect x="620" y="130" width="245" height="170" rx="14" fill="#101c30" stroke="#2b3b55" stroke-width="2" />
+    <circle cx="652" cy="164" r="10" fill="#dfbf80" />
+    <text x="675" y="171" fill="#e8edf5" font-size="17" font-weight="700">Automated provisioning</text>
+    <text x="642" y="215" fill="#a9b7ca" font-size="18">Expiry &amp; access rules</text>
+    <text x="642" y="250" fill="#65e5e0" font-size="16">Provision or suspend</text>
+
+    <rect x="905" y="130" width="245" height="170" rx="14" fill="#101c30" stroke="#2b3b55" stroke-width="2" />
+    <circle cx="937" cy="164" r="10" fill="#65e5e0" />
+    <text x="960" y="171" fill="#e8edf5" font-size="17" font-weight="700">MikroTik RouterOS</text>
+    <text x="927" y="215" fill="#a9b7ca" font-size="18">RouterOS API</text>
+    <text x="927" y="250" fill="#65e5e0" font-size="16">Bandwidth &amp; access</text>
+  </g>
+
+  <g stroke="#65e5e0" stroke-width="3" fill="none" marker-end="url(#arrow)">
+    <path d="M295 215 H325" />
+    <path d="M580 215 H610" />
+    <path d="M865 215 H895" />
+  </g>
+  <text x="50" y="365" fill="#a9b7ca" font-family="system-ui, sans-serif" font-size="16">Documented flow; not an interface screenshot.</text>
+  <text x="50" y="395" fill="#dfbf80" font-family="system-ui, sans-serif" font-size="16">Payment verification → subscription state → router automation</text>
+</svg>

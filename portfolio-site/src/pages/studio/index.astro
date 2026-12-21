@@ -5,13 +5,16 @@ import '@fontsource/dm-sans/latin-600.css';
 import '@fontsource/cormorant-garamond/latin-600.css';
 import '@phosphor-icons/web/regular';
 import '../../styles/studio.css';
+const canonical = new URL('/studio/', Astro.site).toString();
 ---
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="robots" content="noindex, nofollow" />
+    <meta name="description" content="Leo Studio is Leo Mabuku’s portfolio management workspace." />
+    <meta name="robots" content="index,follow" />
+    <link rel="canonical" href={canonical} />
     <link rel="icon" href="/icons/leo-studio-favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="apple-touch-icon" href="/icons/leo-studio-apple-180.png" />
     <link rel="manifest" href="/studio.webmanifest" />

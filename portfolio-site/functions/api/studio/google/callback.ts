@@ -43,14 +43,13 @@ function redirectTo(origin: string, service: string, outcome: string): Response 
   target.searchParams.set('section', 'analytics');
   target.searchParams.set('google', outcome);
   target.searchParams.set('service', service);
-  return new Response(null, {
-    status: 302,
-    headers: {
-      Location: target.toString(),
-      // The state cookie is single-use.
-      'Set-Cookie': `${STATE_COOKIE}=; Path=/api/studio/google; HttpOnly; SameSite=Lax; Max-Age=0`,
-    },
-  });
+  const secure = new URL(origin).protocol === 'https:' ? '; Secure' : '';
+  const headers = new Headers({ Location: target.toString() });
+  // Both cookies are single-use. Clear both with the same Secure attribute used
+  // when they were set, or a stale service selection can survive the callback.
+  headers.append('Set-Cookie', `${STATE_COOKIE}=; Path=/api/studio/google; HttpOnly; SameSite=Lax; Max-Age=0${secure}`);
+  headers.append('Set-Cookie', `${SERVICE_COOKIE}=; Path=/api/studio/google; HttpOnly; SameSite=Lax; Max-Age=0${secure}`);
+  return new Response(null, { status: 302, headers });
 }
 
 export async function onRequestGet(context: { request: Request; env: StudioEnv }): Promise<Response> {

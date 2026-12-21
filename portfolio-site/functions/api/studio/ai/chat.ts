@@ -9,13 +9,12 @@ import { listMemory, memoryPrompt, readChat, saveTurn, validId, putState, memory
 import type { AiEnv } from './_lib';
 import {
   validateProposal,
-  bumpQuota,
   chainForTask,
   classifyTask,
   wantsWebSearch,
   type ChatImage,
   type TaskProfile,
-  completeChat,
+  completeChatWithTelemetry,
   configForPick,
   findAiBinding,
   isRecoverable,
@@ -33,6 +32,7 @@ import { searchContext, webSearch } from './_search';
 import { describeInvestigation, evidencePrompt, investigate, wantsAnalytics, windowFor } from './_investigate';
 import { isMode, modeAllowsChanges, modeMismatch, modeRules, MODES, resolveMode, type Mode } from './_modes';
 import { guardMutation, jsonResponse, unauthorizedMessage, verifyAnySession } from '../_lib/session';
+import { readProviderTelemetry } from './_telemetry';
 
 const MAX_TRANSCRIPT_MESSAGES = 12;
 const MAX_MESSAGE_CHARS = 12000;
@@ -133,7 +133,7 @@ export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
     available,
     models: await Promise.all(
       usableModels(env).map(async (spec) => {
-        const quota = await readQuota(env, spec);
+        const [quota, telemetry] = await Promise.all([readQuota(env, spec), readProviderTelemetry(env, spec)]);
         return {
           id: spec.id,
           label: spec.label,
@@ -145,6 +145,13 @@ export const onRequestGet: PagesFunction<AiEnv> = async ({ request, env }) => {
           dailyQuota: quota.dailyQuota,
           quotaWindow: quota.quotaWindow,
           exhausted: quota.exhausted,
+          providerAttempts: telemetry.attempts,
+          failedAttempts: telemetry.failedAttempts,
+          successfulAttempts: telemetry.successfulAttempts,
+          averageLatencyMs: telemetry.averageLatencyMs,
+          telemetryAvailable: telemetry.available,
+          lastProviderError: telemetry.lastError,
+          lastProviderErrorAt: telemetry.lastErrorAt,
           expiresAt: spec.expiresAt ?? env.AI_REGISTRY_EXPIRATIONS?.[spec.model],
         };
       })
@@ -418,8 +425,16 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
       for (let round = 0; round < 3; round++) {
         if (Date.now() >= deadline - 1000) return { ok: false as const, error: 'timeout: response budget reached', hint: 'Retry with a narrower question. No paid fallback was used.' };
         if (Math.ceil((system.length + extra.length) / 4) + task.approxTokens - Math.ceil(system.length / 4) + 6000 > (spec.context ?? 128000)) return { ok: false as const, error: 'bad_model_output: additional evidence exceeds model context' };
-        const result = await completeChat(config, system + (modeAllowsChanges(mode) ? taskInstruction(task) : '\nAnswer in the chosen read-only mode, with no file changes.') + extra, cleaned, images, Math.min(30000, deadline - Date.now()));
-        await bumpQuota(env, spec);
+        const result = await completeChatWithTelemetry(
+          env,
+          config,
+          spec,
+          system + (modeAllowsChanges(mode) ? taskInstruction(task) : '\nAnswer in the chosen read-only mode, with no file changes.') + extra,
+          cleaned,
+          images,
+          Math.min(30000, deadline - Date.now()),
+          { quota: 'all' }
+        );
         if (!result.ok) return result;
         const value = parseModelJson(result.text);
         if (!value) return { ok: false as const, error: 'bad_model_output: invalid JSON', hint: 'Trying another eligible model.' };
@@ -466,6 +481,7 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
             ? 'Every free model has used its daily allowance. It resets at midnight UTC, or add another provider key.'
             : 'Check the keys in Cloudflare Pages, or try again in a moment.'),
         attempts: outcome.attempts,
+        telemetry: outcome.telemetry,
       },
       502
     );
@@ -529,6 +545,7 @@ export const onRequestPost: PagesFunction<AiEnv> = async ({ request, env }) => {
     provider: chosen.provider,
     model: chosen.model,
     label: chosen.label ?? chosen.model,
+    telemetry: outcome.telemetry,
     fellBack: outcome.attempts.length > 0,
     task: { kind: task.kind, label: task.label },
     sessionId, historySaved, artifacts, learnedPreference,

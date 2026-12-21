@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 750" role="img" aria-labelledby="title description">
+  <title id="title">LifeHarmonyTracker editorial project overview</title>
+  <desc id="description">An abstract overview of calendar, focus, finances, screen time, notifications and the supporting API. This is editorial artwork, not an interface screenshot, and contains no simulated application data.</desc>
+  <rect width="1200" height="750" rx="20" fill="#080e1c" />
+  <rect x="1" y="1" width="1198" height="748" rx="19" fill="none" stroke="#2b3b55" stroke-width="2" />
+  <text x="64" y="70" fill="#65e5e0" font-family="system-ui, sans-serif" font-size="18" font-weight="700" letter-spacing="2">PROJECT OVERVIEW · NOT A SCREENSHOT</text>
+  <text x="64" y="145" fill="#e8edf5" font-family="system-ui, sans-serif" font-size="54" font-weight="700">LifeHarmonyTracker</text>
+  <text x="64" y="190" fill="#a9b7ca" font-family="system-ui, sans-serif" font-size="23">A prototype for connected everyday routines.</text>
+
+  <g font-family="system-ui, sans-serif">
+    <rect x="64" y="250" width="330" height="180" rx="16" fill="#101c30" stroke="#2b3b55" stroke-width="2" />
+    <text x="94" y="300" fill="#dfbf80" font-size="23" font-weight="700">Calendar</text>
+    <rect x="100" y="335" width="55" height="45" rx="5" fill="none" stroke="#65e5e0" stroke-width="3" />
+    <rect x="175" y="335" width="55" height="45" rx="5" fill="none" stroke="#65e5e0" stroke-width="3" />
+    <rect x="250" y="335" width="55" height="45" rx="5" fill="none" stroke="#65e5e0" stroke-width="3" />
+    <path d="M100 395 H305" stroke="#2b3b55" stroke-width="3" />
+
+    <rect x="435" y="250" width="330" height="180" rx="16" fill="#101c30" stroke="#2b3b55" stroke-width="2" />
+    <text x="465" y="300" fill="#dfbf80" font-size="23" font-weight="700">Focus</text>
+    <circle cx="600" cy="365" r="48" fill="none" stroke="#2b3b55" stroke-width="10" />
+    <path d="M600 317 A48 48 0 0 1 648 365" fill="none" stroke="#65e5e0" stroke-width="10" stroke-linecap="round" />
+
+    <rect x="806" y="250" width="330" height="180" rx="16" fill="#101c30" stroke="#2b3b55" stroke-width="2" />
+    <text x="836" y="300" fill="#dfbf80" font-size="23" font-weight="700">Finances</text>
+    <path d="M850 375 L910 345 L970 365 L1030 325 L1090 350" fill="none" stroke="#65e5e0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+
+    <rect x="64" y="470" width="510" height="180" rx="16" fill="#101c30" stroke="#2b3b55" stroke-width="2" />
+    <text x="94" y="518" fill="#dfbf80" font-size="23" font-weight="700">Screen time</text>
+    <path d="M110 580 H520" stroke="#2b3b55" stroke-width="12" stroke-linecap="round" />
+    <path d="M110 580 H260 M300 580 H420 M460 580 H520" stroke="#65e5e0" stroke-width="12" stroke-linecap="round" />
+
+    <rect x="626" y="470" width="510" height="180" rx="16" fill="#101c30" stroke="#2b3b55" stroke-width="2" />
+    <text x="656" y="518" fill="#dfbf80" font-size="23" font-weight="700">Notifications &amp; API</text>
+    <rect x="690" y="550" width="180" height="62" rx="10" fill="none" stroke="#65e5e0" stroke-width="3" />
+    <path d="M920 580 H1080 M1040 550 L1080 580 L1040 610" fill="none" stroke="#dfbf80" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+  <text x="64" y="705" fill="#a9b7ca" font-family="system-ui, sans-serif" font-size="18">React Native · Flask · SQLAlchemy · prototype</text>
+</svg>

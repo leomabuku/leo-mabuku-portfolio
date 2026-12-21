@@ -65,6 +65,12 @@ function fakeDb() {
           const row = tokens.get(String(runner.args[0]));
           return row ?? null;
         }
+        if (q.startsWith('DELETE FROM studio_state') && q.includes('RETURNING')) {
+          const key = String(runner.args[0]);
+          const value = state.get(key);
+          state.delete(key);
+          return value === undefined ? null : { value };
+        }
         if (q.includes('FROM studio_state')) {
           const value = state.get(String(runner.args[0]));
           return value === undefined ? null : { value };
@@ -330,6 +336,14 @@ describe('one-time codes', () => {
     const second = await exchange(db, code);
     expect(second.status).toBe(400);
     expect(((await second.json()) as { message: string }).message).toContain('already been used');
+  });
+
+  it('allows only one of two simultaneous exchanges to consume a code', async () => {
+    const db = fakeDb();
+    const { code } = (await (await mint(db)).json()) as { code: string };
+    const responses = await Promise.all([exchange(db, code), exchange(db, code)]);
+    expect(responses.map((res) => res.status).sort()).toEqual([200, 400]);
+    expect(db.tokens.size).toBe(1);
   });
 
   it('refuses an expired code', async () => {

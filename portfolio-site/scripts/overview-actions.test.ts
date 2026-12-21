@@ -35,36 +35,39 @@ const db = (facts: {
   messages?: { total: number; unread: number };
   visits?: { views: number; visitors: number; days: number };
   unreadOld?: number;
-  openRecs?: number;
-  dueRecs?: number;
+  recommendations?: Array<{ status: string; implementedAt?: string | null; outcome?: string | null }>;
   release?: string | null;
-  drafts?: number;
   phones?: number;
   audit?: Array<{ action: string; target: string; detail: string | null; created_at: string }>;
-}) => ({
-  prepare(sql: string) {
-    const answer = () => {
-      if (sql.includes('FROM studio_messages') && sql.includes('SUM(')) {
-        return [{ total: facts.messages?.total ?? 0, unread: facts.messages?.unread ?? 0 }];
-      }
-      if (sql.includes('FROM studio_messages')) return [{ count: facts.unreadOld ?? 0 }];
-      if (sql.includes('FROM visit_events')) return [facts.visits ?? { views: 0, visitors: 0, days: 0 }];
-      if (sql.includes("status IN ('open', 'planned')")) return [{ count: facts.openRecs ?? 0 }];
-      if (sql.includes('implemented_at')) return [{ count: facts.dueRecs ?? 0 }];
-      if (sql.includes('FROM content_releases')) return facts.release ? [{ created_at: facts.release }] : [];
-      if (sql.includes('FROM content_revisions')) return [{ count: facts.drafts ?? 0 }];
-      if (sql.includes('FROM studio_mobile_tokens')) return [{ count: facts.phones ?? 0 }];
-      if (sql.includes('FROM studio_audit_logs')) return facts.audit ?? [];
-      return [];
-    };
-    const chain = {
-      bind: () => chain,
-      all: async () => ({ results: answer() }),
-      first: async () => answer()[0] ?? null,
-    };
-    return chain;
-  },
-});
+}) => {
+  const queries: string[] = [];
+  return {
+    queries,
+    prepare(sql: string) {
+      queries.push(sql);
+      const answer = () => {
+        if (sql.includes('FROM studio_messages') && sql.includes('SUM(')) {
+          return [{ total: facts.messages?.total ?? 0, unread: facts.messages?.unread ?? 0 }];
+        }
+        if (sql.includes('FROM studio_messages')) return [{ count: facts.unreadOld ?? 0 }];
+        if (sql.includes('FROM visit_events')) return [facts.visits ?? { views: 0, visitors: 0, days: 0 }];
+        if (sql.includes('FROM studio_state')) {
+          return [{ value: JSON.stringify({ items: facts.recommendations ?? [] }) }];
+        }
+        if (sql.includes('FROM content_releases')) return facts.release ? [{ created_at: facts.release }] : [];
+        if (sql.includes('FROM studio_mobile_tokens')) return [{ count: facts.phones ?? 0 }];
+        if (sql.includes('FROM studio_audit_logs')) return facts.audit ?? [];
+        return [];
+      };
+      const chain = {
+        bind: () => chain,
+        all: async () => ({ results: answer() }),
+        first: async () => answer()[0] ?? null,
+      };
+      return chain;
+    },
+  };
+};
 
 const env = (overrides: Record<string, unknown> = {}) =>
   ({ STUDIO_SESSION_SECRET: SECRET, GITHUB_TOKEN: 'token', ...overrides }) as never;
@@ -77,7 +80,7 @@ const get = async (overrides: Record<string, unknown>) =>
     } as never)
   ).json()) as {
     ok: boolean;
-    stats: { analytics: { views: number } | null; openRecommendations: number };
+    stats: { analytics: { views: number } | null; openRecommendations: number; drafts: number | null };
     actions: Array<{ id: string; severity: string; href: string }>;
     recent: unknown[];
     integrations: { kvNote?: string };
@@ -94,10 +97,29 @@ describe('the overview', () => {
   });
 
   it('asks for a shipped change to be measured, and links straight to the tab', async () => {
-    const data = await get({ STUDIO_DB: db({ dueRecs: 1 }) });
+    const implementedAt = new Date(Date.now() - 8 * 86_400_000).toISOString();
+    const data = await get({
+      STUDIO_DB: db({ recommendations: [{ status: 'implemented', implementedAt, outcome: null }] }),
+    });
     const action = data.actions.find((a) => a.id === 'recommendations_due');
     expect(action).toBeTruthy();
     expect(action?.href).toContain('tab=recommendations');
+  });
+
+  it('counts open and planned recommendations from the real state store', async () => {
+    const data = await get({
+      STUDIO_DB: db({ recommendations: [{ status: 'open' }, { status: 'planned' }, { status: 'dismissed' }] }),
+    });
+    expect(data.stats.openRecommendations).toBe(2);
+    expect(data.actions.some((action) => action.id === 'recommendations_open')).toBe(true);
+  });
+
+  it('does not query nonexistent recommendation or draft columns', async () => {
+    const database = db({});
+    const data = await get({ STUDIO_DB: database });
+    expect(data.ok).toBe(true);
+    expect(data.stats.drafts).toBeNull();
+    expect(database.queries.some((sql) => sql.includes('studio_recommendations') || sql.includes('published_at'))).toBe(false);
   });
 
   it('says nothing is waiting when nothing is, instead of inventing a task', async () => {

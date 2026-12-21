@@ -1,5 +1,4 @@
 User-agent: *
 Allow: /
 Disallow: /api/
-Disallow: /studio/
 Sitemap: https://leomabuku.me/sitemap-index.xml

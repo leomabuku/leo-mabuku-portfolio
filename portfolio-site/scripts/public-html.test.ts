@@ -34,3 +34,16 @@ describe('private install shell contracts', () => {
     const worker = readFileSync('public/sw.js','utf8'); expect(worker).toContain("['/api/', '/studio/']"); expect(worker).toContain("url.pathname === '/studio'");
   });
 });
+
+describe('public indexing configuration', () => {
+  it('allows Studio to be discovered without removing its private caching safeguards', () => {
+    const studio = readFileSync('src/pages/studio/index.astro', 'utf8');
+    expect(studio).toContain('<meta name="robots" content="index,follow" />');
+    expect(studio).toContain('rel="canonical"');
+    expect(studio).toContain('name="description"');
+    expect(readFileSync('public/robots.txt', 'utf8')).not.toContain('Disallow: /studio/');
+    expect(readFileSync('public/_headers', 'utf8')).not.toContain('X-Robots-Tag: noindex');
+    expect(readFileSync('astro.config.mjs', 'utf8')).not.toContain('studio|offline');
+    expect(readFileSync('src/pages/explore.astro', 'utf8')).toContain("['/studio/','Leo Studio']");
+  });
+});

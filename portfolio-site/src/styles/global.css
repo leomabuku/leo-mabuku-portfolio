@@ -1400,6 +1400,63 @@ main > section:first-child > .page-hero:first-child {
 .contact-list a:hover {
   background: var(--surface);
 }
+.contact-email-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+.contact-email-row .contact-email {
+  border-bottom: 0;
+}
+.copy-email-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.copy-email-button:hover,
+.copy-email-button:focus-visible,
+.copy-email-button[data-state="copied"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.copy-email-button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+.copy-email-button span {
+  flex: none;
+}
+.contact-email-helper {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.copy-email-status {
+  min-height: 1.2em;
+  margin: 0.35rem 0 0;
+  color: var(--accent);
+  font-size: 0.78rem;
+}
+.copy-email-status[data-state="error"] {
+  color: var(--danger);
+}
+@media (max-width: 520px) {
+  .contact-email-row {
+    grid-template-columns: 1fr;
+  }
+  .copy-email-button {
+    justify-self: start;
+  }
+}
 .contact-list span {
   flex: 1;
   min-width: 0;
@@ -2462,6 +2519,9 @@ h2 em {
   height: auto;
   aspect-ratio: 16 / 10;
   object-fit: contain;
+}
+.showcase-frame img.showcase-image--diagram {
+  aspect-ratio: 1200 / 430;
 }
 .showcase-figure figcaption {
   margin-top: 0.8rem;

@@ -226,4 +226,18 @@ describe('POST /api/track', () => {
     for (const event of EVENT_TYPES) expect(isEventType(event)).toBe(true);
     expect(isEventType('pageview')).toBe(false);
   });
+
+  it('rejects an unrelated pages.dev origin instead of trusting the suffix', async () => {
+    const call = send({ path: '/' }, { origin: 'https://another-project.pages.dev' });
+    const res = await call.run();
+    expect(res.status).toBe(403);
+    expect(call.rows).toHaveLength(0);
+  });
+
+  it('accepts the exact project Pages host', async () => {
+    const call = send({ path: '/' }, { origin: 'https://leo-mabuku.pages.dev' });
+    const res = await call.run();
+    expect(res.status).toBe(200);
+    expect(call.rows).toHaveLength(1);
+  });
 });
