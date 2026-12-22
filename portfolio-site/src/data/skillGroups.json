@@ -12,7 +12,22 @@
       "SQL",
       "HTML",
       "CSS"
-    ]
+    ],
+    "resume": {
+      "title": "Languages",
+      "items": [
+        "Python",
+        "Kotlin",
+        "TypeScript",
+        "JavaScript",
+        "C",
+        "C++",
+        "SQL",
+        "PHP",
+        "HTML",
+        "CSS"
+      ]
+    }
   },
   {
     "title": "Frontend & mobile",
@@ -25,7 +40,19 @@
       "Jetpack Compose",
       "Chart.js",
       "Leaflet"
-    ]
+    ],
+    "resume": {
+      "title": "Frontend & Mobile",
+      "items": [
+        "Android (Jetpack Compose, Room, WorkManager, ViewModel, XML)",
+        "React",
+        "Astro",
+        "Vite",
+        "Tailwind CSS",
+        "Chart.js",
+        "Leaflet"
+      ]
+    }
   },
   {
     "title": "Backend & data",
@@ -39,7 +66,23 @@
       "SQLAlchemy",
       "Supabase",
       "Firebase"
-    ]
+    ],
+    "resume": {
+      "title": "Backend, Cloud & Data",
+      "items": [
+        "FastAPI",
+        "Node.js",
+        "Express",
+        "REST APIs",
+        "Cloudflare Pages/Workers/D1 (Hono, Zod, JOSE)",
+        "PostgreSQL",
+        "SQLite",
+        "SQLAlchemy",
+        "Supabase",
+        "Firebase (Auth, Firestore)",
+        "Server-Sent Events (SSE)"
+      ]
+    }
   },
   {
     "title": "Networking & hardware",
@@ -49,7 +92,22 @@
       "Ethernet termination",
       "ESP32 IoT",
       "Server-Sent Events"
-    ]
+    ],
+    "resume": {
+      "title": "Networking, IoT & Tooling",
+      "items": [
+        "MikroTik RouterOS API & Automation",
+        "ESP32 IoT Telemetry",
+        "LAN Design",
+        "Ethernet Termination",
+        "PLY",
+        "Pytest",
+        "PyInstaller",
+        "Pyodide",
+        "Git",
+        "GitHub Actions"
+      ]
+    }
   },
   {
     "title": "Practice & delivery",

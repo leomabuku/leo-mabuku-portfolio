@@ -62,6 +62,10 @@
         "layout": "wide"
       }
     ],
-    "evidence": "I have shared my participation certificate, our SmartWater Zambia team certificate and photographs from the event below. They record the team’s GreenCode weekend in Lusaka, 30 October to 1 November 2026."
+    "evidence": "I have shared my participation certificate, our SmartWater Zambia team certificate and photographs from the event below. They record the team’s GreenCode weekend in Lusaka, 30 October to 1 November 2026.",
+    "resume": {
+      "title": "Top 6 Winning Team — GreenCode Hackathon Zambia Edition",
+      "summary": "Selected among 6 winning teams out of ~100 builders from Zambia by Garage48, BongoHive, and ESTDEV; awarded follow-on mentorship support and a share of the €6,000 award fund for SmartWater Zambia."
+    }
   }
 ]

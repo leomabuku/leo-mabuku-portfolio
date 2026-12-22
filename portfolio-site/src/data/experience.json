@@ -12,6 +12,13 @@
     "document": {
       "label": "Internship offer letter",
       "url": "/documents/CodeAlpha-Internship-Offer-Letter.pdf"
+    },
+    "resume": {
+      "location": "Remote",
+      "bullets": [
+        "Completed CodeAlpha's structured IoT internship track (20 Oct – 20 Nov 2026), delivering sensor simulations, prototype builds, and technical reporting.",
+        "Authored a written IoT case study applying prior ESP32 telemetry and device-health monitoring patterns from SmartWater Zambia."
+      ]
     }
   },
   {
@@ -25,7 +32,16 @@
       "I connected subscription rules to a MikroTik hEX router so paid packages map to real bandwidth limits.",
       "I handle onboarding, payments, subscription periods and connectivity support.",
       "I built SubTrack BH around the record-keeping and access-control work the service needs."
-    ]
+    ],
+    "resume": {
+      "title": "Founder & Network Service Operator",
+      "location": "Kitwe, Zambia",
+      "bullets": [
+        "Launched and operate a Starlink-powered community internet service covering a boarding house and roughly 30 metres beyond, serving 37 paying subscribers.",
+        "Configured Starlink Mini and ARRIS SURFboard mAX W121 mesh nodes for multi-user coverage and reliable daily uptime.",
+        "Automated subscription rules on a MikroTik hEX router so verified payment packages map directly to real bandwidth limits and access control."
+      ]
+    }
   },
   {
     "title": "Founder · Sales & Operations",
@@ -37,7 +53,15 @@
       "I handled sales, procurement, stock decisions, customer relationships, online marketing and deliveries.",
       "I managed employees supporting field sales and in-store attendance.",
       "I learned furniture assembly as I expanded the range beyond bedding and clothing."
-    ]
+    ],
+    "resume": {
+      "title": "Founder, Sales & Operations",
+      "location": "Livingstone, Zambia",
+      "bullets": [
+        "Registered the venture with PACRA (Jun 2022) and grew from bedding field sales into a physical shop at Plot 98, John Hunt Way (Sep 2022), expanding into furniture.",
+        "Managed procurement, inventory, pricing, customer relations, digital marketing, deliveries, and staff until closure in Apr 2026."
+      ]
+    }
   },
   {
     "title": "Independent Software Development & Technical Tutoring",
@@ -60,6 +84,12 @@
     "bullets": [
       "I applied structured analysis to a practical project.",
       "I worked through guided training modules and professional confidentiality expectations."
-    ]
+    ],
+    "resume": {
+      "location": "Remote",
+      "bullets": [
+        "Completed a 4-week guided analytics traineeship and live practical project applying structured data analysis under professional confidentiality standards."
+      ]
+    }
   }
 ]

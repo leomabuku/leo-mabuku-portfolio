@@ -287,6 +287,22 @@
           ]
         }
       ]
+    },
+    "resume": {
+      "status": "v0.2.0 Released · 2025–2026",
+      "url": "leomabuku.me/work/tongalang",
+      "technologies": [
+        "Python",
+        "PLY",
+        "Tkinter",
+        "Pytest",
+        "PyInstaller",
+        "Pyodide"
+      ],
+      "bullets": [
+        "Engineered an educational programming language (lexer, parser, AST, interpreter) using Tonga-derived keywords paired with a desktop IDE, AST explorer, bilingual English/Tonga diagnostics, and guarded deterministic fixes.",
+        "Shipped v0.2.0 with 179 passing automated tests, 17 example programs, a per-user Windows installer with SHA-256 checksum, and a live browser Pyodide playground."
+      ]
     }
   },
   {
@@ -605,6 +621,24 @@
           ]
         }
       ]
+    },
+    "resume": {
+      "status": "Top 6 Prototype · 2026",
+      "url": "leomabuku.me/work",
+      "technologies": [
+        "Kotlin",
+        "Jetpack Compose",
+        "React",
+        "Vite",
+        "Node.js",
+        "ESP32",
+        "Server-Sent Events",
+        "Supabase"
+      ],
+      "bullets": [
+        "Built the backend API, React operator dashboard, and Kotlin Android app in 48 hours for a hackathon water-monitoring prototype with ESP32 telemetry and offline/stale-data safeguards.",
+        "Implemented real-time SSE dashboard pushes, GPS and photo leak reporting, and role-based access (admin, technician, customer)."
+      ]
     }
   },
   {
@@ -755,6 +789,22 @@
             }
           ]
         }
+      ]
+    },
+    "resume": {
+      "status": "Live · Daily Operation",
+      "url": "leomabuku.me/work/subtrack-bh",
+      "technologies": [
+        "Kotlin",
+        "Jetpack Compose",
+        "Room",
+        "Firebase",
+        "WorkManager",
+        "MikroTik RouterOS API"
+      ],
+      "bullets": [
+        "Built and operate an offline-first Android subscription platform powering the 37-subscriber Starlink ISP, separating admin, subscriber, core, and backend modules with Room as the local source of truth.",
+        "Connected payment verification and expiry rules to automated MikroTik provisioning, bandwidth caps, suspension workflows, accounting reconciliation, and PDF reporting."
       ]
     }
   },
@@ -935,6 +985,23 @@
             "reflection"
           ]
         }
+      ]
+    },
+    "resume": {
+      "status": "Completed · 2026",
+      "url": "leomabuku.me/work/cbu-find",
+      "technologies": [
+        "Kotlin",
+        "Jetpack Compose",
+        "React/Vinext",
+        "TypeScript",
+        "Firebase",
+        "Cloudflare Workers",
+        "Cloudinary"
+      ],
+      "bullets": [
+        "Built synchronized Android and web campus lost-and-found apps on shared Firestore data with a Cloudflare Worker (Hono, Zod, JOSE) enforcing server-side validation, signed Cloudinary uploads, and acceptance-gated handover chats.",
+        "Added moderation workflows, anonymised account deletion, additive migration tools, and automated Worker, web, Android, and Firestore rule tests."
       ]
     }
   },
@@ -1151,6 +1218,19 @@
             "reflection"
           ]
         }
+      ]
+    },
+    "resume": {
+      "status": "Academic Project",
+      "technologies": [
+        "C",
+        "Raylib",
+        "Win32",
+        "GCC",
+        "Make"
+      ],
+      "bullets": [
+        "Built an operating-system simulator visualizing CPU scheduling, memory management, and resource allocation across both console and graphical views."
       ]
     }
   },
@@ -1462,6 +1542,22 @@
             "reflection"
           ]
         }
+      ]
+    },
+    "resume": {
+      "title": "Portfolio Website & Leo Studio",
+      "status": "Live · 2026",
+      "url": "leomabuku.me/work/portfolio-website",
+      "technologies": [
+        "Astro",
+        "TypeScript",
+        "Cloudflare Pages & D1",
+        "GitHub OAuth",
+        "GitHub Actions",
+        "Workers AI"
+      ],
+      "bullets": [
+        "Built a pre-rendered Astro portfolio paired with a private GitHub OAuth CMS featuring revision history, privacy-minimal analytics, automated CI/CD CV regeneration, and a scoped AI assistant opening reviewable pull requests."
       ]
     }
   }

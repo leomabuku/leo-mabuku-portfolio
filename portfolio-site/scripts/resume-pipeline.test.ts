@@ -38,7 +38,7 @@ describe('resume pipeline', () => {
     expect(buffer.length).toBeGreaterThan(2000);
   });
 
-  it('embeds clickable profile and contact links in generated PDFs', async () => {
+  it('embeds clickable profile, contact, and project links in generated PDFs', async () => {
     if (resumeSettings.source === 'uploaded') return;
     const links = await readUriLinks();
     const phoneUrl = `tel:${profile.phone.replace(/[^+\d]/g, '')}`;
@@ -47,8 +47,77 @@ describe('resume pipeline', () => {
       profile.github,
       `mailto:${resumeSettings.contactEmail}`,
       phoneUrl,
-      'https://leo-mabuku-portfolio.pages.dev/',
+      'https://leomabuku.me/',
+      'https://leomabuku.me/work/subtrack-bh/',
+      'https://leomabuku.me/work/tongalang/',
+      'https://leomabuku.me/work/',
+      'https://leomabuku.me/work/cbu-find/',
+      'https://leomabuku.me/work/portfolio-website/',
     ]));
+    expect(links).not.toContain('https://leo-mabuku-portfolio.pages.dev/');
+  });
+
+  it('renders exactly two A4 pages in generated mode', async () => {
+    if (resumeSettings.source === 'uploaded') return;
+    const pdf = await PDFDocument.load(readFileSync(PDF));
+    expect(pdf.getPageCount()).toBe(2);
+    for (const page of pdf.getPages()) {
+      const { width, height } = page.getSize();
+      expect(Math.abs(width - 595.28)).toBeLessThan(1);
+      expect(Math.abs(height - 841.89)).toBeLessThan(1);
+    }
+  });
+
+  it('uses the redesigned contact details and six flagship projects', () => {
+    if (resumeSettings.source === 'uploaded') return;
+    expect(resumeSettings.contactEmail).toBe('hello@leomabuku.me');
+    expect(resumeSettings.website).toBe('leomabuku.me');
+    expect(resumeSettings.projectSlugs).toEqual([
+      'subtrack-bh',
+      'tongalang',
+      'smartwater-zambia',
+      'cbu-find',
+      'portfolio-website',
+      'serc-mini-os',
+    ]);
+  });
+
+  it('keeps the required ATS metrics and exact SubTrack operation status', () => {
+    if (resumeSettings.source === 'uploaded') return;
+    const subtrack = projects.find((project) => project.slug === 'subtrack-bh');
+    expect(subtrack?.resume?.status).toBe('Live · Daily Operation');
+    const cvText = JSON.stringify({
+      resume: resumeSettings,
+      projects: projects.filter((project) => resumeSettings.projectSlugs.includes(project.slug)),
+      hackathons,
+    });
+    for (const metric of [
+      '37-subscriber Starlink ISP',
+      '179 passing automated tests',
+      '17 example programs',
+      'SHA-256',
+      '48 hours',
+      '~100 builders',
+      '€6,000',
+    ]) {
+      expect(cvText).toContain(metric);
+    }
+  });
+
+  it('keeps the generated summary and bullets third-person', () => {
+    if (resumeSettings.source === 'uploaded') return;
+    const copy = [resumeSettings.summary, hackathons[0]?.resume?.summary ?? ''];
+    for (const title of resumeSettings.experienceTitles) {
+      const role = experience.find((item) => item.title === title);
+      copy.push(...(role?.resume?.bullets ?? []));
+    }
+    for (const slug of resumeSettings.projectSlugs) {
+      const project = projects.find((item) => item.slug === slug);
+      copy.push(...(project?.resume?.bullets ?? []));
+    }
+    // Do not treat the “me” in leomabuku.me as a pronoun.
+    const firstPerson = /(?<![\w.])(?:i|me|my|mine|myself|we|our|ours|ourselves|us)(?![\w.])/i;
+    for (const text of copy) expect(firstPerson.test(text), text).toBe(false);
   });
 
   it('tracks generator changes as well as résumé data changes', () => {

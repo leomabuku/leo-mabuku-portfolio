@@ -20,6 +20,40 @@ import resumeJson from './resume.json';
 
 /* ------------------------------------------------------------------ schemas */
 
+/* Optional, third-person copy used only by the ATS PDF. The public site keeps
+ * its narrative fields; these fields let the résumé remain structured data
+ * without rewriting or truncating the longer case studies. */
+const resumeExperienceSchema = z.object({
+  title: z.string().min(1).optional(),
+  location: z.string().min(1).optional(),
+  summary: z.string().min(1).optional(),
+  bullets: z.array(z.string().min(1)).min(1),
+});
+
+const resumeProjectSchema = z.object({
+  title: z.string().min(1).optional(),
+  status: z.string().min(1),
+  url: z.string().min(1).optional(),
+  technologies: z.array(z.string().min(1)).min(1).optional(),
+  bullets: z.array(z.string().min(1)).min(1),
+});
+
+const resumeSkillGroupSchema = z.object({
+  title: z.string().min(1),
+  items: z.array(z.string().min(1)).min(1),
+});
+
+const resumeCertificationSchema = z.object({
+  group: z.string().min(1),
+  labels: z.array(z.string().min(1)).min(1),
+  period: z.string().min(1).nullable().optional(),
+});
+
+const resumeHackathonSchema = z.object({
+  title: z.string().min(1),
+  summary: z.string().min(1),
+});
+
 export const profileSchema = z.object({
   name: z.string().min(1),
   title: z.string().min(1),
@@ -38,12 +72,14 @@ export const profileSchema = z.object({
 export const skillGroupSchema = z.object({
   title: z.string().min(1),
   items: z.array(z.string().min(1)).min(1),
+  resume: resumeSkillGroupSchema.optional(),
 });
 
 export const certificationSchema = z.object({
   name: z.string().min(1),
   issuer: z.string().min(1),
   period: z.string().min(1),
+  resume: resumeCertificationSchema.optional(),
 });
 
 export const educationSchema = z.object({
@@ -61,6 +97,7 @@ export const experienceSchema = z.object({
   period: z.string().min(1),
   summary: z.string().min(1),
   bullets: z.array(z.string().min(1)).default([]),
+  resume: resumeExperienceSchema.optional(),
   document: z
     .object({ label: z.string().min(1), url: z.string().min(1) })
     .optional(),
@@ -132,6 +169,7 @@ export const projectSchema = z.object({
   lessons: z.array(z.string()),
   plannedFeatures: z.array(z.string()),
   evidence: z.string().min(1),
+  resume: resumeProjectSchema.optional(),
 }).superRefine((project, ctx) => {
   const seen = new Set<string>();
   project.narrative?.sections.forEach((chapter, index) => {
@@ -190,6 +228,7 @@ export const hackathonSchema = z.object({
     }),
   ),
   evidence: z.string().min(1),
+  resume: resumeHackathonSchema.optional(),
 });
 
 export const resumeSettingsSchema = z.object({
@@ -198,6 +237,9 @@ export const resumeSettingsSchema = z.object({
   summary: z.string().min(1),
   /** Printed on the generated PDF. Separate from the site's public address on purpose. */
   contactEmail: z.string().email(),
+  headline: z.string().min(1).optional(),
+  location: z.string().min(1).optional(),
+  website: z.string().min(1).optional(),
   projectSlugs: z.array(z.string().min(1)),
   experienceTitles: z.array(z.string().min(1)),
   showHackathon: z.boolean(),

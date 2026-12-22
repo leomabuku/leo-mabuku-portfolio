@@ -2,36 +2,87 @@
   {
     "name": "Huawei Datacom Training",
     "issuer": "Networking and data communications",
-    "period": "Training"
+    "period": "Training",
+    "resume": {
+      "group": "technical",
+      "labels": [
+        "Huawei Datacom Training"
+      ],
+      "period": null
+    }
   },
   {
     "name": "Prompt Engineering for Everyone",
     "issuer": "IBM Skills Network / Cognitive Class",
-    "period": "Oct 2025"
+    "period": "Oct 2025",
+    "resume": {
+      "group": "technical",
+      "labels": [
+        "Prompt Engineering for Everyone"
+      ],
+      "period": "Oct 2025"
+    }
   },
   {
     "name": "Microsoft Power BI",
     "issuer": "Data analytics workshop",
-    "period": "Workshop"
+    "period": "Workshop",
+    "resume": {
+      "group": "technical",
+      "labels": [
+        "Microsoft Power BI Workshop"
+      ],
+      "period": null
+    }
   },
   {
     "name": "Microsoft Learn Student Ambassadors",
     "issuer": "AI-powered apps with AI agents · Microsoft Learn and Power Platform",
-    "period": "Workshops"
+    "period": "Workshops",
+    "resume": {
+      "group": "technical",
+      "labels": [
+        "Microsoft Learn Student Ambassadors Workshops"
+      ],
+      "period": null
+    }
   },
   {
     "name": "Data Analytics Traineeship",
     "issuer": "MedTourEasy",
-    "period": "Sep 2025"
+    "period": "Sep 2025",
+    "resume": {
+      "group": "technical",
+      "labels": [
+        "MedTourEasy Data Analytics Traineeship"
+      ],
+      "period": "Sep 2025"
+    }
   },
   {
     "name": "ICTAZ",
     "issuer": "Information and Communications Technology Association of Zambia",
-    "period": "Member / participant"
+    "period": "Member / participant",
+    "resume": {
+      "group": "professional",
+      "labels": [
+        "ICTAZ"
+      ],
+      "period": "Member / Participant"
+    }
   },
   {
     "name": "Marketing & Sales · Money Skills · Entrepreneurial Skills",
     "issuer": "Absa Skills",
-    "period": "Business courses"
+    "period": "Business courses",
+    "resume": {
+      "group": "professional",
+      "labels": [
+        "Marketing & Sales",
+        "Money Skills",
+        "Entrepreneurial Skills"
+      ],
+      "period": null
+    }
   }
 ]

@@ -5,7 +5,7 @@
  *   node scripts/build-resume.mjs
  *
  * Two modes, controlled by "source" in src/data/resume.json:
- *   • "generated" — renders the PDF from the same data the website uses.
+ *   • "generated" — renders the two-page ATS PDF from the same data the website uses.
  *   • "uploaded"  — ships content/resume-uploaded.pdf untouched, so a résumé you
  *                   uploaded yourself is never overwritten by a build.
  *
@@ -14,9 +14,11 @@
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import PDFDocument from 'pdfkit';
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { computeDataHash } from './resume-hash.mjs';
 
 const GENERATOR = fileURLToPath(import.meta.url);
@@ -25,6 +27,9 @@ const DATA = path.join(ROOT, 'src', 'data');
 const OUT_DIR = path.join(ROOT, 'public', 'documents');
 const OUT = path.join(OUT_DIR, 'Leo-Mabuku-Resume.pdf');
 const UPLOAD_DIR = path.join(ROOT, 'content');
+const require = createRequire(import.meta.url);
+const MM = 72 / 25.4;
+const PAGE_CONTENT_HEIGHT_MM = 297 - 12 - 13;
 
 /** The uploaded résumé can live at content/<file> or anywhere under public/ (CMS uploads). */
 function resolveUpload(file) {
@@ -55,17 +60,6 @@ if (!contactEmail) {
   );
   process.exit(1);
 }
-
-const INK = '#111312';
-const MUTED = '#5b605d';
-const RULE = '#c9cdc6';
-const ACCENT = '#4a5600';
-
-const PAGE_W = 595.28;
-const PAGE_H = 841.89;
-const MARGIN = 40;
-const CONTENT_W = PAGE_W - MARGIN * 2;
-const BOTTOM = PAGE_H - MARGIN;
 
 const pick = (list, keys) =>
   keys.map((key) => list.find((item) => item.slug === key || item.title === key)).filter(Boolean);
@@ -112,257 +106,368 @@ function writeMeta(meta) {
   );
 }
 
-/* ----------------------------------------------------------------- generated */
+/* ------------------------------------------------------------------ HTML */
 
-function generate() {
-  const doc = new PDFDocument({
-    size: 'A4',
-    margins: { top: MARGIN, bottom: MARGIN, left: MARGIN, right: MARGIN },
-    info: {
-      Title: `${profile.name} — Résumé`,
-      Author: profile.name,
-      Subject: profile.shortTitle,
-      Keywords: 'software developer, computer science, Zambia, Android, IoT',
-    },
-  });
+const escapeHtml = (value) =>
+  String(value ?? '').replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[character]);
 
-  fs.mkdirSync(OUT_DIR, { recursive: true });
-  const stream = fs.createWriteStream(OUT);
-  doc.pipe(stream);
-
-  let y = MARGIN;
-
-  const rule = (color = RULE, width = 0.6, gapBefore = 4, gapAfter = 6) => {
-    y += gapBefore;
-    doc.save().lineWidth(width).strokeColor(color)
-      .moveTo(MARGIN, y).lineTo(PAGE_W - MARGIN, y).stroke().restore();
-    y += gapAfter;
-  };
-
-  const sectionTitle = (text) => {
-    if (y > BOTTOM - 60) return false;
-    y += 8;
-    doc.font('Helvetica-Bold').fontSize(7.6).fillColor(ACCENT)
-      .text(text.toUpperCase(), MARGIN, y, { characterSpacing: 0.9 });
-    y += 10;
-    rule('#b9bdb4', 0.8, 0, 4);
-    return true;
-  };
-
-  const paragraph = (text, opts = {}) => {
-    const size = opts.size ?? 8.4;
-    const leading = opts.leading ?? size * 1.32;
-    doc.font(opts.bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size)
-      .fillColor(opts.color ?? INK);
-    const height = doc.heightOfString(text, { width: opts.width ?? CONTENT_W, leading });
-    if (y + height > BOTTOM) return false;
-    doc.text(text, opts.x ?? MARGIN, y, { width: opts.width ?? CONTENT_W, leading });
-    y += height + (opts.after ?? 2);
-    return true;
-  };
-
-  const bullet = (text) => {
-    const size = 8.3;
-    const leading = size * 1.3;
-    doc.font('Helvetica').fontSize(size).fillColor(INK);
-    const width = CONTENT_W - 12;
-    const height = doc.heightOfString(text, { width, leading });
-    if (y + height > BOTTOM) return false;
-    doc.fillColor('#8f948d').text('•', MARGIN + 1, y, { width: 8 });
-    doc.fillColor(INK).text(text, MARGIN + 11, y, { width, leading });
-    y += height + 1.2;
-    return true;
-  };
-
-  /* header: measure both columns before placing the rule below them. */
-  const headerTop = y;
-  const contactWidth = 215;
-  const nameWidth = CONTENT_W - contactWidth - 20;
-  const contactX = PAGE_W - MARGIN - contactWidth;
-  const linkedinLabel = String(profile.linkedin ?? '')
+const displayUrl = (value) =>
+  String(value ?? '')
     .replace(/^https?:\/\/(?:www\.)?/, '')
     .replace(/\/$/, '');
-  const contactLines = [
-    { text: String(profile.location ?? '') },
-    { text: phone, url: phoneUrl },
-    { text: contactEmail, url: `mailto:${contactEmail}` },
-    {
-      text: 'leo-mabuku-portfolio.pages.dev',
-      url: 'https://leo-mabuku-portfolio.pages.dev/',
-    },
-    { text: linkedinLabel, url: profile.linkedin || null },
-  ].filter((line) => line.text);
 
-  doc.font('Helvetica-Bold').fontSize(26).fillColor(INK);
-  const nameHeight = doc.heightOfString(profile.name, {
-    width: nameWidth,
-    lineBreak: false,
+const link = (label, href, className = '') =>
+  `<a class="${className}" href="${escapeHtml(href)}">${escapeHtml(label)}</a>`;
+
+const bullets = (items, className = '') =>
+  `<ul class="bullets ${className}">${items.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`;
+
+const section = (title, body, className = '') =>
+  `<section class="section ${className}"><h2 class="section-heading">${escapeHtml(title)}</h2>${body}</section>`;
+
+const formatPhone = (value) => {
+  const match = String(value).match(/^(\+\d{3})(\d{3})(\d{3})(\d{3})$/);
+  return match ? match.slice(1).join(' ') : value;
+};
+
+const projectLink = (project) => {
+  const cvUrl = project.resume?.url;
+  if (cvUrl) {
+    const href = /^https?:\/\//.test(cvUrl)
+      ? cvUrl
+      : `https://${cvUrl.replace(/^\/+|\/+$/g, '')}/`;
+    return { label: displayUrl(cvUrl), href };
+  }
+  // Do not turn a staging/workers.dev demo into a CV link. A project without
+  // an explicit portfolio URL remains a plain-text entry, like SERC Mini-OS.
+  if (project.liveDemo && /^https:\/\/(?:www\.)?leomabuku\.me\//.test(project.liveDemo)) {
+    return { label: displayUrl(project.liveDemo), href: project.liveDemo };
+  }
+  return null;
+};
+
+// Domains such as leomabuku.me are not first-person pronouns.
+const firstPerson = /(?<![\w.])(?:i|me|my|mine|myself|we|our|ours|ourselves|us)(?![\w.])/i;
+
+function assertAtsCopy(copy, label) {
+  for (const text of copy.filter(Boolean)) {
+    if (firstPerson.test(String(text))) {
+      throw new Error(`Generated résumé ${label} contains a first-person pronoun: ${text}`);
+    }
+  }
+}
+
+function experienceHtml() {
+  const roles = pick(experience, resume.experienceTitles);
+  if (roles.length !== resume.experienceTitles.length) {
+    throw new Error('resume.json contains an experience title that does not exist');
+  }
+  const copy = [];
+  const entries = roles.map((role) => {
+    const cv = role.resume ?? {};
+    const title = cv.title ?? role.title;
+    const location = cv.location ?? role.location;
+    const items = cv.bullets ?? role.bullets ?? [];
+    copy.push(title, ...items);
+    return `<article class="entry experience-entry">
+      <div class="entry-header"><div class="entry-main"><strong>${escapeHtml(title)} <span class="separator">|</span> ${escapeHtml(role.organisation)}</strong></div><div class="entry-meta">${escapeHtml(`${role.period} · ${location}`)}</div></div>
+      ${bullets(items)}
+    </article>`;
   });
-  doc.text(profile.name, MARGIN, headerTop, { width: nameWidth, lineBreak: false });
+  assertAtsCopy(copy, 'experience copy');
+  return entries.join('');
+}
 
-  let contactY = headerTop;
-  const contactLineHeight = 9.2;
-  for (const line of contactLines) {
-    doc.font('Helvetica').fontSize(7.4).fillColor(line.url ? ACCENT : MUTED);
-    const options = { width: contactWidth, align: 'right', lineBreak: false };
-    if (line.url) {
-      options.link = line.url;
-      options.underline = true;
-    }
-    doc.text(line.text, contactX, contactY, options);
-    contactY += contactLineHeight;
-  }
+function skillsHtml() {
+  // Four CV-specific groups are intentional: the fifth public practice group
+  // remains available on the website without adding a fifth PDF line.
+  const cvGroups = skillGroups.filter((group) => group.resume);
+  const groups = (cvGroups.length ? cvGroups : skillGroups).slice(0, 4);
+  return groups.map((group) => {
+    const cv = group.resume ?? group;
+    return `<p class="skill-line"><strong>${escapeHtml(cv.title)}:</strong> ${escapeHtml(cv.items.join(', '))}</p>`;
+  }).join('');
+}
 
-  // The contact block can be taller than the name. Never use a fixed header
-  // height here: the rule must be below both columns, not through the links.
-  const headerBottom = Math.max(headerTop + nameHeight, contactY);
-  y = headerBottom + 5;
-  doc.font('Helvetica-Bold').fontSize(8).fillColor(ACCENT)
-    .text(profile.shortTitle.toUpperCase(), MARGIN, y, {
-      width: CONTENT_W,
-      characterSpacing: 0.7,
-      lineBreak: false,
-    });
-  y += 12;
-  rule(INK, 1, 2, 8);
-
-  paragraph(resume.summary, { size: 8.5, leading: 11.6, after: 2 });
-
-  /* experience */
-  sectionTitle('Experience');
-  for (const role of pick(experience, resume.experienceTitles)) {
-    if (y > BOTTOM - 46) break;
-    doc.font('Helvetica-Bold').fontSize(9.1).fillColor(INK)
-      .text(`${role.title}`, MARGIN, y, { width: CONTENT_W, lineBreak: false });
-    const titleWidth = doc.widthOfString(role.title) + 3;
-    doc.font('Helvetica').fontSize(9.1).fillColor(MUTED)
-      .text(` | ${role.organisation}`, MARGIN + titleWidth, y, { lineBreak: false });
-    y += 11.4;
-    doc.font('Helvetica').fontSize(7.5).fillColor(MUTED)
-      .text(`${role.period} · ${role.location}`, MARGIN, y);
-    y += 9.6;
-    for (const line of [role.summary, ...(role.bullets ?? []).slice(0, 2)]) {
-      if (!bullet(line)) break;
-    }
-    y += 2.4;
-  }
-
-  /* projects */
-  if (sectionTitle('Selected projects')) {
-    for (const project of pick(projects, resume.projectSlugs)) {
-      if (y > BOTTOM - 34) break;
-      const desc = project.shortDescription.replace(/\s+/g, ' ');
-      doc.font('Helvetica-Bold').fontSize(8.6).fillColor(INK)
-        .text(project.name, MARGIN, y, { width: CONTENT_W, lineBreak: false });
-      const w = doc.widthOfString(project.name) + 3;
-      doc.font('Helvetica').fontSize(8.6).fillColor(MUTED)
-        .text(` | ${project.technologies.slice(0, 5).join(', ')}`, MARGIN + w, y, { lineBreak: false });
-      y += 10.4;
-      if (!paragraph(desc, { size: 8.1, leading: 10.4, color: MUTED, after: 3.4 })) break;
-    }
-  }
-
-  /* education */
-  if (sectionTitle('Education')) {
-    const degree = education[0];
-    if (degree) {
-      doc.font('Helvetica-Bold').fontSize(8.7).fillColor(INK)
-        .text(degree.qualification, MARGIN, y, { lineBreak: false });
-      const w = doc.widthOfString(degree.qualification) + 3;
-      doc.font('Helvetica').fontSize(8.7).fillColor(MUTED)
-        .text(` | ${degree.institution} · ${degree.period}`,
-          MARGIN + w, y, { width: CONTENT_W - w, lineBreak: false });
-      y += 11;
-    }
-    if (resume.showCertifications) {
-      const training = certifications.map((c) => `${c.name}${c.period && c.period !== 'Training' ? ` (${c.period})` : ''}`);
-      paragraph(training.join(' · '), { size: 7.8, leading: 10.2, color: MUTED, after: 2 });
-    }
-  }
-
-  /* hackathon */
+function awardsHtml() {
   const hackathon = hackathons[0];
-  if (resume.showHackathon && hackathon && y < BOTTOM - 26) {
-    sectionTitle('Recognition');
-    doc.font('Helvetica-Bold').fontSize(8.7).fillColor(INK)
-      .text(hackathon.name, MARGIN, y, { lineBreak: false });
-    const w = doc.widthOfString(hackathon.name) + 3;
-    doc.font('Helvetica').fontSize(8.7).fillColor(MUTED)
-      .text(` | ${hackathon.result} of ${hackathon.fieldSize.toLowerCase()} — ${hackathon.period}`,
-        MARGIN + w, y, { lineBreak: false });
-    y += 11.4;
-    paragraph(hackathon.awardSummary, { size: 8, leading: 10.4, color: MUTED, after: 2 });
+  if (!resume.showHackathon || !hackathon) return '';
+  const cv = hackathon.resume ?? {};
+  const title = cv.title ?? `${hackathon.resultShort} Winning Team — ${hackathon.name} ${hackathon.edition}`;
+  const summary = cv.summary ?? hackathon.awardSummary;
+  assertAtsCopy([summary], 'awards copy');
+  return `<article class="entry award">
+    <div class="entry-header award-header"><div class="entry-main"><strong>${escapeHtml(title)}</strong></div><div class="entry-meta">${escapeHtml(`${hackathon.period} · ${hackathon.location}`)}</div></div>
+    <p class="award-summary">${escapeHtml(summary)}</p>
+  </article>`;
+}
+
+function educationHtml() {
+  const degree = education[0];
+  if (!degree) return '';
+  return `<article class="entry education-entry"><div class="entry-header"><div class="entry-main"><strong>${escapeHtml(degree.qualification)} <span class="separator">|</span> ${escapeHtml(degree.institution)}</strong></div><div class="entry-meta">${escapeHtml(`${degree.period} · ${degree.location}`)}</div></div></article>`;
+}
+
+function projectsHtml() {
+  const selected = pick(projects, resume.projectSlugs);
+  if (selected.length !== resume.projectSlugs.length) {
+    throw new Error('resume.json contains a project slug that does not exist');
   }
-
-  /* skills line */
-  if (y < BOTTOM - 34) {
-    sectionTitle('Toolkit');
-    const toolkit = skillGroups
-      .slice(0, 4)
-      .map((group) => `${group.title}: ${group.items.join(', ')}`)
-      .join('   ·   ');
-    paragraph(toolkit, { size: 7.8, leading: 10.2, color: MUTED, after: 0 });
-  }
-
-  /* footer */
-  // A missing contact detail must never break the build: the old code called
-  // `.replace()` straight on `profile.github`, so one field dropped by an editor
-  // (or by an assistant rewrite) failed the whole deploy.
-  const footerBits = [
-    {
-      text: String(profile.github ?? '').replace(/^https?:\/\//, ''),
-      url: profile.github || null,
-    },
-    { text: contactEmail, url: `mailto:${contactEmail}` },
-    { text: phone, url: phoneUrl },
-  ]
-    .map((bit) => ({ ...bit, text: String(bit.text ?? '').trim() }))
-    .filter((bit) => bit.text);
-
-  // Footer is written into the bottom margin, so relax it briefly to avoid a page break.
-  doc.page.margins.bottom = 0;
-  doc.font('Helvetica').fontSize(7);
-  const footerSeparator = '  ·  ';
-  const footerWidths = footerBits.map((bit) => doc.widthOfString(bit.text));
-  const separatorWidth = doc.widthOfString(footerSeparator);
-  const footerWidth = footerWidths.reduce((total, width) => total + width, 0)
-    + separatorWidth * Math.max(0, footerBits.length - 1);
-  let footerX = MARGIN + Math.max(0, (CONTENT_W - footerWidth) / 2);
-  const footerY = PAGE_H - 26;
-  footerBits.forEach((bit, index) => {
-    const options = { width: footerWidths[index], lineBreak: false };
-    if (bit.url) {
-      options.link = bit.url;
-      options.underline = true;
-    }
-    doc.fillColor(bit.url ? ACCENT : '#9aa09a').text(bit.text, footerX, footerY, options);
-    footerX += footerWidths[index];
-    if (index < footerBits.length - 1) {
-      doc.fillColor('#9aa09a').text(footerSeparator, footerX, footerY, {
-        width: separatorWidth,
-        lineBreak: false,
-      });
-      footerX += separatorWidth;
-    }
+  const copy = [];
+  const entries = selected.map((project) => {
+    const cv = project.resume ?? {};
+    const title = cv.title ?? project.name;
+    const status = cv.status ?? [project.status, project.year].filter(Boolean).join(' · ');
+    const technologies = cv.technologies ?? project.technologies;
+    const items = cv.bullets ?? [project.shortDescription, ...(project.contributions ?? [])].slice(0, 2);
+    const projectUrl = projectLink(project);
+    copy.push(title, status, ...items);
+    return `<article class="entry project-entry">
+      <div class="entry-header project-header"><div class="entry-main project-title"><strong>${escapeHtml(title)}</strong>${projectUrl ? ` <span class="separator">·</span> ${link(projectUrl.label, projectUrl.href, 'project-link')}` : ''}</div><div class="entry-meta">${escapeHtml(status)}</div></div>
+      <div class="project-tech">${escapeHtml(technologies.join(', '))}</div>
+      ${bullets(items)}
+    </article>`;
   });
-  doc.page.margins.bottom = MARGIN;
+  assertAtsCopy(copy, 'project copy');
+  return entries.join('');
+}
 
-  doc.end();
+function certificationsHtml() {
+  if (!resume.showCertifications) return '';
+  const groups = new Map();
+  for (const certification of certifications) {
+    const cv = certification.resume;
+    const group = cv?.group ?? 'technical';
+    if (!groups.has(group)) groups.set(group, []);
+    const labels = cv?.labels ?? [certification.name];
+    let period = cv ? cv.period : certification.period;
+    if (!cv && ['Training', 'Workshop', 'Workshops', 'Business courses'].includes(period)) period = null;
+    const periodText = period ? ` (${period})` : '';
+    groups.get(group).push(`${labels.join(' · ')}${periodText}`);
+  }
+  const groupLabels = {
+    technical: 'Technical & Data',
+    professional: 'Professional & Business',
+  };
+  const items = [...groups.entries()].map(([group, entries]) =>
+    `<li><strong>${escapeHtml(groupLabels[group] ?? group)}:</strong> ${escapeHtml(entries.join(' · '))}</li>`,
+  );
+  return `<ul class="bullets certification-list">${items.join('')}</ul>`;
+}
 
-  return new Promise((resolve, reject) => {
-    stream.on('finish', resolve);
-    stream.on('error', reject);
-  }).then(() => {
-    writeMeta({
-      mode: 'generated',
-      label: 'Generated résumé',
-      uploadedOn: null,
-      dataHash: dataHash(),
-      templateHash: templateHash(),
-      builtAt: new Date().toISOString(),
+function fontFace(weight, file) {
+  const fontPath = path.join(path.dirname(require.resolve('@fontsource/inter/package.json')), 'files', file);
+  const data = fs.readFileSync(fontPath).toString('base64');
+  return `@font-face{font-family:Inter;src:url(data:font/woff2;base64,${data}) format('woff2');font-style:normal;font-weight:${weight};font-display:block;}`;
+}
+
+function resumeHtml() {
+  const website = resume.website || 'leomabuku.me';
+  const websiteHref = `https://${website.replace(/^https?:\/\//, '').replace(/\/$/, '')}/`;
+  const githubLabel = displayUrl(profile.github);
+  const linkedinLabel = displayUrl(profile.linkedin);
+  const contactLineOne = [
+    phone ? link(formatPhone(phone), phoneUrl, 'contact-link') : null,
+    link(contactEmail, `mailto:${contactEmail}`, 'contact-link'),
+    link(website, websiteHref, 'contact-link'),
+  ].filter(Boolean).join('<span class="contact-separator"> | </span>');
+  const contactLineTwo = [
+    link(githubLabel, profile.github, 'contact-link'),
+    link(linkedinLabel, profile.linkedin, 'contact-link'),
+  ].filter(Boolean).join('<span class="contact-separator"> | </span>');
+  const headline = resume.headline ?? profile.shortTitle;
+  const location = resume.location ?? profile.location;
+  assertAtsCopy([resume.summary], 'summary copy');
+
+  const pageOne = `<section class="page page-one">
+    <header class="resume-header">
+      <div class="identity-row"><h1 class="name">${escapeHtml(profile.name)}</h1><div class="location">${escapeHtml(location)}</div></div>
+      <div class="role">${escapeHtml(headline)}</div>
+      <div class="contact-bar"><div>${contactLineOne}</div><div>${contactLineTwo}</div></div>
+      <div class="header-rule"></div>
+    </header>
+    ${section('SUMMARY', `<p class="summary">${escapeHtml(resume.summary)}</p>`, 'summary-section')}
+    ${section('TECHNICAL SKILLS', skillsHtml(), 'skills-section')}
+    ${section('EXPERIENCE', experienceHtml(), 'experience-section')}
+    ${section('AWARDS & RECOGNITION', awardsHtml(), 'awards-section')}
+  </section>`;
+
+  const pageTwo = `<section class="page page-two">
+    ${section('EDUCATION', educationHtml(), 'education-section')}
+    ${section('SELECTED PROJECTS', projectsHtml(), 'projects-section')}
+    ${section('CERTIFICATIONS & TRAINING', certificationsHtml(), 'certifications-section')}
+  </section>`;
+
+  return `<!doctype html><html lang="en-ZM"><head><meta charset="utf-8"><title>${escapeHtml(profile.name)} — Software Engineer CV</title><style>
+    ${fontFace(400, 'inter-latin-400-normal.woff2')}
+    ${fontFace(600, 'inter-latin-600-normal.woff2')}
+    ${fontFace(700, 'inter-latin-700-normal.woff2')}
+    @page { size: A4 portrait; margin: 12mm 14mm 13mm 14mm; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: #fff; }
+    body { color: #1f2937; font-family: Inter, 'Inter Display', Arial, sans-serif; font-size: 10pt; line-height: 1.35; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .page { position: relative; height: ${PAGE_CONTENT_HEIGHT_MM}mm; }
+    .page-one { break-after: page; page-break-after: always; }
+    .page-two { break-after: auto; page-break-after: auto; }
+    .resume-header { color: #0f2942; }
+    .identity-row { display: flex; align-items: center; justify-content: space-between; gap: 12pt; }
+    .name { margin: 0; color: #0f2942; font-size: 25pt; font-weight: 700; line-height: 1.17; letter-spacing: -0.35pt; }
+    .location { flex: 0 0 auto; color: #4b5563; font-size: 10pt; line-height: 1.2; text-align: right; }
+    .role { margin: 0; color: #1d4e89; font-size: 9.8pt; font-weight: 700; line-height: 1.2; letter-spacing: 0.35pt; text-transform: uppercase; }
+    .contact-bar { margin-top: 5pt; color: #1d4e89; font-size: 10pt; line-height: 1.425; }
+    .contact-link, .project-link { color: #1d4e89; text-decoration: none; }
+    .contact-separator { color: #cbd5e1; }
+    .header-rule { height: 2.5px; margin-top: 8pt; background: #0f2942; }
+    .section { margin-top: 10pt; }
+    .page-two > .section:first-child { margin-top: 0; }
+    .section-heading { margin: 0; padding-bottom: 3pt; border-bottom: 1.25px solid #cbd5e1; color: #0f2942; font-size: 10.5pt; font-weight: 700; line-height: 1.2; letter-spacing: 0.15pt; break-after: avoid; page-break-after: avoid; }
+    .section > :not(.section-heading) { margin-top: 5pt; }
+    .summary { margin: 0; line-height: 1.425; }
+    .skill-line { margin: 0 0 3.75pt; line-height: 1.35; break-inside: avoid; page-break-inside: avoid; }
+    .skill-line:last-child { margin-bottom: 0; }
+    .skill-line strong { color: #0f2942; font-weight: 700; }
+    .entry { break-inside: avoid; page-break-inside: avoid; }
+    .entry + .entry { margin-top: 7pt; }
+    .entry-header { display: flex; align-items: baseline; justify-content: space-between; gap: 12pt; line-height: 1.425; break-inside: avoid; page-break-inside: avoid; }
+    .entry-main { min-width: 0; flex: 1 1 auto; color: #0f2942; font-size: 10pt; font-weight: 700; }
+    .entry-meta { flex: 0 0 auto; color: #4b5563; font-size: 10pt; font-weight: 400; text-align: right; white-space: nowrap; }
+    .separator { color: #4b5563; font-weight: 400; }
+    .bullets { margin: 0; padding-left: 14pt; color: #1f2937; font-size: 10pt; line-height: 1.35; list-style: disc; }
+    .bullets li { margin: 0 0 1.5pt; padding-left: 0; break-inside: avoid; page-break-inside: avoid; }
+    .bullets li:last-child { margin-bottom: 0; }
+    .project + .project, .project-entry + .project-entry { margin-top: 7pt; }
+    .project-title { font-weight: 400; }
+    .project-title strong { color: #0f2942; font-weight: 700; }
+    .project-tech { margin-top: 0; color: #1d4e89; font-size: 10pt; font-weight: 700; line-height: 1.425; }
+    .project-entry .bullets { margin-top: 0; }
+    .award { margin-top: 6pt; padding: 6pt 8pt 5pt 10pt; border-left: 3.5px solid #1d4e89; background: #f4f7fb; }
+    .award-header .entry-main { color: #0f2942; }
+    .award-summary { margin: 1.5pt 0 0; color: #1f2937; font-size: 10pt; line-height: 1.35; }
+    .certification-list li { margin-bottom: 2.25pt; }
+    .certification-list li:last-child { margin-bottom: 0; }
+    .certification-list strong { color: #0f2942; font-weight: 700; }
+  </style></head><body>${pageOne}${pageTwo}</body></html>`;
+}
+
+/* ------------------------------------------------------------------ browser */
+
+async function launchBrowser() {
+  const puppeteer = require('puppeteer-core');
+  const chromiumModule = require('@sparticuz/chromium');
+  const Chromium = chromiumModule.default;
+  Chromium.setGraphicsMode = false;
+
+  // The package carries its own browser so npm run resume also works on a
+  // clean CI runner. On non-Amazon Linux, unpack its NSS libraries explicitly;
+  // Chromium's executablePath only does that automatically on Amazon Linux.
+  const binDir = path.resolve(path.dirname(require.resolve('@sparticuz/chromium')), '..', 'bin');
+  const libraryDir = path.join(os.tmpdir(), 'al2023', 'lib');
+  if (!fs.existsSync(libraryDir)) {
+    await chromiumModule.inflate(path.join(binDir, 'al2023.tar.br'));
+  }
+  process.env.LD_LIBRARY_PATH = [libraryDir, process.env.LD_LIBRARY_PATH].filter(Boolean).join(path.delimiter);
+
+  const launch = (executablePath, args) => puppeteer.launch({
+    args,
+    defaultViewport: null,
+    executablePath,
+    headless: true,
+  });
+
+  const explicit = process.env.RESUME_CHROMIUM_PATH || process.env.PUPPETEER_EXECUTABLE_PATH;
+  const candidates = [
+    explicit,
+    await Chromium.executablePath(),
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+  ].filter((candidate, index, list) => candidate && list.indexOf(candidate) === index);
+  let lastError;
+  for (const executablePath of candidates) {
+    if (!fs.existsSync(executablePath)) continue;
+    try {
+      return await launch(executablePath, explicit ? ['--no-sandbox', '--disable-dev-shm-usage'] : Chromium.args);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw new Error(`Unable to launch a PDF renderer: ${lastError?.message ?? 'no Chromium executable found'}`);
+}
+
+async function renderHtml(html) {
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.newPage();
+    await page.setContent(html, { waitUntil: 'load' });
+    await page.evaluate(() => document.fonts.ready);
+    const buffer = await page.pdf({
+      preferCSSPageSize: true,
+      printBackground: true,
+      displayHeaderFooter: false,
     });
-    console.log(`✔ Résumé: generated from src/data → ${path.relative(ROOT, OUT)}`);
+    return Buffer.from(buffer);
+  } finally {
+    await browser.close();
+  }
+}
+
+/* ------------------------------------------------------------------ PDF */
+
+async function addRunningFooters(buffer) {
+  const pdf = await PDFDocument.load(buffer);
+  const pages = pdf.getPages();
+  if (pages.length !== 2) {
+    throw new Error(`Generated résumé must contain exactly two A4 pages; Chromium produced ${pages.length}`);
+  }
+  const footerFont = await pdf.embedFont(StandardFonts.Helvetica);
+  const footerSize = 9;
+  const footerColor = rgb(0x4b / 255, 0x56 / 255, 0x63 / 255);
+  const margin = 14 * MM;
+  for (let index = 1; index < pages.length; index += 1) {
+    const page = pages[index];
+    const { width } = page.getSize();
+    const left = `${profile.name} — Software Engineer`;
+    const right = `Page ${index + 1} of ${pages.length}`;
+    page.drawText(left, { x: margin, y: 12, size: footerSize, font: footerFont, color: footerColor });
+    page.drawText(right, {
+      x: width - margin - footerFont.widthOfTextAtSize(right, footerSize),
+      y: 12,
+      size: footerSize,
+      font: footerFont,
+      color: footerColor,
+    });
+  }
+  pdf.setTitle(`${profile.name} — Software Engineer CV`);
+  pdf.setAuthor(profile.name);
+  pdf.setSubject(resume.headline ?? profile.shortTitle);
+  pdf.setKeywords(['software engineer', 'computer science', 'Zambia', 'Android', 'IoT', 'ATS']);
+  pdf.setCreator('Leo Mabuku portfolio résumé generator');
+  pdf.setProducer('Chromium and pdf-lib');
+  return Buffer.from(await pdf.save());
+}
+
+async function generate() {
+  const rendered = await renderHtml(resumeHtml());
+  const pdf = await addRunningFooters(rendered);
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  const temporary = `${OUT}.${process.pid}.tmp`;
+  fs.writeFileSync(temporary, pdf);
+  fs.renameSync(temporary, OUT);
+  writeMeta({
+    mode: 'generated',
+    label: 'Generated résumé',
+    uploadedOn: null,
+    dataHash: dataHash(),
+    templateHash: templateHash(),
+    builtAt: new Date().toISOString(),
   });
+  console.log(`✔ Résumé: generated two-page ATS PDF from src/data → ${path.relative(ROOT, OUT)}`);
 }
 
 function readMeta() {
