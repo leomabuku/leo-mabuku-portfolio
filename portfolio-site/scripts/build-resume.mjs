@@ -19,7 +19,8 @@ import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
 import { computeDataHash } from './resume-hash.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const GENERATOR = fileURLToPath(import.meta.url);
+const ROOT = path.resolve(path.dirname(GENERATOR), '..');
 const DATA = path.join(ROOT, 'src', 'data');
 const OUT_DIR = path.join(ROOT, 'public', 'documents');
 const OUT = path.join(OUT_DIR, 'Leo-Mabuku-Resume.pdf');
@@ -45,6 +46,8 @@ const resume = read('resume');
 
 /** The résumé prints its own address, which does not have to match the one the site shows. */
 const contactEmail = resume.contactEmail;
+const phone = String(profile.phone ?? '').trim();
+const phoneUrl = phone ? `tel:${phone.replace(/[^+\d]/g, '')}` : null;
 if (!contactEmail) {
   console.error(
     '\n✖ resume.json has no "contactEmail".\n' +
@@ -95,6 +98,9 @@ function useUploaded() {
 function sha256(buffer) {
   return crypto.createHash('sha256').update(buffer).digest('hex');
 }
+
+/** Rebuild when the layout/link generator changes, not only when JSON changes. */
+const templateHash = () => sha256(fs.readFileSync(GENERATOR));
 
 /** Hash of everything the generated PDF is built from — used by the drift test. */
 const dataHash = () => computeDataHash(DATA);
@@ -168,25 +174,55 @@ function generate() {
     return true;
   };
 
-  /* header */
-  doc.font('Helvetica-Bold').fontSize(26).fillColor(INK).text(profile.name, MARGIN, y, { lineBreak: false });
-  const nameHeight = 30;
+  /* header: measure both columns before placing the rule below them. */
+  const headerTop = y;
+  const contactWidth = 215;
+  const nameWidth = CONTENT_W - contactWidth - 20;
+  const contactX = PAGE_W - MARGIN - contactWidth;
+  const linkedinLabel = String(profile.linkedin ?? '')
+    .replace(/^https?:\/\/(?:www\.)?/, '')
+    .replace(/\/$/, '');
   const contactLines = [
-    `${profile.location}`,
-    profile.phone,
-    contactEmail,
-    'leo-mabuku-portfolio.pages.dev',
-    'linkedin.com/in/leo-mabuku-7a2645330',
-  ];
-  doc.font('Helvetica').fontSize(7.4).fillColor(MUTED);
-  let cy = y + 4;
+    { text: String(profile.location ?? '') },
+    { text: phone, url: phoneUrl },
+    { text: contactEmail, url: `mailto:${contactEmail}` },
+    {
+      text: 'leo-mabuku-portfolio.pages.dev',
+      url: 'https://leo-mabuku-portfolio.pages.dev/',
+    },
+    { text: linkedinLabel, url: profile.linkedin || null },
+  ].filter((line) => line.text);
+
+  doc.font('Helvetica-Bold').fontSize(26).fillColor(INK);
+  const nameHeight = doc.heightOfString(profile.name, {
+    width: nameWidth,
+    lineBreak: false,
+  });
+  doc.text(profile.name, MARGIN, headerTop, { width: nameWidth, lineBreak: false });
+
+  let contactY = headerTop;
+  const contactLineHeight = 9.2;
   for (const line of contactLines) {
-    doc.text(line, MARGIN, cy, { width: CONTENT_W, align: 'right', lineBreak: false });
-    cy += 9.2;
+    doc.font('Helvetica').fontSize(7.4).fillColor(line.url ? ACCENT : MUTED);
+    const options = { width: contactWidth, align: 'right', lineBreak: false };
+    if (line.url) {
+      options.link = line.url;
+      options.underline = true;
+    }
+    doc.text(line.text, contactX, contactY, options);
+    contactY += contactLineHeight;
   }
-  y += nameHeight;
+
+  // The contact block can be taller than the name. Never use a fixed header
+  // height here: the rule must be below both columns, not through the links.
+  const headerBottom = Math.max(headerTop + nameHeight, contactY);
+  y = headerBottom + 5;
   doc.font('Helvetica-Bold').fontSize(8).fillColor(ACCENT)
-    .text(profile.shortTitle.toUpperCase(), MARGIN, y, { characterSpacing: 0.7 });
+    .text(profile.shortTitle.toUpperCase(), MARGIN, y, {
+      width: CONTENT_W,
+      characterSpacing: 0.7,
+      lineBreak: false,
+    });
   y += 12;
   rule(INK, 1, 2, 8);
 
@@ -273,22 +309,42 @@ function generate() {
   // `.replace()` straight on `profile.github`, so one field dropped by an editor
   // (or by an assistant rewrite) failed the whole deploy.
   const footerBits = [
-    String(profile.github ?? '').replace(/^https?:\/\//, ''),
-    contactEmail,
-    profile.phone,
+    {
+      text: String(profile.github ?? '').replace(/^https?:\/\//, ''),
+      url: profile.github || null,
+    },
+    { text: contactEmail, url: `mailto:${contactEmail}` },
+    { text: phone, url: phoneUrl },
   ]
-    .map((bit) => String(bit ?? '').trim())
-    .filter(Boolean);
+    .map((bit) => ({ ...bit, text: String(bit.text ?? '').trim() }))
+    .filter((bit) => bit.text);
 
   // Footer is written into the bottom margin, so relax it briefly to avoid a page break.
   doc.page.margins.bottom = 0;
-  doc.font('Helvetica').fontSize(7).fillColor('#9aa09a')
-    .text(
-      footerBits.join('  ·  '),
-      MARGIN,
-      PAGE_H - 26,
-      { width: CONTENT_W, align: 'center', lineBreak: false },
-    );
+  doc.font('Helvetica').fontSize(7);
+  const footerSeparator = '  ·  ';
+  const footerWidths = footerBits.map((bit) => doc.widthOfString(bit.text));
+  const separatorWidth = doc.widthOfString(footerSeparator);
+  const footerWidth = footerWidths.reduce((total, width) => total + width, 0)
+    + separatorWidth * Math.max(0, footerBits.length - 1);
+  let footerX = MARGIN + Math.max(0, (CONTENT_W - footerWidth) / 2);
+  const footerY = PAGE_H - 26;
+  footerBits.forEach((bit, index) => {
+    const options = { width: footerWidths[index], lineBreak: false };
+    if (bit.url) {
+      options.link = bit.url;
+      options.underline = true;
+    }
+    doc.fillColor(bit.url ? ACCENT : '#9aa09a').text(bit.text, footerX, footerY, options);
+    footerX += footerWidths[index];
+    if (index < footerBits.length - 1) {
+      doc.fillColor('#9aa09a').text(footerSeparator, footerX, footerY, {
+        width: separatorWidth,
+        lineBreak: false,
+      });
+      footerX += separatorWidth;
+    }
+  });
   doc.page.margins.bottom = MARGIN;
 
   doc.end();
@@ -302,6 +358,7 @@ function generate() {
       label: 'Generated résumé',
       uploadedOn: null,
       dataHash: dataHash(),
+      templateHash: templateHash(),
       builtAt: new Date().toISOString(),
     });
     console.log(`✔ Résumé: generated from src/data → ${path.relative(ROOT, OUT)}`);
@@ -325,6 +382,7 @@ if (resume.source === 'uploaded') {
   const unchanged =
     previous?.mode === 'generated' &&
     previous?.dataHash === computeDataHash(DATA) &&
+    previous?.templateHash === templateHash() &&
     fs.existsSync(OUT);
 
   if (unchanged) {
