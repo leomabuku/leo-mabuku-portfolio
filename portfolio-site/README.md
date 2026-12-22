@@ -12,7 +12,7 @@ npm run build
 npm run preview
 ```
 
-Node 22 is used in CI. `predev` and `prebuild` prepare the pinned, self-hosted Python runtime. The build also maintains the PDF résumé. No external runtime CDN is required.
+Node 22.17+ is used in CI. `predev` and `prebuild` prepare the pinned, self-hosted Python runtime. The build also maintains the two-page ATS PDF résumé with the bundled print renderer. No external runtime CDN is required.
 
 ## Design and interaction
 
@@ -38,7 +38,7 @@ Code and input stay in the browser. The first run loads about 14 MB; regular por
 
 The scheduled public repository refresh writes `src/data/repository-cache.json`. It must never overwrite curated `projects.json` or publish private data. Source links and recorded evidence remain even when a demonstration is removed.
 
-`npm run resume` creates `public/documents/Leo-Mabuku-Resume.pdf`. The address printed on it is `contactEmail` in `src/data/resume.json`, which can differ from the address the site shows. An uploaded résumé takes precedence when `resume.json` selects `uploaded` mode:
+`npm run resume` creates the two-page A4 ATS PDF at `public/documents/Leo-Mabuku-Resume.pdf`. The address printed on it is `contactEmail` in `src/data/resume.json` (`hello@leomabuku.me` for the redesigned CV), and its portfolio link uses `leomabuku.me`. Optional `resume` fields in the structured records hold third-person CV copy without truncating the public case studies. An uploaded résumé takes precedence when `resume.json` selects `uploaded` mode:
 
 ```sh
 npm run resume:upload -- path/to/resume.pdf

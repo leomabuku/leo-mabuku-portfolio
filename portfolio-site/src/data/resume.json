@@ -1,12 +1,13 @@
 {
   "source": "generated",
-  "summary": "I’m a Computer Science graduate from The Copperbelt University. I build Android, web, IoT and systems software with Kotlin, Python, TypeScript and C, and I run a 37-subscriber internet service. My work connects software decisions with the practical job a product needs to do.",
-  "contactEmail": "leokmabuku@gmail.com",
+  "summary": "Computer Science graduate from The Copperbelt University building full-stack web, Android, IoT, and systems software in Kotlin, Python, TypeScript, and C. Founder and operator of a live 37-subscriber Starlink internet service powered by MikroTik RouterOS automation and a custom offline-first Android app. Top 6 finalist at the 2026 GreenCode Hackathon Zambia; focused on shipping reliable, maintainable software tied to real operational needs.",
+  "contactEmail": "hello@leomabuku.me",
   "projectSlugs": [
+    "subtrack-bh",
     "tongalang",
     "smartwater-zambia",
-    "subtrack-bh",
     "cbu-find",
+    "portfolio-website",
     "serc-mini-os"
   ],
   "experienceTitles": [
@@ -21,5 +22,8 @@
     "file": "resume-uploaded.pdf",
     "label": "Uploaded résumé",
     "uploadedOn": null
-  }
+  },
+  "headline": "Software Engineer · Full-Stack, Android & IoT Systems",
+  "location": "Kitwe, Zambia · Open to Lusaka & Remote",
+  "website": "leomabuku.me"
 }
